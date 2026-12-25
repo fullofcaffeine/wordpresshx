@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import contextlib
 import hashlib
 import http.cookiejar
@@ -25,7 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-from typing import Callable, NamedTuple
+from typing import Callable, NamedTuple, Sequence, TypeVar
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -122,6 +123,36 @@ def output_snapshot(project: Path) -> dict[str, tuple[str, int, bytes | str]]:
         for path, value in snapshot(root).items():
             result[f"{root_name}/{path}"] = value
     return result
+
+
+Case = TypeVar("Case")
+Result = TypeVar("Result")
+
+
+def on_project_copies(project: Path, cases: Sequence[Case], check: Callable[[Path, Case], Result]) -> list[Result]:
+    """Run check(copy, case) for every case and return the results in the order of the cases.
+
+    A check that edits the sources and builds needs a project of its own, so
+    each processor gets a copy of the built project and takes the next case
+    when it is done with one. `check` must write every file that the case
+    before it may have changed. The first failed check, in the order of the
+    cases, is raised.
+    """
+    workers = min(len(cases), os.cpu_count() or 1)
+    copies: queue.SimpleQueue[Path] = queue.SimpleQueue()
+
+    def run(case: Case) -> Result:
+        copy = copies.get()
+        try:
+            return check(copy, case)
+        finally:
+            copies.put(copy)
+
+    with tempfile.TemporaryDirectory(prefix="wordpresshx-project-copies-") as raw:
+        for number in range(workers):
+            copies.put(Path(shutil.copytree(project, Path(raw) / str(number) / project.name, symlinks=True)))
+        with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+            return list(pool.map(run, cases))
 
 
 def assert_public_plugin_permissions(plugin: Path) -> None:

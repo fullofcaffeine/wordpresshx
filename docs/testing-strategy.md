@@ -370,8 +370,13 @@ as an argument and runs both with none; it was split in two when the whole
 test, at about seven minutes, pushed `haxe (scaffold)` past its timeout. Each job
 repeats the shared setup (tools, downloads and one `wphx` build, about one
 minute). When one of these jobs nears its timeout, pair the lanes again from
-the printed times before raising the timeout. `haxe (examples)` builds the
-example plugins with `wphx` and checks them in WordPress. `haxe (editor-dev)`,
+the printed times before raising the timeout. Look first for checks that wait
+for each other without need. The refusal checks of `rest`, `settings` and
+`admin` rewrite a project and build it, about a hundred times in all;
+`on_project_copies` in `test-plugin-production.py` runs them on a copy of the
+project for each processor. `haxe (examples)` builds the example plugins with
+`wphx`, those that do not depend on each other at the same time, and checks
+them in WordPress. `haxe (editor-dev)`,
 `haxe (dev-warm)`, `haxe (dev-saves)`, `haxe (dev-bundle-1)`,
 `haxe (dev-bundle-2)` and `haxe (dev-php)` build `wphx` once each and run the checks of `wphx dev` that need no Docker.
 `haxe (dev-bundle-1)` and `haxe (dev-bundle-2)` each run one part of
@@ -384,6 +389,11 @@ runs the HXX, browser profile and React checks. The `block.json`, static block
 and i18n scripts of `packages/gutenberg` run once, in the `wordpress-runtime`
 job: their compile checks first, then WordPress 7.0. `--skip-wordpress` leaves
 out only the WordPress part, for a local run (wordpresshx-k7g1).
+That job also has a 15-minute timeout. The static block script compiles its
+refused fixtures at the same time, one for each processor; the two scripts of
+`compiler/wordpress` that use several databases start a site for each at the
+same time; and the scripts that bundle in the pinned Node container share one
+`npm ci`, made by `install-container-tooling.sh` and mounted read-only.
 
 Every job runs Node 22.17.0, the floor of the supported Node range. The
 `node-range` job runs `node (24.24.0)` and `node (26.1.0)` in parallel: each

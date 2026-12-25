@@ -102,6 +102,7 @@ import tempfile
 import time
 import urllib.parse
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 from pathlib import Path
 from typing import Callable
@@ -1435,15 +1436,20 @@ def twin_package(package: Path) -> dict[str, object]:
     return {"package": package, "summary": {"package": package.name, "files": names}}
 
 
+def build_projects(cli: Path, scratch: Path) -> dict[str, object]:
+    """Build and check the three projects at the same time: each has its own folder."""
+    with ThreadPoolExecutor() as pool:
+        recipe_cards = pool.submit(first_vertical_build.build, cli, scratch / "build")
+        variant = pool.submit(first_vertical_build.build_namespace_variant, cli, scratch / "variant")
+        client = pool.submit(rest_client.build, cli, scratch / "client")
+        return {**recipe_cards.result(), "namespaceVariant": variant.result(), "clientProject": client.result()}
+
+
 def main() -> None:
     if len(sys.argv) == 2:
         cli = Path(sys.argv[1])
         result = run(
-            lambda scratch: {
-                **first_vertical_build.build(cli, scratch / "build"),
-                "namespaceVariant": first_vertical_build.build_namespace_variant(cli, scratch / "variant"),
-                "clientProject": rest_client.build(cli, scratch / "client"),
-            },
+            lambda scratch: build_projects(cli, scratch),
             wordpresshx_runtime=True,
         )
     elif len(sys.argv) == 3 and sys.argv[1] == "--twin":

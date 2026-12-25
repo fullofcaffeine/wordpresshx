@@ -19,12 +19,26 @@ if [[ ! -f "${correlation_fixture_dir}/source-correlation.php" ]]; then
   exit 1
 fi
 
-mysql_result="$(WORDPRESSHX_COMPOSE_PROJECT_NAME="wordpresshx-sdk023" \
-  bash "${package_root}/scripts/run-wordpress-lane.sh" mysql)"
-mariadb_result="$(WORDPRESSHX_COMPOSE_PROJECT_NAME="wordpresshx-sdk023" \
-  bash "${package_root}/scripts/run-wordpress-lane.sh" mariadb)"
+# The lanes run at the same time, each in its own Compose project. All of them
+# end, and remove their containers, before a failed one fails this script.
+results="$(mktemp -d "${TMPDIR:-/tmp}/wordpresshx-sdk023.XXXXXX")"
+trap 'wait; rm -rf -- "${results}"' EXIT
+lanes=()
+for lane in mysql mariadb; do
+  WORDPRESSHX_COMPOSE_PROJECT_NAME="wordpresshx-sdk023-${lane}" \
+    bash "${package_root}/scripts/run-wordpress-lane.sh" "${lane}" >"${results}/${lane}" &
+  lanes+=("$!")
+done
+failed=0
+for lane in "${lanes[@]}"; do
+  wait "${lane}" || failed=1
+done
+if (( failed )); then
+  echo "a WordPress lane failed" >&2
+  exit 1
+fi
 
-python3 - "${mysql_result}" "${mariadb_result}" <<'PY'
+python3 - "$(<"${results}/mysql")" "$(<"${results}/mariadb")" <<'PY'
 import json
 import sys
 

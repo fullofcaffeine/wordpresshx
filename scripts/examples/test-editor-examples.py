@@ -59,6 +59,7 @@ import sys
 import tempfile
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 from pathlib import Path
 
@@ -254,10 +255,15 @@ def lint_php(plugin: Path) -> int:
 def build(cli: Path, scratch: Path) -> dict[str, dict[str, object]]:
     runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
     built: dict[str, dict[str, object]] = {}
-    for example in EXAMPLES:
+    # Every build has its own folder, so they all run at the same time.
+    with ThreadPoolExecutor() as pool:
+        builds = [
+            [pool.submit(build_example, runtime, example, scratch / str(example["slug"]) / copy) for copy in ("first", "second")]
+            for example in EXAMPLES
+        ]
+    for example, both in zip(EXAMPLES, builds):
         slug = str(example["slug"])
-        first = build_example(runtime, example, scratch / slug / "first")
-        second = build_example(runtime, example, scratch / slug / "second")
+        first, second = (one.result() for one in both)
         require(Path(first["package"]).read_bytes() == Path(second["package"]).read_bytes(), f"two builds of {slug} differ")
         first["phpFiles"] = lint_php(Path(first["plugin"]))
         built[slug] = first

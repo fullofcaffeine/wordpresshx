@@ -150,23 +150,24 @@ cp -f \
   "${package_root}/scripts/run-source-correlation-browser.mjs" \
   "${tooling_root}/run-source-correlation-browser.mjs"
 
+# Docker needs the mount point, also where a container gets /tooling read-only.
+mkdir -p "${tooling_root}/node_modules"
+container_modules="$(bash "${package_root}/scripts/install-container-tooling.sh")"
 container_build_root="/repo/packages/gutenberg/.sdk033-tmp/$(basename "${build_root}")"
 container_replay_root="/repo/packages/gutenberg/.sdk033-tmp/$(basename "${replay_root}")"
 docker run --rm \
   --user "$(id -u):$(id -g)" \
   --tmpfs /tmp:rw,exec,nosuid,nodev \
-  -e npm_config_cache=/tmp/npm-cache \
   --mount "type=bind,src=${lix_haxe_root},dst=/haxe,readonly" \
   --mount "type=bind,src=${haxe_library_cache},dst=${haxe_library_cache},readonly" \
   --mount "type=bind,src=${haxe_stdlib_root},dst=${haxe_stdlib_root},readonly" \
   -v "${repository_root}:/repo" \
   -v "${tooling_root}:/tooling" \
+  -v "${container_modules}:/tooling/node_modules:ro" \
   -w /tooling \
   "${node_image}" \
   sh -eu -c '
     test "$(node --version)" = "v22.17.0"
-    test "$(npm --version)" = "10.9.2"
-    bash /repo/scripts/ci/fetch.sh npm ci --ignore-scripts --no-audit --no-fund
     for root in "$1" "$2"; do
       ln -s /tooling/node_modules "${root}/node_modules"
       (
@@ -224,6 +225,7 @@ diff -ru "${cli_build_root}" "${cli_replay_root}"
 
 docker run --rm --network none --ipc=host \
   --mount "type=bind,src=${tooling_root},dst=/tooling,readonly" \
+  --mount "type=bind,src=${container_modules},dst=/tooling/node_modules,readonly" \
   --mount "type=bind,src=${correlation_extract_root},dst=/evidence,readonly" \
   --mount "type=bind,src=${correlation_browser_root},dst=/browser" \
   -w /tooling "${playwright_image}" \

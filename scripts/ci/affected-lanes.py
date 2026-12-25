@@ -306,6 +306,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     ),
     (
         (
+            "packages/gutenberg/scripts/install-container-tooling.sh",
             "packages/gutenberg/scripts/*block-metadata*",
             "packages/gutenberg/scripts/*static-block*",
             "packages/gutenberg/scripts/*i18n*",
