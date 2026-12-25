@@ -8,14 +8,16 @@ playwright_image="mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a
 plugin_root="${1:-}"
 tooling_root="${2:-}"
 evidence_root="${3:-}"
+container_modules="${4:-}"
 plugin_slug="wordpresshx-sdk061-static-block"
 project_name="${WORDPRESSHX_COMPOSE_PROJECT_NAME:-wordpresshx-sdk061}"
 
 if [[ ! -f "${plugin_root}/blocks/callout/block.json" \
   || ! -f "${plugin_root}/blocks/callout/build/editor.js" \
   || ! -f "${tooling_root}/run-static-block-playwright.mjs" \
-  || ! -d "${evidence_root}" ]]; then
-  echo "usage: $0 <generated-plugin-root> <tooling-root> <evidence-root>" >&2
+  || ! -d "${evidence_root}" \
+  || ! -d "${container_modules}" ]]; then
+  echo "usage: $0 <generated-plugin-root> <tooling-root> <evidence-root> <node-modules>" >&2
   exit 2
 fi
 if [[ ! "${project_name}" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
@@ -87,6 +89,7 @@ PY
 network_name="${project_name}_default"
 docker run --rm --network "${network_name}" --ipc=host \
   --mount "type=bind,src=${tooling_root},dst=/tooling,readonly" \
+  --mount "type=bind,src=${container_modules},dst=/tooling/node_modules,readonly" \
   --mount "type=bind,src=${evidence_root},dst=/evidence" \
   -w /tooling "${playwright_image}" \
   node run-static-block-playwright.mjs \

@@ -7,10 +7,11 @@ compose_file="${repository_root}/docker/wordpress/compose.yml"
 playwright_image="mcr.microsoft.com/playwright@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
 plugin_root="${1:-}"
 tooling_root="${2:-}"
+container_modules="${3:-}"
 project_name="${WORDPRESSHX_COMPOSE_PROJECT_NAME:-wordpresshx-sdk055}"
 
-if [[ ! -d "${plugin_root}" || ! -d "${tooling_root}" ]]; then
-	echo "usage: $0 <generated-plugin-root> <tooling-root>" >&2
+if [[ ! -d "${plugin_root}" || ! -d "${tooling_root}" || ! -d "${container_modules}" ]]; then
+	echo "usage: $0 <generated-plugin-root> <tooling-root> <node-modules>" >&2
 	exit 2
 fi
 if [[ ! "${project_name}" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
@@ -108,6 +109,7 @@ done
 network_name="${project_name}_default"
 docker run --rm --network "${network_name}" --ipc=host \
 	--mount "type=bind,src=${tooling_root},dst=/tooling,readonly" \
+	--mount "type=bind,src=${container_modules},dst=/tooling/node_modules,readonly" \
 	-w /tooling "${playwright_image}" \
 	node run-i18n-playwright.mjs "${wordpress_url}" "${post_id}"
 
