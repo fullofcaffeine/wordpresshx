@@ -44,7 +44,7 @@ beta_private="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], e
 compose_down
 bash "${repository_root}/scripts/ci/fetch.sh" "${compose[@]}" pull mariadb wordpress-mariadb >&2
 python3 scripts/wordpress/verify-distribution.py >/dev/null
-"${compose[@]}" up --detach --wait --wait-timeout 180 mariadb wordpress-mariadb >&2
+python3 "${repository_root}/scripts/wordpress/start-containers.py" "${compose[@]}" up --detach --wait --wait-timeout 180 mariadb wordpress-mariadb >&2
 
 # shellcheck source=scripts/wordpress/wait-for-wordpress.sh
 source "${repository_root}/scripts/wordpress/wait-for-wordpress.sh"

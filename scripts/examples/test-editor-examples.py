@@ -303,7 +303,7 @@ class Site:
         self.down()
         subprocess.run(["bash", str(ROOT / "scripts/ci/fetch.sh"), *self.compose, "pull", "mysql", SERVICE], check=True, stdout=sys.stderr)
         subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/verify-distribution.py")], check=True, stdout=sys.stderr)
-        self.run("up", "--detach", "--wait", "--wait-timeout", "180", "mysql", SERVICE)
+        subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/start-containers.py"), *self.compose, "up", "--detach", "--wait", "--wait-timeout", "180", "mysql", SERVICE], check=True, stdout=sys.stderr)
         exec_prefix = " ".join(f"'{part}'" for part in [*self.compose, "exec", "--no-TTY", SERVICE])
         subprocess.run(
             ["bash", "-c", f"source '{ROOT}/scripts/wordpress/wait-for-wordpress.sh' && wait_for_wordpress 120 {exec_prefix}"],
