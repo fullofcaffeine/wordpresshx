@@ -526,6 +526,10 @@ class PluginEditorBuild {
 	static function refuseViewCalls(context:ProjectContext, sdk:String, root:String, tsxRoot:String, entry:Null<String>):Void {
 		final lines:Array<String> = [];
 		searchViewCalls(tsxRoot, lines);
+		if (lines.length == 0) {
+			// The view script only names a type of the package, such as `RestError`.
+			return;
+		}
 		final paths = editorPaths(context, sdk, root);
 		final text = lines.join("\n");
 		throw new CliFailure("WPHX3504", CompilerOutput.transcript(context, text), 6, "haxe-typing-and-plan", entry, [
