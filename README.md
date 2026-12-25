@@ -1,10 +1,20 @@
-# WordPressHx
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo-light.svg" alt="WordPressHx" width="420">
+  </picture>
+</h1>
 
 **Write a WordPress plugin, block or theme once, in one typed language. The mistakes that WordPress lets through stop the build, each with its fix, for you and for your AI agent.**
 
 The language is [Haxe](https://haxe.org): it reads much like TypeScript, has HTML-like markup built in, and compiles to PHP and JavaScript. `wphx build` gives you an ordinary plugin ZIP: plain PHP, JavaScript and `block.json` that installs like any other. The server needs no Haxe and no Node. WordPress itself is not forked, patched or replaced.
 
 > **Pre-release, to evaluate only.** Checked end to end in WordPress 7.0, the only version tested. No package is published, and the repository has [no licence grant yet](LICENSES/README.md), so do not ship with it.
+
+<p align="center">
+  <img src="docs/assets/recipe-card-demo.gif" width="800" alt="In the WordPress block editor, somebody types /recipe, inserts the Recipe card block, names the dish Lemon ricotta pancakes, adds five minutes and switches on Vegetarian. The card changes at each step.">
+</p>
+<p align="center"><em>The Recipe card block from our <a href="examples/first-vertical/README.md">example plugin</a>, written in Haxe, in the WordPress 7.0 editor.</em></p>
 
 ## A mistake that WordPress lets through
 
@@ -61,6 +71,12 @@ public static function render(recipe:Recipe):ServerMarkup {
 	</article>;
 }
 ```
+
+| The card that `render` writes on the page | The settings page that `CardSettings` declares |
+| --- | --- |
+| <img src="docs/assets/recipe-card-public.png" alt="A published post with the card: Lemon ricotta pancakes, Ready in 35 minutes, Vegetarian, From the Lemon Table kitchen."> | <img src="docs/assets/recipe-cards-settings.png" alt="The Recipe Cards settings page in wp-admin, with a Card footer text field, a Show cooking time checkbox and a Save Changes button."> |
+
+The card has no style of its own: the font is the default theme's, and the border is a WordPress Group block around it. Its last line comes from the settings page.
 
 A shortened [Recipe Cards](examples/first-vertical/README.md), the example plugin. CI installs its ZIP in a real WordPress 7.0, uses it over HTTP and in the block editor, and deletes it again.
 
