@@ -142,11 +142,7 @@ class ArtifactOwner {
 		}
 		final transactionId = Crypto.randomBytes(32).toString("hex");
 		final workRoot = transactionRoot + "/" + transactionId;
-		try {
-			acquireLock(transactionId);
-		} catch (_:js.lib.Error) {
-			fail("the lock of the built files could not be written", "ownership-locked", lockPath);
-		}
+		acquireLock(transactionId);
 		try {
 			// Read again: another process may have published before this one had the lock.
 			final current = readCurrentManifest();
@@ -228,8 +224,9 @@ class ArtifactOwner {
 
 		final transactionId = Crypto.randomBytes(32).toString("hex");
 		var workRoot:Null<String> = null;
+		// Outside the try: a wphx that does not get the lock must not clean up after the one that has it.
+		acquireLock(transactionId);
 		try {
-			acquireLock(transactionId);
 			verifyOwnedTree(current);
 			revalidateProjectRoot();
 			final journal = OwnershipContract.makeJournal(liveCurrent, next, transactionId, mode, relinquished);
@@ -707,6 +704,11 @@ class ArtifactOwner {
 		}
 	}
 
+	/**
+		Take the lock, and remove the work folders of a wphx that was stopped
+		before it had a journal: with the lock and without a journal, no
+		transaction can own them.
+	**/
 	function acquireLock(transactionId:String):Void {
 		if (lexists(relativeAbsolute(lockPath))
 			|| lexists(relativeAbsolute(journalPath))
@@ -721,7 +723,17 @@ class ArtifactOwner {
 			"projectDevice" => OwnershipJson.number(rootDevice),
 			"projectInode" => OwnershipJson.numberFromFloat(rootInode, "project inode")
 		]);
-		writeExclusive(lockPath, OwnershipJson.encodeDocument(lock));
+		try {
+			writeExclusive(lockPath, OwnershipJson.encodeDocument(lock));
+		} catch (_:js.lib.Error) {
+			fail("the lock of the built files could not be written", lexists(relativeAbsolute(lockPath)) ? "ownership-locked" : "filesystem-write", lockPath);
+		}
+		for (name in Fs.readdirSync(relativeAbsolute(transactionRoot))) {
+			final left = transactionRoot + "/" + name;
+			if (left != lockPath) {
+				removePrivateTree(left);
+			}
+		}
 	}
 
 	function validateLock(journal:OwnershipJournal):Void {
@@ -931,6 +943,10 @@ class ArtifactOwner {
 			if (descriptor != null) {
 				try {
 					Fs.closeSync(descriptor);
+				} catch (_:js.lib.Error) {}
+				// This call made the file, and it is not complete.
+				try {
+					Fs.unlinkSync(absolute);
 				} catch (_:js.lib.Error) {}
 			}
 			throw failure;

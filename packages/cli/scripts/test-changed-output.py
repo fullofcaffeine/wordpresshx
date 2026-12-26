@@ -109,8 +109,26 @@ def check_lock(project: Project) -> None:
     for command in ("build", "clean", "check"):
         output = project.run(command, status=3)
         assert f"If none runs in this project, delete {LOCK}" in output, output
+    # With a journal beside it, a write was interrupted. This one cannot be repaired, and no two messages send each other the reader.
+    journal = lock.with_name("journal.json")
+    journal.write_text("{}\n")
+    assert "run `wphx build`: it repairs the built files first" in project.run("check", status=3)
+    output = project.run("build", status=3)
+    assert f"in `build/wordpress/` and `dist/`, with the folder {lock.parent.relative_to(project.root)}, and build again" in output, output
+    journal.unlink()
     lock.unlink()
     project.builds_the_same("deleting the lock, as the fix says")
+
+    # A ZIP of somebody else in a project that was built before: its record is there, so no message says that it was deleted.
+    (project.root / ZIP).unlink()
+    project.run("clean")
+    (project.root / ZIP).parent.mkdir(exist_ok=True)
+    (project.root / ZIP).write_bytes(b"mine")
+    output = project.run("build", status=3)
+    assert "Move or delete the file that wphx does not own" in output and "was deleted" not in output, output
+    assert (project.root / ZIP).read_bytes() == b"mine"
+    (project.root / ZIP).unlink()
+    project.builds_the_same("moving the other ZIP away, as the fix says")
 
 
 def check_deleted_record(project: Project) -> None:
