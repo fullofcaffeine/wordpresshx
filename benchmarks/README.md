@@ -119,6 +119,8 @@ shorter reads and the date became a `PostDate` (`wordpresshx-nz7j`,
 `wordpresshx-ssqf`), Haxe needed 17 more tokens and the twin 2 fewer, which kept the ratio at 0.70 to 0.75.
 The author, parent, menu order and last change of each post (`wordpresshx-gpzp`) cost
 the twin 32 tokens and Haxe none, since `Post` has them, and took the ratio to 0.69 to 0.74.
+The project files lost 8 tokens on 3 lines on 2026-12-25, when `package.json` stopped
+naming `@wordpress-hx/cli`, which npm cannot install; the ratios of the code did not change.
 The epic `wordpresshx-khj.1` tracks the work to make Haxe clearly shorter.
 
 What the built plugins cost a site (size, work per request, time) is on its
@@ -439,16 +441,16 @@ is the twin as written; "one file" is the one-file layout.
 | Block with loaded data | 339 | 332 | 1.02 | 332 | 1.02 |
 | Settings page | 213 | 549 | 0.39 | 526 | 0.40 |
 | Plugin declaration | 130 | 51 | 2.55 | 23 | 5.65 |
-| Project config | 165 | 77 | 2.14 | 77 | 2.14 |
+| Project config | 157 | 77 | 2.04 | 77 | 2.04 |
 | **Code (all but config)** | **1597** | **2301** | **0.69** | **2150** | **0.74** |
-| Total (with config) | 1762 | 2378 | 0.74 | 2227 | 0.79 |
+| Total (with config) | 1754 | 2378 | 0.74 | 2227 | 0.79 |
 
 | Lines | Haxe | Twin, files | Ratio | Twin, one file | Ratio |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | WordPress data API | 19 | 87 | 0.22 | 79 | 0.24 |
 | Block with loaded data | 42 | 55 | 0.76 | 55 | 0.76 |
 | Code (all but config) | 197 | 429 | 0.46 | 400 | 0.49 |
-| Total (with config) | 258 | 456 | 0.57 | 427 | 0.60 |
+| Total (with config) | 255 | 456 | 0.56 | 427 | 0.60 |
 
 Import lines are in the totals: 100 tokens on 12 lines in Haxe, 116 tokens
 on 22 lines in the twin as written, and 67 tokens on 9 lines in the one-file
@@ -498,7 +500,7 @@ The same files under other rules (`count-density.py` prints this table):
 | --- | ---: | ---: | ---: | ---: |
 | Tokens (the default rule) | 0.69 | 0.74 | 0.74 | 0.79 |
 | Non-whitespace characters | 0.55 | 0.57 | 0.59 | 0.61 |
-| Dotted names as one token | 0.61 | 0.66 | 0.66 | 0.71 |
+| Dotted names as one token | 0.61 | 0.66 | 0.66 | 0.70 |
 | Tokens without import lines | 0.69 | 0.72 | 0.73 | 0.77 |
 
 The "WordPress data API" row under the same rules is 0.40 and 0.44 in tokens,
