@@ -1484,9 +1484,9 @@ import wordpresshx.I18n.*;
 The React lines import modules, not a package: `ReactNode` and `useState`
 are declared inside `ReactTypes` and `Hooks`, and a package wildcard such as
 `import wordpress.hx.gutenberg.react.*;` finds only a type named like its
-module, so it would not find them. Delete a line that the lane does not use;
-The sources in Recipe Cards' editor package use no React types, so its `editor/import.hx` has
-no React lines.
+module, so it would not find them. Delete a line that the lane does not use:
+Recipe Cards' editor package uses `useState` and no other part of React, so its
+`editor/import.hx` has only the `Hooks` line of them.
 
 Haxe adds the imports of an `import.hx` to every module in its directory and
 below. So the modules of a lane start without import lines, and an import that
@@ -1611,8 +1611,10 @@ works better with the file.
 `wphx new` sets up a new project for the VS Code Haxe extension
 (`nadako.vshaxe`): install the extension, open the project's folder, and
 hover, completion, signature help, go to definition and diagnostics work in
-its Haxe files, `Site.hx` included. Nothing else needs to be set, with one
-exception: when you add the first Haxe module to the editor or markup
+its Haxe files, `Site.hx` included. Nothing else needs to be set, with two
+exceptions. When `wphx setup` has not run on this computer, the first
+`wphx build` or `wphx dev` writes the configuration, and until then the
+extension does not find it. And when you add the first Haxe module to the editor or markup
 package, run `wphx build` once, or keep `wphx dev` running, which writes the
 configuration again on its next build. Until then that package is typed
 with the configuration of a plugin that does not have it, and `Site.hx` and
@@ -1630,8 +1632,8 @@ wphx writes two things:
   that the extension does not type an open file of one compile with another
   compile's configuration, and `haxe.buildCompletionCache` to `false`: that
   build is a compile that is not a display request, and in the editor
-  compile it would need the files that only a build writes. A site gets the
-  server configuration only.
+  compile it would need the files that only a build writes. A theme gets the
+  markup and server configurations, and a site the server configuration only.
 - `.wphx/runtime/ide/`: `server.hxml`, `editor.hxml` and `markup.hxml`, the
   WordPressHx API below `api/`, and below `guide/` the
   [pages for coding agents](#instructions-for-coding-agents-agentsmd). Each hxml holds the arguments of one of
@@ -1642,11 +1644,11 @@ wphx writes two things:
   default PHP namespace. Haxe runs it in the project root; it names the SDK and its Haxe
   libraries by absolute path, so it belongs to this machine, and the
   `.gitignore` that `wphx new` writes already leaves `.wphx/runtime/` out
-  of Git. `wphx new` writes the files, and `wphx build` and `wphx dev` write
+  of Git. `wphx new` writes the files, after `wphx setup`, and `wphx build` and `wphx dev` write
   them again at the start of each typing compile, a file only when its
   bytes change; `wphx check` writes nothing. While the editor or markup
   package has no Haxe module, its file includes `server.hxml`, with a
-  comment that says why. The server and editor files define
+  comment that says why. All three files define
   `wordpress-hx-ide`, so that `WordPress.plugin` reports an error in one of
   its declarations as a diagnostic: without it, Haxe 4.3.7 answers the
   extension's diagnostics request with nothing when the error comes from
@@ -4177,8 +4179,9 @@ project, by a relative path. The limits:
 - wphx writes no `tsconfig.json` or React types into the project, so your
   editor may mark `import ... from "react"` until you set those up yourself.
 
-`scripts/scaffold/test-plugin-dynamic-block.py` builds such a block and the
-mistakes above, `scripts/scaffold/plugin-dynamic-block-playwright.mjs` uses
+`scripts/scaffold/test-plugin-dynamic-block.py` builds such a block, and refuses
+a wrong prop, a missing export, a wrong path and the imports above that have no
+script or package (the other limits have no test with a TypeScript component), `scripts/scaffold/plugin-dynamic-block-playwright.mjs` uses
 the component in the WordPress 7.0 editor, and
 `packages/cli/scripts/test-dev-bundle-reuse.py` changes a `.tsx` file while
 `wphx dev` runs.
@@ -5181,8 +5184,8 @@ What checks it:
 - `packages/cli/scripts/test-editor-entry.py` compiles a plugin whose blocks
   hold blocks and checks each `block.json`'s relations and each view's
   `useInnerBlocksProps` call, from a helper too, against hand-written
-  expectations, and 45 compile errors about blocks that hold blocks at their
-  positions (of the test's 192), among them the bare names `Quote`, `Group`,
+  expectations, and the compile errors about blocks that hold blocks at their
+  positions, among them the bare names `Quote`, `Group`,
   `Button`, `List` and `Image` beside plugin blocks of those names and each
   misuse of `ForeignBlock.named`;
 - `scripts/scaffold/test-plugin-inner-blocks.py` builds the six blocks of
@@ -5258,8 +5261,8 @@ written (`WPX6029`):
   `minimumColumnWidth` and `columnCount` for grid. A property of another type,
   or without a `type`, is an error, and so is a justification or vertical
   alignment that the layout's controls do not offer for its orientation, a
-  size that is not a CSS length (a number with a unit, or `var()`, `calc()`,
-  `min()`, `max()` or `clamp()`), a column count that is not a whole number
+  size that is not `0`, a number with the unit `px`, `em`, `rem`, `%`, `ch`, `ex` or a
+  viewport unit, or one call of `var()`, `calc()`, `min()`, `max()` or `clamp()`, a column count that is not a whole number
   from 1, and a key written twice. The `allow` settings (`allowSwitching`,
   `allowEditing`, `allowJustification`, `allowOrientation`, `allowWrap` and
   the others of the pinned schema) are booleans, and one that the block's
@@ -5306,7 +5309,7 @@ The codes are the Gutenberg layer's, listed in
 
 Limits:
 
-- `shadow`, `background` and `position` are not typed yet
+- `shadow`, `background`, `position`, `ariaLabel` and `interactivity` are not typed yet
   (`wordpresshx-sdk-065.11`); the profile knows them, and the compile refuses
   them (`supports.shadow` is not typed yet);
 - the constrained and flow layouts, `blockGap`, and the `allow` settings
@@ -5333,8 +5336,8 @@ What checks it:
   checks each `block.json`'s `supports` against hand-written expectations,
   and 24 compile errors at their positions, one for each mistake above;
 - `scripts/scaffold/test-plugin-block-supports.py` (the `supports` lane)
-  builds the three static blocks of `packages/cli/test/plugin-block-supports`
-  (a flex row, a grid gallery whose blocks sit in an element inside it, and a
+  builds the static blocks of `packages/cli/test/plugin-block-supports`
+  (among them a flex row, a grid gallery whose blocks sit in an element inside it, and a
   box with padding and margin sides), checks their `block.json` against
   hand-written goldens, and in a WordPress 7.0 site with Twenty Twenty-Five
   checks that WordPress registers the supports and gives them to the editor,
@@ -6229,9 +6232,9 @@ the adapter reports it when `WP_DEBUG` is on, the null goes into a text, or the 
   Haxe's types of the browser do not say that they can give null. Write the type yourself:
   `final stored:Null<String> = js.Browser.window.localStorage.getItem("key");`.
 
-Checked by `scripts/test-diagnostic-positions.py` (the errors, their fixes, and that the code of
-this section compiles), `scripts/test-display-requests.py` (the same errors in the editor, also beside code that
-is being written) and `scripts/test-warm-server.py` (the same errors in `wphx dev`). `scripts/test-warm-editor.py` checks that
+Checked by `packages/cli/scripts/test-diagnostic-positions.py` (the errors, their fixes, and that the code of
+this section compiles), `packages/cli/scripts/test-display-requests.py` (the same errors in the editor, also beside code that
+is being written) and `packages/cli/scripts/test-warm-server.py` (the same errors in `wphx dev`). `packages/cli/scripts/test-warm-editor.py` checks that
 a compile server gives the errors of the editor package again, and that they go after the fix.
 
 ## Server HXX in the markup package
@@ -7940,7 +7943,7 @@ enum abstract Shelf(String) {
 
 ```haxe
 final shelved = Posts.list(Book, {meta: {shelf: Reference}});
-Posts.update(book, {meta: {shelf: NonFiction}});
+final moved = Posts.update(book, {meta: {shelf: NonFiction}}).match(Updated(_));
 final room = switch book.meta.shelf {     // a constant left out is a compile error
     case Fiction | NonFiction: "main hall";
     case Reference: "reading room";
@@ -8065,8 +8068,11 @@ The generated plugin:
 - registers each taxonomy with `register_taxonomy` on `init`, before the post
   types: public, in the REST API, and with `show_admin_column`, which asks
   WordPress for a column in the post list of each of its post types, also on
-  core's Posts list when the taxonomy names `Post`;
-- keeps WordPress's default capabilities: managing, editing and deleting
+  core's Posts list when the taxonomy names `Post`. A taxonomy whose post types
+  are all [hidden from visitors](#posts-that-visitors-cannot-see) is neither
+  public nor in the REST API;
+- keeps WordPress's default capabilities, except that only users with
+  `edit_others_posts` may assign the terms of such a hidden taxonomy: managing, editing and deleting
   terms needs `manage_categories` (administrators and editors), assigning
   them needs `edit_posts`. Through the REST API, creating a term of a
   hierarchical taxonomy needs `manage_categories`, and of a flat one
@@ -8097,9 +8103,9 @@ named twice. The codes are `WPHX7973` to `WPHX7983`, `WPHX7931`, `WPHX7934`, `WP
 
 Limits: a taxonomy attaches only to the plugin's post types, `Post` and
 `Page`, so not to another plugin's type or to `attachment`; no term meta; no
-default term; the default capabilities only; a child term's URL does not
-include its parent; every taxonomy is
-public and in the REST API; plugin code reads a post's terms with
+default term; no capabilities of your own; a child term's URL does not
+include its parent; no option takes a taxonomy out of public view or the REST
+API, only post types that are all hidden do; plugin code reads a post's terms with
 `Terms.forPost` and filters a list by one term; the block
 editor's term panels, the post list's column and the wp-admin term screens
 are not checked in a browser; uninstalling keeps the terms.
@@ -9050,8 +9056,9 @@ What WordPress may return, and what plugin code gets:
   WP_Query's `perm` would count the posts that have no author (`post_author`
   0, as an import can leave them) for user 0, and core REST refuses such a
   list to a visitor. Post meta
-  `auth` governs writes only: every meta value is in the type's REST API, and
-  a `Public` route that returns `meta` publishes it. A password-protected
+  `auth` governs writes only: every meta value is in the type's REST API, except
+  for a type with `hiddenFromVisitors`, and a `Public` route that returns
+  `meta` publishes it. A password-protected
   post returns its title, slug and meta, as core REST does, and WordPress
   leaves it out of a visitor's search.
 - **Empty and error stay apart.** `find` gives null for no post, a post of
@@ -9308,16 +9315,17 @@ than the featured one. A route's answer can hold the strings and numbers of a pa
 ### The date of a post: `PostDate`
 
 `post.date` of a `Post` and a `PostOf<Task>` is a `PostDate`: a moment, which
-knows its clock. It is never null. A draft that nobody gave a date has none until it
-is published: `date.isSet()` is false. (WordPress's own `post_date` of such a draft is
+knows its clock. It is never null. A draft or a pending post that nobody gave a date has none until it
+is published: `date.isSet()` is false. (WordPress's own `post_date` of such a post is
 the time of its last save.)
 
 | To | Write |
 | --- | --- |
 | show it to a visitor | `post.date.formatDate()` and `post.date.formatTime()`: the date and time format of the site's settings, its time zone and its language; `formatDate("j F Y")` for a [format](https://www.php.net/manual/en/datetime.format.php) of your own |
-| fill a `datetime-local` field | `value={post.date.siteText()}`, such as `2027-01-05T09:00` on the site's clock |
+| fill a `datetime-local` field | `when: post.date.siteText()` in the loader's record, such as `2027-01-05T09:00` on the site's clock, and `value={task.when}` in the markup |
 | read that field back | `date: PostDate.site(form.when)`, and `date: form.when == null ? null : PostDate.site(form.when)` for a field that a request may leave out |
-| compare with now | `post.date.isFuture()`, or `post.date < PostDate.at(Date.now())` |
+| compare with now | `post.date < PostDate.at(Date.now())` |
+| know whether WordPress schedules a post with this date | `post.date.isFuture()`: it is a minute or more ahead |
 | sort | `posts.sort((a, b) -> a.date.compare(b.date))`, the earliest first and posts without a date last |
 | give another post the same date | `Posts.create(Post, {title: "Part 2", date: post.date})` |
 | answer it from a route | the record's field `final date:PostDate`: `"2027-01-05T14:00:00Z"`, or `""` for none (a text that was no date comes back behind a `?`); JavaScript's `new Date(post.date)` reads it |
@@ -9420,6 +9428,9 @@ foreach ( $rows as $row ) {
   `sanitize_title` or the field's `sanitize` method, byte for byte. The post that
   comes back always has it, also when another plugin's `pre_get_posts` action
   changed the query.
+- **`Terms.forPost` asks the read permission.** It reads the post again as
+  `Posts.find` does, so without a user it is null for a post that is not
+  published, also for one that `findWithoutPermissionCheck` gave.
 - **A null or empty value finds nothing**, and so does the field's default,
   such as `0` for `number = 0`, which every post without a value reads. So a row
   without a number changes no other row's post, but it makes a new one in each
@@ -10179,9 +10190,9 @@ template reads:
 | `title` | `String` | every post record | `get_the_title()`, written with `esc_html` |
 | `link` | `ValidatedUrl` | every post record | `get_permalink()`, checked as described below |
 | `date` | `String` | every post record | `get_the_date()` |
-| `content` | `PostContent` | every post record | `the_content()`, buffered and written as it is |
 | `postClass` | `String` | every post record | `implode( ' ', get_post_class() )`, the classes `post_class()` writes, for `class={"entry " + post.postClass}` |
 | `thumbnail` | `TemplateTagHtml` | every post record, with `PostThumbnails` | `get_the_post_thumbnail()`, the featured image, empty without one |
+| `content` | `PostContent` | every post record | `the_content()`, buffered and written as it is |
 | `pageLinks` | `TemplateTagHtml` | `Single`, `Page` | `wp_link_pages()` for a post split with `<!--nextpage-->`, empty otherwise, written as it is |
 | `comments` | `TemplateTagHtml` | `Single`, `Page` | `comments_template()`, buffered: the generated `comments.php`, written as it is |
 
@@ -10238,8 +10249,8 @@ record declares, inside WordPress's own Loop. A template whose record has no
   `&#` or `&amp;#`; and it is at most 8,192 bytes long. White space around it is taken away. Anything else is `""`: `javascript:alert(1)`,
   `//other.test/x`, a value such as `/"/other.test/x` or
   `/&#47;other.test/x` that `esc_url` or the browser would turn into
-  `//other.test/x`, and a filter result that is not a string, such as
-  `null`. `esc_url` still runs where the markup writes it (ADR-012).
+  `//other.test/x`, and a filter result that is `null`, `false` or an array. An object
+  that has no text form stops the page with a PHP error. `esc_url` still runs where the markup writes it (ADR-012).
 - **Print order.** A list template collects the Loop before its markup
   prints. Output that a `the_content` filter prints stays in place, because
   the content is buffered. Output that `loop_start`, `the_post`,
