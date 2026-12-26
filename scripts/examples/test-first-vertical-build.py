@@ -15,7 +15,7 @@ which `npm --prefix packages/cli run build` writes). It checks:
   include the example's Kitchen class, and every file has the bytes of the
   published plugin folder;
 - block.json and the editor script's dependencies and handle match what the
-  example's Site.hx, Card.hx and CardEditor.hx declare, written here by
+  example's Site.hx, the attributes classes and the edit views declare, written here by
   hand;
 - a project macro that rewrites the latest recipes block's loader in the
   plan, a render function that the reflaxe.php compile types otherwise
@@ -57,7 +57,7 @@ SLUG = "recipe-cards"
 # markup/SettingsIntro.hx and markup/LatestRecipesList.hx (each path spells every package segment and the
 # class name with its length), and reflaxe.php's String runtime, whose UTF-8
 # length the footer test in RecipeCard.render calls;
-# blocks/card/ and blocks/latest-recipes/ hold the blocks' block.json; editor/ holds the script of the blocks
+# blocks/ holds each block's block.json; editor/ holds the script of the blocks
 # (editor.js) and the one of the recipe's panel (extensions.js), each with its dependency file;
 # private/wordpresshx/ holds the
 # private runtime's class map and inventory.
@@ -74,6 +74,7 @@ EXPECTED_FILES = (
     "includes/markup/modules/6_recipe/5_cards/6_markup/17_LatestRecipesList/17_LatestRecipesList.php",
     "includes/markup/runtime/ReflaxePhpStringRuntime.php",
     "blocks/card/block.json",
+    "blocks/ingredient/block.json",
     "blocks/latest-recipes/block.json",
     "editor/editor.asset.php",
     "editor/editor.js",
@@ -114,11 +115,26 @@ EXPECTED_LATEST_BLOCK = {
     "editorScript": "file:../../editor/editor.js",
 }
 
+# Hand-written from the third block in Site.hx and Ingredient.hx. A static block has the same metadata.
+EXPECTED_INGREDIENT_BLOCK = {
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "recipe-cards/ingredient",
+    "title": "Ingredient",
+    "category": "text",
+    "description": "A line of a recipe's ingredients, in grams and in ounces.",
+    "icon": "food",
+    "textdomain": SLUG,
+    "attributes": {"name": {"type": "string", "default": ""}, "grams": {"type": "integer", "default": 0}},
+    "supports": {"html": False},
+    "editorScript": "file:../../editor/editor.js",
+}
+
 # Hand-written: the editor script calls registerBlockType (wp-blocks);
-# the edit views use BlockProps (wp-block-editor), Button and SelectControl
-# (wp-components), and tr and trn (__, _n and sprintf of wp-i18n); Rest.use
-# keeps its answer in the state of React (wp-element) and calls the plugin's
-# routes (wp-api-fetch); @wordpress/scripts compiles the TSX with the
+# the edit views use BlockProps (wp-block-editor), Button, Notice, SelectControl and TextControl
+# (wp-components), and tr and trn (__, _n and sprintf of wp-i18n); Rest.use and
+# useState keep the state of React (wp-element), and Rest.use and Rest.call call
+# the plugin's routes (wp-api-fetch); @wordpress/scripts compiles the TSX with the
 # automatic React JSX runtime (react-jsx-runtime).
 EXPECTED_DEPENDENCIES = ["react-jsx-runtime", "wp-api-fetch", "wp-block-editor", "wp-blocks", "wp-components", "wp-element", "wp-i18n"]
 
@@ -303,6 +319,10 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
     assert canonical(metadata) == canonical(EXPECTED_BLOCK), metadata
     latest = json.loads((plugin / "blocks/latest-recipes/block.json").read_text())
     assert canonical(latest) == canonical(EXPECTED_LATEST_BLOCK), latest
+    ingredient = json.loads((plugin / "blocks/ingredient/block.json").read_text())
+    assert canonical(ingredient) == canonical(EXPECTED_INGREDIENT_BLOCK), ingredient
+    # The conversion route and the ingredient block share Units: PHP in the private runtime, JavaScript in the editor script.
+    assert runtime_directory + "recipe/cards/Units.php" in runtime_classes, published
     # The loader takes a LatestRecipes object, which the adapter builds with new.
     assert runtime_directory + "recipe/cards/LatestRecipes.php" in runtime_classes, published
     dependencies, version = plugin_blocks.parse_asset(plugin / "editor/editor.asset.php", "wphx-recipe-cards-editor")

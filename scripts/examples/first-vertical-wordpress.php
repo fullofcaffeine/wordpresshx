@@ -14,7 +14,8 @@ declare(strict_types=1);
 //       one day apart, among them one with markup in its name and one with a
 //       password; then draft, pending, scheduled (future), private and trashed
 //       recipes, all newer than the published ones, one draft by a new author
-//       account; and a blog post and a page. Print their ids.
+//       account, whose editor preferences are stored too; and a blog post and a
+//       page. Print their ids.
 //   stored <post-id>
 //       Print a post's type, status and title, its custom fields that start
 //       with _recipe_cards_, and its terms, from the database tables: also
@@ -107,6 +108,7 @@ if ('recipes' === $command && 4 === $argc) {
         return $value;
     };
     $author = $check(wp_insert_user(array('user_login' => $argv[2], 'user_pass' => $argv[3], 'user_email' => $argv[2] . '@example.invalid', 'role' => 'author')));
+    wordpresshx_store_editor_preferences($author);
     $brunch = $check(wp_insert_term('Breakfast & brunch', 'recipe_cards_course'))['term_id'];
     $dessert = $check(wp_insert_term('Dessert', 'recipe_cards_course'))['term_id'];
     // Store each name exactly as written, as for a user with unfiltered_html.

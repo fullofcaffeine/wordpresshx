@@ -12,9 +12,9 @@ The language is [Haxe](https://haxe.org): it reads much like TypeScript, has HTM
 > **Pre-release, to evaluate only.** Checked end to end in WordPress 7.0, the only version tested. No package is published, so do not ship with it.
 
 <p align="center">
-  <img src="docs/assets/recipe-card-demo.gif" width="800" alt="In the WordPress block editor, somebody types /recipe, inserts the Recipe card block, and chooses the recipe Lemon ricotta pancakes from its list. The card then says: Ready in 35 minutes.">
+  <img src="docs/assets/recipe-card-demo.gif" width="800" alt="In the WordPress block editor, somebody types /recipe, inserts the Recipe card block, and chooses the recipe Lemon ricotta pancakes from its list. The card says: Ready in 35 minutes. They change the cooking time to 40 and press Save in the recipe, and the card says: Ready in 40 minutes.">
 </p>
-<p align="center"><em>The Recipe card block from our <a href="examples/first-vertical/README.md">example plugin</a>, written in Haxe, in the WordPress 7.0 editor. It asks the plugin's own REST routes for the recipes.</em></p>
+<p align="center"><em>The Recipe card block from our <a href="examples/first-vertical/README.md">example plugin</a>, written in Haxe, in the WordPress 7.0 editor. It gets the recipes from the plugin's own REST routes and corrects one there.</em></p>
 
 ## A mistake that WordPress lets through
 
@@ -34,7 +34,7 @@ routes: [Rest.get("/convert/{grams}", Kitchen.convert)]
 ```
 
 ```text
-src/recipe/cards/Site.hx:34:4: wphx WPHX7202 [haxe-typing-and-plan]: `Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.
+src/recipe/cards/Site.hx:37:4: wphx WPHX7202 [haxe-typing-and-plan]: `Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.
   fix: Pass `Public` or `UserCan` as the second argument, such as `Rest.get("/convert/{grams}", UserCan(EditPosts), Kitchen.convert)`.
 ```
 
@@ -98,7 +98,7 @@ write Haxe  ->  wphx check --json  ->  code, place, fix  ->  repair  ->  wphx bu
 {"code": "WPHX7202",
  "problem": "`Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.",
  "fix": "Pass `Public` or `UserCan` as the second argument, such as ...",
- "source": {"path": "src/recipe/cards/Site.hx", "line": 34, "column": 4, "endLine": 34, "endColumn": 49}}
+ "source": {"path": "src/recipe/cards/Site.hx", "line": 37, "column": 4, "endLine": 37, "endColumn": 49}}
 ```
 
 - **Your agent starts with the rules.** A new project has an `AGENTS.md` that teaches your agent the commands, the API and the limits. Our tests compile every example in it.

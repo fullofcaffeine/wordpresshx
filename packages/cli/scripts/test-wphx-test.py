@@ -1014,14 +1014,14 @@ def main() -> None:
             position="src/unit/check/Shop.hx:9:34",
             modes=("human",),
         )
-        # A project with blocks, markup, settings, posts and translated texts: its own four tests pass on each
+        # A project with blocks, markup, settings, posts and translated texts: its own six tests pass on each
         # target. No target has WordPress, so a read of posts fails on each.
         runner.case(
             "wordpress-call-on-each-target",
             example,
             {"test/recipe/cards/PostsTest.hx": "package recipe.cards;\n\nfinal class PostsTest {\n\tpublic static function readsPosts():Void {\n\t\tKitchen.recipes({});\n\t}\n}\n"},
             5,
-            ("✓ recipe.cards.KitchenTest.cookingTimeAndServingsAreAtLeastOne", "4 passed, 1 failed"),
+            ("✓ recipe.cards.KitchenTest.cookingTimeAndServingsAreAtLeastOne", "6 passed, 1 failed"),
             "WPHX2003",
             (
                 "recipe.cards.PostsTest.readsPosts fails on interp and node: wordpresshx.api has only a PHP backend; "

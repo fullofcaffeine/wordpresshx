@@ -509,7 +509,9 @@ The first-vertical plugin (`examples/first-vertical`) is a Tier B capability
 showcase: `bash scripts/examples/test-first-vertical.sh` builds it with
 `wphx build`, installs its ZIP in exact WordPress 7.0, and checks its post type
 and taxonomy, hooks, routes, settings page, and blocks, in the editor and on the
-front end, for five kinds of user. It then
+front end, for five kinds of user. Its one route that writes is checked for who
+may correct which recipe, and for bodies that it must refuse without a change in
+the database. It then
 installs the same ZIP in WordPress 7.0 on PHP 7.4.33, the PHP floor of the
 generated header, repeats the checks over HTTP and the removal there, and
 fails on any message in PHP's log or output outside a page; three changed

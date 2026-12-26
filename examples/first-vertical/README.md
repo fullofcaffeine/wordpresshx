@@ -23,21 +23,27 @@ in the block editor, and removes the plugin again. See
 | **Recipes** in the admin menu: each has a name, steps, a picture, a cooking time, servings and a "Vegetarian" mark | `Recipe.hx`, `PostTypes.of` in `Site.hx` | The post type `recipe_cards_recipe`, with pages at `/recipes/<name>/` and a list at `/recipes/`. Each field of `Recipe` is a custom field, such as `_recipe_cards_minutes`. `Kitchen.atLeastOne` raises a cooking time or servings below 1 to 1, wherever they are saved from. |
 | The **Recipe details** panel in the editor | `Editor.metaPanel` in `Site.hx` | A panel of the settings sidebar with a control for each field. Undo and Save work as for the rest of the recipe. |
 | **Courses**, such as Dessert | `Course.hx`, `Taxonomies.of` in `Site.hx` | The taxonomy `recipe_cards_course`, with a page for each course at `/courses/<name>/`. |
-| The **Recipe card** block, for any post or page | `Card.hx`, `editor/CardEditor.hx`, `BlockRecipes.chosen`, `markup/RecipeCard.hx` | A dynamic block that stores only the ID of the recipe. The author chooses from a list, which the edit view gets from the plugin's own REST route. On each page view, the server HXX draws the card from the recipe as it is now. A card of a recipe that is not published shows nothing. |
+| The **Recipe card** block, for any post or page | `Card.hx`, `editor/CardEditor.hx`, `BlockRecipes.chosen`, `markup/RecipeCard.hx` | A dynamic block that stores only the ID of the recipe. The author chooses from a list, which the edit view gets from the plugin's own REST route. On each page view, the server HXX draws the card from the recipe as it is now. A card of a recipe that is not published shows nothing. Below the choice, the author can correct the cooking time: "Save in the recipe" changes the recipe itself, through the route `PATCH /recipes/<id>`. |
+| The **Ingredient** block, for the steps of a recipe or any post | `Ingredient.hx`, `Units.hx`, `editor/IngredientViews.hx` | A static block: the author types "flour" and 250, and the post stores the paragraph "250 g flour (9 oz)". It needs no PHP to show, and it stays when the plugin is gone. |
 | The **Latest recipes** block | `LatestRecipes.hx`, `editor/LatestRecipesEditor.hx`, `BlockRecipes.newest`, `markup/LatestRecipesList.hx` | A dynamic block that lists the newest published recipes, 3 or as many as the author chooses. |
 | The cooking time beside each recipe's name, as in "Lemon pancakes (35 min)" | `Kitchen.labelRecipe` | A filter of `the_title`. The stored name does not change. |
 | "Name of the dish" in the empty title of a new recipe | `Kitchen.askForDish` | A filter of `enter_title_here`. |
 | **Settings > Recipe Cards**: the line under every card, and whether to show cooking times | `CardSettings.hx`, `SettingsPage.of` in `Site.hx`, `Kitchen.cleanFooter`, `markup/SettingsIntro.hx` | A Settings API page for administrators. Each field is one option, such as `recipe_cards_footer`. The card, the list and the title filter take the settings as a parameter. |
 | Recipes for an app or another site | `Kitchen.recipes`, `Kitchen.recipe`, `Kitchen.convert` | Three public REST routes. `GET /wp-json/recipe-cards/v1/recipes` gives the published recipes by name, and `?course=dessert` those of one course; `/recipes/<id>` gives one recipe, and 404 for one that the user may not read; `/convert/250` answers `{"grams":250,"ounces":9}`. |
+| A correction of a recipe, from its card or from an app | `Kitchen.correct` | One route that writes: `PATCH /wp-json/recipe-cards/v1/recipes/<id>` with a body such as `{"minutes":40}`, for users who may write posts. It changes only the fields that the body has, and only of a recipe that the user may edit. Any other recipe is a 404. |
 
-All parts share one model, `Recipe`. The panel edits its fields, and the blocks,
-the routes and the title filter read them. A field with another name or type is
-a compile error in each of them. `Kitchen.facts` is the one place that turns a
-stored recipe into what a card or a route shows (`RecipeFacts`).
+All parts share one model, `Recipe`. The panel and the `PATCH` route change its
+fields, and the blocks, the routes and the title filter read them. A field with
+another name or type is a compile error in each of them. `Kitchen.facts` is the
+one place that turns a stored recipe into what a card or a route shows
+(`RecipeFacts`). `Units` converts grams to ounces for the route, in PHP, and for
+the ingredient block, in JavaScript.
 
 All text goes through `tr` and `trn`
 ([Translations](../../packages/cli/README.md#translations-tr-and-trn)), with the
-text domain `recipe-cards`, so a German site says "Fertig in 1 Minute".
+text domain `recipe-cards`, so a German site says "Fertig in 1 Minute". Only the
+line of an ingredient is not translated: it is part of the post, as the author
+wrote it.
 
 The addresses above need pretty permalinks. On any site,
 `/?rest_route=/recipe-cards/v1/convert/250` reaches the same route.
@@ -60,7 +66,8 @@ so a site with that build notices:
 
 When the plugin is deleted, its settings go. The recipes, with their fields and
 courses, are the site owner's own and stay in the database: they are there again
-when the plugin is.
+when the plugin is. The text of an ingredient is part of its post, so it stays on
+the page.
 
 ## The files
 
@@ -68,8 +75,9 @@ when the plugin is.
   `WordPress.plugin({...})`. Start there.
 - [`Recipe.hx`](src/recipe/cards/Recipe.hx) and
   [`Course.hx`](src/recipe/cards/Course.hx) are the post type and the taxonomy.
-  [`Card.hx`](src/recipe/cards/Card.hx) and
-  [`LatestRecipes.hx`](src/recipe/cards/LatestRecipes.hx) are the attributes of
+  [`Card.hx`](src/recipe/cards/Card.hx),
+  [`LatestRecipes.hx`](src/recipe/cards/LatestRecipes.hx) and
+  [`Ingredient.hx`](src/recipe/cards/Ingredient.hx) are the attributes of
   the blocks, and [`CardSettings.hx`](src/recipe/cards/CardSettings.hx) the
   settings. In each, a field's initializer is its default.
 - [`Kitchen.hx`](src/recipe/cards/Kitchen.hx) has the hook callbacks, the route
@@ -78,16 +86,18 @@ when the plugin is.
   blocks. wphx compiles both to PHP and calls them from generated adapters that
   check each argument's type first.
   [`RecipeFacts.hx`](src/recipe/cards/RecipeFacts.hx) is what they give away.
-- [`markup/`](src/recipe/cards/markup) holds server HXX: the front end of both
-  blocks and the settings page's intro. reflaxe.php compiles it to PHP that
-  escapes every value.
-- [`editor/`](src/recipe/cards/editor) holds the edit views of both blocks,
-  which Genes compiles to the editor script.
+- [`Units.hx`](src/recipe/cards/Units.hx) needs neither WordPress nor a browser.
+  It is compiled twice, to PHP and to JavaScript.
+- [`markup/`](src/recipe/cards/markup) holds server HXX: the front end of the
+  card and the list, and the settings page's intro. reflaxe.php compiles it to
+  PHP that escapes every value.
+- [`editor/`](src/recipe/cards/editor) holds the edit views of the blocks and
+  what the ingredient block stores, which Genes compiles to the editor script.
 - The `import.hx` of [`markup/`](src/recipe/cards/markup/import.hx) and of
   [`editor/`](src/recipe/cards/editor/import.hx) hold the imports of every
   module in their package.
-- [`test/recipe/cards/KitchenTest.hx`](test/recipe/cards/KitchenTest.hx) tests
-  the functions of `Kitchen` that do not read WordPress.
+- [`test/recipe/cards/`](test/recipe/cards) tests the functions of `Kitchen` that
+  do not read WordPress, and `Units`.
 
 `wphx new plugin recipe-cards` created the project; the directory was then
 renamed to `first-vertical`. These files came from that command and stay as
@@ -126,10 +136,11 @@ ZIP to `dist/recipe-cards.zip`. Both directories are ignored by Git. `wphx
 check` runs the same checks without writing anything, and `wphx clean`
 removes the files the build wrote.
 
-`npm test` runs `wphx test`: it compiles `test/recipe/cards/KitchenTest.hx`
-and `SiteTest.hx` with the plugin source, runs each test on the Haxe
-interpreter, and prints `4 passed, 0 failed`. A test that throws makes it
+`npm test` runs `wphx test`: it compiles the three classes of
+`test/recipe/cards/` with the plugin source, runs each test on the Haxe
+interpreter, and prints `6 passed, 0 failed`. A test that throws makes it
 exit with status 5. It needs no WordPress and no PHP.
+`wphx test --targets interp,php,node` runs them as PHP and as JavaScript too.
 
 `wphx dev`, run in the same directory, also needs Docker with Compose v2. It
 builds the plugin, starts a WordPress 7.0/MariaDB site with the plugin
@@ -174,7 +185,11 @@ from WordPress 7.0 behavior. In order, it:
    as text everywhere.
 4. **Saves a recipe's fields** through core's REST API: an author may change
    their own draft, 0 minutes become 1, a text for the minutes is refused, and a
-   visitor and a subscriber are refused.
+   visitor and a subscriber are refused. Then **corrects recipes** through the
+   plugin's own `PATCH` route: a visitor, a subscriber and an administrator
+   without a nonce are refused, an author reaches only their own recipe, a field
+   that is left out keeps its value, and a body with a text for a number, a number
+   beyond 32 bits, an unknown field or no object changes nothing.
 5. **Uses the settings page**: the defaults, a save with the page's nonce, a
    forged nonce and a subscriber. The card, the list and the recipe's title
    follow the saved values.
@@ -183,15 +198,17 @@ from WordPress 7.0 behavior. In order, it:
    without its protections must fail each of these checks.
 7. **Uses the editor** with Playwright and React's development build: writes a
    recipe with its fields and course, chooses it for a card from the list,
-   changes the recipe and sees the card follow, chooses another recipe, uses
-   Undo and Redo, and adds the list block. The console must stay empty.
-8. **Checks accessibility**: both edit views and the recipe's panel with only the
+   corrects its cooking time in the card and sees the recipe and the public card
+   follow, writes ingredients, chooses another recipe, uses Undo and Redo, and
+   adds the list block. The console must stay empty.
+8. **Checks accessibility**: the three edit views and the recipe's panel with only the
    keyboard, and axe-core on them and on the public pages.
 9. **Shows the plugin in German**, from a hand-written translation that WP-CLI
    compiles: the card, the title, the settings page, the admin menu, the edit
    view and the panel. A translation with `<b>` and `&` shows as text.
 10. **Removes** the plugin: its files, options and routes are gone, and the
-    recipe, its fields and its course are still in the database. A second build
+    recipe, its fields and its course are still in the database, and an
+    ingredient is still on its page. A second build
     is then installed, and the recipe is back.
 11. **Repeats steps 2 to 6 and the removal on PHP 7.4**, the lowest PHP that the
     plugin's header accepts. PHP must log no error, warning, notice or
@@ -209,6 +226,9 @@ describes each step.
 - In the editor's list, a name with `&` that an author without the right to
   write HTML saved shows as `&amp;` (`wordpresshx-khj.2.8`). The public pages
   show it right.
+- A correction that WordPress does not allow is a 404, not a 403: a handler can
+  answer a record or "not found" and nothing else (`wordpresshx-khj.1.42`). The
+  card can correct only the cooking time; the route takes the three fields.
 - `/recipes/<id>` and the card show the cooking time and servings of a recipe
   that has a password. WordPress protects only the steps and the excerpt.
 - `wphx dev` with this example is checked only up to its ready line and

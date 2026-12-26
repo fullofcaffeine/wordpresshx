@@ -16,7 +16,8 @@ repository's pinned images and, in order:
 2. over HTTP from this process, checks each part of the plugin: the Recipe
    post type and the Course taxonomy as core REST describes them, and an
    author's write of a recipe's fields through core REST; the three public
-   REST routes, the recipe card and the latest recipes block, after the
+   REST routes and the one that corrects a recipe, with its permissions and
+   bodies that it must refuse, the recipe card and the latest recipes block, after the
    helper has stored published recipes (one with a password), draft, pending,
    scheduled, private and trashed ones and a blog post, for a visitor, a
    subscriber, an author, an administrator, and the administrator's cookies
@@ -27,7 +28,8 @@ repository's pinned images and, in order:
    build tooling's playwright package), writes a recipe in the block editor
    with its fields and its course, inserts a recipe card into a post through
    the block inserter, chooses the recipe from the list that the plugin's own
-   route answers, publishes, reads the public pages, chooses another recipe,
+   route answers, corrects its cooking time in the card, publishes, reads the
+   public pages, writes an ingredient, chooses another recipe for the card,
    undoes and redoes that with the editor's Undo and Redo buttons, saves,
    reloads the editor and reads the page again
    (first-vertical-playwright.mjs), with SCRIPT_DEBUG on so that React's
@@ -43,7 +45,8 @@ repository's pinned images and, in order:
    so no translation loaded too early;
 4. deactivates and deletes the plugin as the Plugins screen does, and checks
    that its files, its two settings options, its routes and its block output
-   are gone, while the recipes, with their fields and courses, an option of a
+   are gone, while the recipes, with their fields and courses, the text of an
+   ingredient in a post, an option of a
    plugin with the same option prefix (recipe_cards_pro_license) and the site
    title are kept;
 5. installs a second build whose card block is named acme-kitchen/card
@@ -156,6 +159,12 @@ POST_TYPE = "recipe_cards_recipe"
 TAXONOMY = "recipe_cards_course"
 # The recipe that check_titles writes through core REST, and that the cards of the later steps show.
 DISH = "Lemon pancakes"
+# An ingredient block as the editor stores it (IngredientViews.save), which first-vertical-playwright.mjs also checks.
+INGREDIENT = (
+    '<!-- wp:recipe-cards/ingredient {"grams":250,"name":"flour"} -->\n'
+    '<p class="wp-block-recipe-cards-ingredient">250 g flour (9 oz)</p>\n'
+    "<!-- /wp:recipe-cards/ingredient -->"
+)
 # Kitchen.labelRecipe: the name, then the cooking time.
 LABELLED_DISH = "Lemon pancakes (35 min)"
 
@@ -439,6 +448,86 @@ def facts(post_id: int, dish: str, link: str, minutes: int = 30, servings: int =
     return {"id": post_id, "dish": dish, "link": link, "courses": courses, "minutes": minutes, "servings": servings, "vegetarian": vegetarian}
 
 
+def check_corrections(site: Site, users: dict[str | None, Session], ids: dict[str, object]) -> dict[str, object]:
+    """Kitchen.correct, PATCH /recipes/<id>: who may correct which recipe, what is stored, and what is refused.
+
+    UserCan(EditPosts) asks before the handler runs; Posts.update then asks for
+    the right to edit this recipe, and a refusal is the route's own 404.
+    """
+    lemon, bread = ids["published"]["lemon"], ids["authorDraft"]
+
+    def correct(who: str | None, post_id: int, body: object) -> tuple[int, object]:
+        return users[who].rest("PATCH", f"/recipe-cards/v1/recipes/{post_id}", body)
+
+    def stored(post_id: int) -> object:
+        # PHP writes an empty array as [].
+        return site.php("/opt/wordpresshx/first-vertical-wordpress.php", "stored", str(post_id))[1]["meta"] or {}
+
+    # What the helper stored: only the fields that it was given have a row.
+    lemon_row = {"_recipe_cards_minutes": ["35"], "_recipe_cards_vegetarian": ["1"]}
+    require(stored(lemon) == lemon_row and stored(bread) == {}, f"the helper stored {stored(lemon)!r} and {stored(bread)!r}")
+    # WordPress asks for the capability first, so nobody without it learns which recipes exist.
+    for who, status in ((None, 401), ("admin-no-nonce", 401), ("subscriber", 403)):
+        for post_id in (lemon, 999999):
+            answer = correct(who, post_id, {"minutes": 5})
+            require(answer == (status, {**FORBIDDEN, "data": {"status": status}}), f"{who or 'visitor'} PATCH /recipes/{post_id}: {answer!r}")
+    # An author writes posts, but may not edit a recipe of somebody else, published or not. Nobody corrects a
+    # trashed recipe, a blog post, a page or an ID that is no post.
+    for who, post_ids in (
+        ("author", (lemon, ids["staffDraft"], ids["private"])),
+        ("admin", (ids["trashed"], ids["blogPost"], ids["page"], 0, 999999)),
+    ):
+        for post_id in post_ids:
+            answer = correct(who, post_id, {"minutes": 5})
+            require(answer == (404, NOT_FOUND), f"{who} PATCH /recipes/{post_id}: {answer!r}")
+    # A body of another shape changes nothing: a field of another type, an Int beyond 32 bits, and a field that
+    # Correction does not declare, such as the name, also beside a good one.
+    bad_fields = (
+        {"minutes": "40"}, {"minutes": 40.5}, {"minutes": 2147483648}, {"minutes": True}, {"minutes": [40]}, {"vegetarian": "yes"}, {"vegetarian": 1},
+        {"dish": "Hacked"}, {"minutes": 40, "status": "trash"}, {"minutes": 40, "meta": {"_edit_lock": "1"}},
+    )
+    for body in bad_fields:
+        status, answer = correct("admin", lemon, body)
+        named = next(name for name in body if name != "minutes" or len(body) == 1)
+        require(
+            (status, answer.get("code"), answer.get("message")) == (400, "rest_invalid_param", f"Invalid parameter(s): {named}"),
+            f"admin PATCH with {body!r}: {status} {answer!r}",
+        )
+    for body in ([], [40], None):
+        status, answer = correct("admin", lemon, body)
+        require((status, answer.get("code")) == (400, "rest_invalid_json"), f"admin PATCH with {body!r}: {status} {answer!r}")
+    # The ID of the path decides, not one in the body or the query.
+    status, answer = users["admin"].rest("PATCH", f"/recipe-cards/v1/recipes/{lemon}", {"id": bread, "minutes": 40})
+    require((status, answer.get("code")) == (400, "rest_invalid_param"), f"admin PATCH with an ID in the body: {status} {answer!r}")
+    # Another method has no route.
+    answer = users["admin"].rest("POST", f"/recipe-cards/v1/recipes/{lemon}", {"minutes": 40})
+    require(answer == (404, NO_ROUTE), f"admin POST /recipes/{lemon}: {answer!r}")
+    require(stored(lemon) == lemon_row and stored(bread) == {}, f"a refused correction changed {stored(lemon)!r} or {stored(bread)!r}")
+
+    # A field that is left out, or null, keeps its value, and Kitchen.atLeastOne raises a number below 1.
+    link = recipe_link("lemon-pancakes-syrup")
+    dish, courses = PUBLISHED[0][1], PUBLISHED[0][-1]
+    draft_link = f"http://{HOST}/?post_type={POST_TYPE}&p={bread}"
+    for who, post_id, body, expected in (
+        ("admin", lemon, {"minutes": 40}, facts(lemon, dish, link, 40, 4, True, courses)),
+        ("admin", lemon, {"servings": 6, "vegetarian": False, "minutes": None}, facts(lemon, dish, link, 40, 6, False, courses)),
+        ("admin", lemon, {"minutes": -5}, facts(lemon, dish, link, 1, 6, False, courses)),
+        ("admin", lemon, {}, facts(lemon, dish, link, 1, 6, False, courses)),
+        ("author", bread, {"minutes": 90}, facts(bread, "Draft: author's bread", draft_link, 90)),
+    ):
+        answer = correct(who, post_id, body)
+        require(answer == (200, expected), f"{who} PATCH /recipes/{post_id} with {body!r}: {answer!r}")
+    lemon_changed = {"_recipe_cards_minutes": ["1"], "_recipe_cards_servings": ["6"], "_recipe_cards_vegetarian": ["0"]}
+    require(stored(lemon) == lemon_changed and stored(bread) == {"_recipe_cards_minutes": ["90"]}, f"the corrections are stored as {stored(lemon)!r} and {stored(bread)!r}")
+    # Everybody reads the corrected recipe, and the other fields of the post are as they were.
+    answer = users[None].rest("GET", f"/recipe-cards/v1/recipes/{lemon}")
+    require(answer == (200, facts(lemon, dish, link, 1, 6, False, courses)), f"the visitor reads the corrected recipe as {answer!r}")
+    # As before, for the steps that follow.
+    answer = correct("admin", lemon, {"minutes": 35, "servings": 4, "vegetarian": True})
+    require(answer == (200, facts(lemon, dish, link, 35, 4, True, courses)), f"restoring the recipe: {answer!r}")
+    return {"refusedBodies": len(bad_fields) + 4}
+
+
 def check_model(sessions: dict[str | None, Session], ids: dict[str, object]) -> dict[str, object]:
     """The post type and the taxonomy, as core REST describes them to the block editor, and what an author may save."""
     admin = sessions["admin"]
@@ -562,9 +651,10 @@ def check_recipes(site: Site, sessions: dict[str | None, Session]) -> dict[str, 
             answer = session.rest("GET", f"/recipe-cards/v1/recipes/{post_id}")
             require(answer == expected_answer, f"{who or 'visitor'} GET /recipes/{post_id}: {answer!r}")
             observed += 1
+    corrections = check_corrections(site, users, ids)
     model = check_model(users, ids)
     blocks = check_blocks(users, ids)
-    return {"lists": len(users) * len(lists), "lookups": observed, "model": model, "blocks": blocks, "ids": ids}
+    return {"lists": len(users) * len(lists), "lookups": observed, "corrections": corrections, "model": model, "blocks": blocks, "ids": ids}
 
 
 def latest_recipes(items: list[tuple[str, str, int]], show_time: bool = True) -> str:
@@ -813,9 +903,9 @@ LABELS = {
         "&larr; Go to Courses", "Course Link",
     )
 }
-# The edit views of both blocks, in the editor script: CardEditor and LatestRecipesEditor (tr and trn, compiled by
-# Genes). The card's cooking time is the public card's "Ready in" message and its label "Recipe" is the post type's,
-# so make-pot merges each pair. Then the
+# The edit views of the blocks, in the editor script: CardEditor, LatestRecipesEditor and IngredientViews (tr and trn,
+# compiled by Genes). The card's cooking time is the public card's "Ready in" message and its label "Recipe" is the
+# post type's, so make-pot merges each pair. Then the
 # panel of a recipe's fields (Editor.metaPanel): its title, the labels of Recipe's fields but "Vegetarian", which is
 # the card's tag, and the generated help text of a number field.
 EDITOR_MESSAGES = {
@@ -824,6 +914,11 @@ EDITOR_MESSAGES = {
     (None, "Choose a recipe", None),
     (None, "The card shows the recipe that you choose.", None),
     (None, "There is no such recipe any more. Choose another one.", None),
+    (None, "Save in the recipe", None),
+    (None, "The recipe was not changed. You need the right to edit it.", None),
+    (None, "Ingredient", None),
+    (None, "Weight in grams", None),
+    (None, "0 when it has no weight, such as salt.", None),
     (None, "Latest recipes: %1$d", None),
     (None, "Show one more", None),
     (None, "Recipe details", None),
@@ -1068,7 +1163,7 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
 DECOY_OPTION = ("recipe_cards_pro_license", "pro-license-key")
 
 
-def remove_and_check(site: Site, visitor: Session, recipe: int, card_link: str) -> str:
+def remove_and_check(site: Site, visitor: Session, admin: Session, recipe: int, card_link: str) -> str:
     def kept() -> object:
         return site.php("/opt/wordpresshx/first-vertical-wordpress.php", "stored", str(recipe))[1]
 
@@ -1079,6 +1174,11 @@ def remove_and_check(site: Site, visitor: Session, recipe: int, card_link: str) 
         "courses": [f"{TAXONOMY}/dessert/Dessert"],
     }
     require(kept() == stored, f"the recipe is stored as {kept()!r}")
+    # The text of an ingredient is in the post itself, so it is on the page with and without the plugin.
+    status, dough = admin.rest("POST", "/wp/v2/posts", {"title": "Dough", "status": "publish", "content": INGREDIENT})
+    require(status == 201 and dough["content"]["raw"] == INGREDIENT, f"creating the post with an ingredient: {status} {dough!r}")
+    ingredient = '<p class="wp-block-recipe-cards-ingredient">250 g flour (9 oz)</p>'
+    require(ingredient in public_page(visitor, dough["link"]), "the ingredient is not on its page")
     _, decoy = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "decoy", *DECOY_OPTION)
     require(decoy == dict([DECOY_OPTION]), f"unexpected decoy option: {decoy!r}")
     watched = (*OPTIONS, DECOY_OPTION[0], "blogname")
@@ -1121,7 +1221,8 @@ def remove_and_check(site: Site, visitor: Session, recipe: int, card_link: str) 
         require((status, body) == (404, NO_ROUTE), f"{route} survived removal: {status} {body!r}")
     page = public_page(visitor, card_link)
     require('class="recipe-card__dish"' not in page, "the block still renders after removal")
-    return "deactivated-deleted-options-routes-block-gone-recipes-kept"
+    require(ingredient in public_page(visitor, dough["link"]), "the ingredient went with the plugin")
+    return "deactivated-deleted-options-routes-block-gone-recipes-and-ingredient-kept"
 
 
 def direct_php_requests(session: Session, package: Path) -> list[str]:
@@ -1172,6 +1273,11 @@ def hostile_failures(site: Site, visitor: Session, admin: Session, package: Path
     if (status, body.get("code")) != (400, "rest_invalid_param"):
         failures["block-attribute-type"] = f"{status} {body!r}"
 
+    # A write without a user, to the route that corrects a recipe.
+    status, body = visitor.rest("PATCH", f"/recipe-cards/v1/recipes/{hostile}", {"minutes": 5})
+    if (status, body.get("code")) != (401, "rest_forbidden"):
+        failures["write-without-permission"] = f"{status} {body!r}"
+
     # An administrator's own form, changed: a footer of a million characters, and two options of WordPress
     # that this settings page does not have.
     watched = (*OPTIONS, "default_role", "users_can_register")
@@ -1198,7 +1304,7 @@ def hostile_failures(site: Site, visitor: Session, admin: Session, package: Path
     return failures
 
 
-HOSTILE_CHECKS = ["block-attribute-type", "direct-php-files", "oversize-setting", "recipe-name-markup", "undeclared-setting"]
+HOSTILE_CHECKS = ["block-attribute-type", "direct-php-files", "oversize-setting", "recipe-name-markup", "undeclared-setting", "write-without-permission"]
 
 
 def check_hostile_requests(site: Site, visitor: Session, admin: Session, package: Path, hostile: int) -> list[str]:
@@ -1217,6 +1323,8 @@ WEAKENINGS = (
     # The card prints the name as it is, and block.json admits an object for the recipe's ID.
     ("/10_RecipeCard.php", "\\esc_html( $recipe['dish'] )", "$recipe['dish']"),
     ("/blocks/card/block.json", '"type":"integer"', '"type":["integer","object"]'),
+    # The route that corrects a recipe lets everybody in. Posts.update still asks for the right to edit the recipe.
+    ("/includes/PrivateBridge.php", "\t\treturn \\current_user_can( 'edit_posts' );\n", "\t\treturn true;\n"),
     # The settings page saves the footer as it came, and two options that it does not own.
     ("/includes/PrivateBridge.php", "recipe\\cards\\Kitchen::cleanFooter( $value )", None),
     (
@@ -1312,7 +1420,7 @@ def check_php_floor(package: Path, scratch: Path) -> dict[str, object]:
         # The page whose card must be gone after removal; on PHP 8.4 the editor check publishes it.
         status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Card", "status": "publish", "content": card_content(used["titles"]["recipe"])})
         require(status == 201 and card(DEFAULT_FOOTER, True) in public_page(visitor, post["link"]), f"the card is not on its page: {status} {post!r}")
-        removal = remove_and_check(site, visitor, used["titles"]["recipe"], post["link"])
+        removal = remove_and_check(site, visitor, admin, used["titles"]["recipe"], post["link"])
         require_no_php_errors(site, "while the plugin was installed, used and removed")
         controls = check_floor_controls(site, visitor, admin, package, scratch, used["recipes"]["ids"]["published"]["hostile"])
     except BaseException:
@@ -1418,7 +1526,7 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
             lap("editor")
             german = check_german(site, scratch, admin, visitor, mo, used["recipes"])
             lap("german")
-            removal = remove_and_check(site, visitor, used["titles"]["recipe"], editor["link"])
+            removal = remove_and_check(site, visitor, admin, used["titles"]["recipe"], editor["link"])
             lap("removal")
             namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo, used["titles"]["recipe"])
             lap("namespace")

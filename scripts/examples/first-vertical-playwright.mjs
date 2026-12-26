@@ -11,6 +11,12 @@
 //   "Plum cake" of 50 minutes as "Plum cake (50 min)" on its public page;
 // - the card's list has the published recipes by name, from GET /recipes, and
 //   the sentence below it comes from GET /recipes/<id>;
+// - "Save in the recipe" sends the cooking time in the card to
+//   PATCH /recipes/<id>, which changes the recipe and not the post with the
+//   card; the server keeps at least 1 minute, and the card shows its answer;
+// - the ingredient block stores the paragraph of IngredientViews.save, with
+//   Units.line's text: 250 g are 8.82 ounces, 9 as a whole number. The comment
+//   has the attributes in the order of block.json, whose keys wphx sorts;
 // - Gutenberg stores a dynamic block as a self-closing comment with the
 //   attributes that differ from their block.json defaults (recipe 0);
 // - RecipeCard.render (markup/RecipeCard.hx) draws the card from the stored
@@ -36,6 +42,7 @@ assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.ok(evidencePath, "evidence path is required");
 const blockName = "recipe-cards/card";
 const latestName = "recipe-cards/latest-recipes";
+const ingredientName = "recipe-cards/ingredient";
 const recipeType = "recipe_cards_recipe";
 // The latest recipes block on a new page: inserted with the default count,
 // then "Show one more" once (3 + 1).
@@ -82,10 +89,15 @@ page.on("console", (entry) => {
 });
 page.on("pageerror", (error) => pageErrors.push(error.message));
 
-await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
-await page.locator("#user_login").fill("wordpresshx_admin");
-await page.locator("#user_pass").fill("wordpresshx-test-only");
-await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeout: 120_000 }), page.locator("#wp-submit").click()]);
+async function login(on, user, password) {
+  await on.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+  // WordPress moves the focus to the name 200 ms after the page has loaded: before that, the password could go into the name's field.
+  await on.locator("#user_login:focus").waitFor();
+  await on.locator("#user_login").fill(user);
+  await on.locator("#user_pass").fill(password);
+  await Promise.all([on.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeout: 120_000 }), on.locator("#wp-submit").click()]);
+}
+await login(page, "wordpresshx_admin", "wordpresshx-test-only");
 
 async function openEditor(path) {
   await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
@@ -177,6 +189,11 @@ const vegetarian = page.getByRole("checkbox", { name: "Vegetarian", exact: true 
 // The card's list, and the sentence that says what the card shows.
 const choice = canvas.getByRole("combobox", { name: "Recipe", exact: true });
 const says = canvas.locator('.recipe-card-editor [aria-live="polite"]');
+// The correction of the chosen recipe, and the controls of an ingredient.
+const time = canvas.getByRole("spinbutton", { name: "Cooking time in minutes", exact: true });
+const correct = canvas.getByRole("button", { name: "Save in the recipe", exact: true });
+const ingredient = canvas.getByRole("textbox", { name: "Ingredient", exact: true });
+const grams = canvas.getByRole("spinbutton", { name: "Weight in grams", exact: true });
 
 /** The card, the only block, shows the recipe `id`: in its attribute, its list and its sentence. */
 async function cardShows(id, sentence) {
@@ -222,27 +239,66 @@ const firstContent = `<!-- wp:recipe-cards/card {"recipe":${recipe.id}} /-->`;
 assert.equal(first.content, firstContent);
 cardsAre(await frontEnd(first.link), [card(plumCake)]);
 
-// The recipe takes longer: the panel shows the stored fields, and the card follows without a change of its post.
-await openEditor(`/wp-admin/post.php?post=${recipe.id}&action=edit`);
-await openPanel("Recipe details");
-await expect(minutes).toHaveValue("50");
-await expect(servings).toHaveValue("8");
-await expect(vegetarian).toBeChecked();
-await minutes.fill("55");
-await save(recipeType);
+// The recipe takes longer: corrected in the card, it is the recipe that changes. The post with the card has nothing to save.
+await openEditor(`/wp-admin/post.php?post=${first.id}&action=edit`);
+await cardShows(recipe.id, "Ready in 50 minutes");
+await expect(time).toHaveValue("50");
+await time.fill("0");
+await correct.click();
+await cardShows(recipe.id, "Ready in 1 minute");
+await expect(time).toHaveValue("1");
+await time.fill("55");
+await correct.click();
+await cardShows(recipe.id, "Ready in 55 minutes");
+await expect(correct).toBeEnabled();
+assert.deepEqual(await history(), { undo: false, redo: false }, "a correction of the recipe changed the post");
 cardsAre(await frontEnd(first.link), [card({ ...plumCake, minutes: 55 })]);
 
-// Another recipe for the card, then Undo and Redo.
+// The recipe's own panel shows the correction beside the other fields.
+await openEditor(`/wp-admin/post.php?post=${recipe.id}&action=edit`);
+await openPanel("Recipe details");
+await expect(minutes).toHaveValue("55");
+await expect(servings).toHaveValue("8");
+await expect(vegetarian).toBeChecked();
+
+// An ingredient on the recipe's page: with a weight, then without one, and opened again without a warning.
+await insert("Ingredient");
+await ingredient.fill("flour");
+await expect(canvas.locator(".recipe-ingredient-editor > p")).toHaveText("flour");
+await grams.fill("250");
+await expect(canvas.locator(".recipe-ingredient-editor > p")).toHaveText("250 g flour (9 oz)");
+const ingredientBlock = (attributes, text) =>
+  `<!-- wp:recipe-cards/ingredient ${attributes} -->\n<p class="wp-block-recipe-cards-ingredient">${text}</p>\n<!-- /wp:recipe-cards/ingredient -->`;
+assert.equal((await save(recipeType)).content, ingredientBlock('{"grams":250,"name":"flour"}', "250 g flour (9 oz)"));
+await openEditor(`/wp-admin/post.php?post=${recipe.id}&action=edit`);
+assert.deepEqual(await attributes(), [{ name: ingredientName, isValid: true, attributes: { name: "flour", grams: 250 } }]);
+await ingredient.fill("<b>salt</b> & pepper");
+await grams.fill("0");
+const escapedSalt = ingredientBlock('{"name":"\\u003cb\\u003esalt\\u003c/b\\u003e \\u0026 pepper"}', "&lt;b>salt&lt;/b> &amp; pepper");
+assert.equal((await save(recipeType)).content, escapedSalt);
+await openEditor(`/wp-admin/post.php?post=${recipe.id}&action=edit`);
+assert.deepEqual(await attributes(), [{ name: ingredientName, isValid: true, attributes: { name: "<b>salt</b> & pepper", grams: 0 } }]);
+await frontEnd(recipe.link);
+await expect(page.locator(".wp-block-recipe-cards-ingredient")).toHaveText("<b>salt</b> & pepper");
+
+// Another recipe for the card, then Undo and Redo. The field for the correction follows the choice.
 await openEditor(`/wp-admin/post.php?post=${first.id}&action=edit`);
 await cardShows(recipe.id, "Ready in 55 minutes");
+await time.fill("54");
+await correct.click();
+await cardShows(recipe.id, "Ready in 54 minutes");
 assert.deepEqual(await history(), { undo: false, redo: false });
 await choice.selectOption({ label: crepes.dish });
 await expect(says).toHaveText("Ready in 30 minutes");
+await expect(time).toHaveValue("30");
 const crepesId = Number(await choice.inputValue());
 assert.ok(crepesId > 0 && crepesId !== recipe.id);
 await cardShows(crepesId, "Ready in 30 minutes");
+// Meanwhile somebody else corrects the plum cake: the card shows that, and not its own older correction.
+await page.evaluate((id) => window.wp.apiFetch({ path: `/recipe-cards/v1/recipes/${id}`, method: "PATCH", data: { minutes: 55 } }), recipe.id);
 await page.getByRole("button", { name: "Undo", exact: true }).click();
 await cardShows(recipe.id, "Ready in 55 minutes");
+await expect(time).toHaveValue("55");
 assert.deepEqual(await history(), { undo: false, redo: true }, "the choice made more than one undo level");
 await page.getByRole("button", { name: "Redo", exact: true }).click();
 await cardShows(crepesId, "Ready in 30 minutes");
@@ -270,6 +326,25 @@ assert.equal(
   `<li class="latest-recipes__item"><a href="${baseUrl}/?${recipeType}=plum-cake">Plum cake</a> <span class="latest-recipes__time">55 min</span></li>`,
 );
 
+// An author writes posts, but may not edit the administrator's recipe: the card says so, and the recipe stays. This page
+// has no console check, because the browser itself logs the route's 404.
+const authorPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+await login(authorPage, "wordpresshx_author", "wordpresshx-author-test-only");
+await authorPage.goto(`${baseUrl}/wp-admin/post-new.php`, { waitUntil: "domcontentloaded" });
+await authorPage.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, blockName, { timeout: 120_000 });
+await authorPage.getByRole("button", { name: "Settings", exact: true }).waitFor({ state: "visible", timeout: 60_000 });
+await authorPage.evaluate(
+  ([name, id]) => window.wp.data.dispatch("core/block-editor").insertBlocks(window.wp.blocks.createBlock(name, { recipe: id })),
+  [blockName, recipe.id],
+);
+const authorCard = authorPage.frameLocator('iframe[name="editor-canvas"]').locator(".recipe-card-editor");
+await authorCard.getByRole("spinbutton", { name: "Cooking time in minutes", exact: true }).fill("5");
+await authorCard.getByRole("button", { name: "Save in the recipe", exact: true }).click();
+await expect(authorCard.locator(".components-notice")).toContainText("The recipe was not changed. You need the right to edit it.");
+await expect(authorCard.locator('[aria-live="polite"]')).toHaveText("Ready in 55 minutes");
+cardsAre(await frontEnd(first.link), [card(crepes)]);
+assert.ok((await frontEnd(recipe.link)).includes("Plum cake (55 min)"), "an author corrected the administrator's recipe");
+
 assert.deepEqual(pageErrors, [], "editor raised page errors");
 assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
 await browser.close();
@@ -277,7 +352,7 @@ await browser.close();
 fs.writeFileSync(
   evidencePath,
   `${JSON.stringify({
-    check: "wordpresshx-first-vertical-editor-v2",
+    check: "wordpresshx-first-vertical-editor-v3",
     recipe: recipe.id,
     link: second.link,
     firstContent: first.content,

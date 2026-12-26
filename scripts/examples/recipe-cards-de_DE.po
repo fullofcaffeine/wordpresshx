@@ -82,6 +82,15 @@ msgstr "Neueste <b>Rezepte</b>: %1$d"
 msgid "Show one more"
 msgstr "Eins mehr zeigen"
 
+msgid "Save in the recipe"
+msgstr "Im Rezept speichern"
+
+msgid "Ingredient"
+msgstr "Zutat"
+
+msgid "Weight in grams"
+msgstr "Gewicht in Gramm"
+
 msgid "Recipe details"
 msgstr "Angaben zum Rezept"
 

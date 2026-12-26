@@ -24,6 +24,8 @@ const pageErrors = [];
 page.on("pageerror", (error) => pageErrors.push(error.message));
 
 await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+// WordPress moves the focus to the name 200 ms after the page has loaded: before that, the password could go into the name's field.
+await page.locator("#user_login:focus").waitFor();
 await page.locator("#user_login").fill("wordpresshx_admin");
 await page.locator("#user_pass").fill("wordpresshx-test-only");
 await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeout: 120_000 }), page.locator("#wp-submit").click()]);
@@ -88,21 +90,40 @@ await page.keyboard.type("Plum");
 await expect(says).toHaveText("Ready in 55 minutes");
 await expect(choice).toBeFocused();
 const recipe = await choice.inputValue();
+// Then the keyboard corrects the recipe. The button keeps the focus while it saves, and the live region has the new time.
+await tabThrough(page, ['spinbutton "Cooking time in minutes"'], { frame: canvas });
+await page.keyboard.press("ArrowUp");
+await tabThrough(page, ['button "Save in the recipe"'], { frame: canvas });
+await page.keyboard.press("Enter");
+await expect(says).toHaveText("Ready in 56 minutes");
+await expect(canvas.getByRole("button", { name: "Save in the recipe" })).toBeFocused();
 
 // Each check reports the fault that it is for.
 const controls = async () => {
   await canvas.locator(CARD).focus();
-  await tabThrough(page, ['combobox "Recipe"'], { frame: canvas });
+  await tabThrough(page, ['combobox "Recipe"', 'spinbutton "Cooking time in minutes"', 'button "Save in the recipe"'], { frame: canvas });
 };
 await controls();
 await failsWhileBroken(choice, "tabindex", "-1", 'not on combobox "Recipe"', controls);
-assert.deepEqual(await axeViolations(canvas, CARD), undecided(["label", `#${await choice.getAttribute("id")}`, "p"]));
-await axeReports(canvas, CARD, "select-name", canvas.locator(`${CARD} label`), "for", "nothing");
+const minutes = canvas.getByRole("spinbutton", { name: "Cooking time in minutes" });
+// The list with its label, the sentence, the number field with its label, and the button: all that the card shows.
+assert.deepEqual(
+  await axeViolations(canvas, CARD),
+  undecided([
+    ".components-truncate",
+    `#${await choice.getAttribute("id")}`,
+    ".recipe-card-editor__time",
+    ".components-base-control__label",
+    `#${await minutes.getAttribute("id")}`,
+    "button",
+  ]),
+);
+await axeReports(canvas, CARD, "select-name", canvas.locator(`${CARD} label[for="${await choice.getAttribute("id")}"]`), "for", "nothing");
 
 await publish();
 const card = page.locator("article.recipe-card");
 await expect(card.getByRole("heading", { name: "Plum cake", level: 2 })).toBeVisible();
-await expect(card).toContainText("Ready in 55 minutes");
+await expect(card).toContainText("Ready in 56 minutes");
 assert.deepEqual(await axeViolations(page, "article.recipe-card"), []);
 await axeReports(page, "article.recipe-card", "color-contrast", card.locator(".recipe-card__time"), "style", "color: #aaa; background: #fff");
 
@@ -121,6 +142,26 @@ assert.deepEqual(await axeViolations(latest, LATEST), undecided(["p", "button"])
 await publish();
 await expect(page.getByRole("heading", { name: "Latest recipes", level: 2 })).toBeVisible();
 assert.deepEqual(await axeViolations(page, "section.latest-recipes"), []);
+
+const dough = await insert("What goes in", "Ingredient", "recipe-cards/ingredient");
+const INGREDIENT = ".wp-block-recipe-cards-ingredient";
+await dough.locator(INGREDIENT).focus();
+await tabThrough(page, ['textbox "Ingredient"'], { frame: dough });
+await page.keyboard.type("flour");
+await tabThrough(page, ['spinbutton "Weight in grams"'], { frame: dough });
+await page.keyboard.type("250");
+await expect(dough.locator(`${INGREDIENT} > p`)).toHaveText("250 g flour (9 oz)");
+// Both fields with their labels, the help text, and the line: all that the block shows.
+const name = await dough.getByRole("textbox", { name: "Ingredient" }).getAttribute("id");
+const grams = await dough.getByRole("spinbutton", { name: "Weight in grams" }).getAttribute("id");
+const block = await dough.locator(INGREDIENT).getAttribute("id");
+assert.deepEqual(
+  await axeViolations(dough, INGREDIENT),
+  undecided([`label[for="${name}"]`, `#${name}`, `label[for="${grams}"]`, `#${grams}`, `#${grams}__help`, `#${block} > p`]),
+);
+await publish();
+await expect(page.locator(INGREDIENT)).toHaveText("250 g flour (9 oz)");
+assert.deepEqual(await axeViolations(page, INGREDIENT), []);
 
 // The panel of the recipe's fields, in the settings sidebar of the recipe's editor.
 await page.goto(`${baseUrl}/wp-admin/post.php?post=${recipe}&action=edit`, { waitUntil: "domcontentloaded" });

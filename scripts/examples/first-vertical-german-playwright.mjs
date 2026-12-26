@@ -10,7 +10,8 @@
 //
 // - _n chooses the singular "Fertig in %1$d Minute" for one minute;
 // - "Choose a recipe" is "Rezept <b>&</b> Karte wählen", which React prints as
-//   text; the list's label "Recipe" is "Rezept";
+//   text; the list's label "Recipe" is "Rezept", and the correction of the
+//   cooking time is "Kochzeit in Minuten" and "Im Rezept speichern";
 // - "Latest recipes: %1$d" is "Neueste <b>Rezepte</b>: %1$d", also printed as
 //   text, and "Show one more" is "Eins mehr zeigen";
 // - in the panel, "Recipe details" is "Angaben zum Rezept" and the Vegetarian
@@ -41,6 +42,8 @@ page.on("console", (entry) => {
 page.on("pageerror", (error) => pageErrors.push(error.message));
 
 await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+// WordPress moves the focus to the name 200 ms after the page has loaded: before that, the password could go into the name's field.
+await page.locator("#user_login:focus").waitFor();
 await page.locator("#user_login").fill("wordpresshx_admin");
 await page.locator("#user_pass").fill("wordpresshx-test-only");
 await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeout: 120_000 }), page.locator("#wp-submit").click()]);
@@ -64,6 +67,8 @@ assert.deepEqual(
   "a translation's <b> reached the edit view as markup",
 );
 
+await canvas.getByRole("spinbutton", { name: "Kochzeit in Minuten", exact: true }).waitFor({ state: "visible" });
+await canvas.getByRole("button", { name: "Im Rezept speichern", exact: true }).waitFor({ state: "visible" });
 const recipe = await list.inputValue();
 
 // The latest recipes block has its default, 3.

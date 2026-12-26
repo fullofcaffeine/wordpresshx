@@ -22,6 +22,12 @@ if (plugin === "recipe-cards") {
   assert.ok((await visitor.request("GET /recipes")).length > recipes.length);
   assert.deepEqual(await visitor.request("GET /recipes/{id}", { id: recipes[1].id }), recipes[1]);
   assert.equal(await user.request("GET /recipes/{id}", { id: 99999999 }), null);
+  // A correction, and back. The waffles take 25 minutes and serve 2, and a field that is left out stays.
+  const waffles = recipes[1];
+  await assert.rejects(visitor.request("PATCH /recipes/{id}", { id: waffles.id, minutes: 5 }), refused);
+  assert.deepEqual(await user.request("PATCH /recipes/{id}", { id: waffles.id, minutes: 30 }), { ...waffles, minutes: 30 });
+  assert.deepEqual(await user.request("PATCH /recipes/{id}", { id: waffles.id, minutes: 25 }), waffles);
+  assert.equal(await user.request("PATCH /recipes/{id}", { id: 99999999, minutes: 5 }), null);
 } else {
   const booking = { id: 7, name: "Zoë & Ada", places: 2 };
   await assert.rejects(visitor.request("POST /workshops/{id}/bookings", booking), refused);

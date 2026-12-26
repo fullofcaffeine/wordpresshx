@@ -11,7 +11,8 @@ import wordpresshx.WordPress;
 	scripts from this declaration and the classes and methods it names. The
 	names that WordPress stores come from the plugin slug and the class names:
 	the post type `recipe_cards_recipe`, the taxonomy `recipe_cards_course`,
-	and the blocks `recipe-cards/card` and `recipe-cards/latest-recipes`.
+	and the blocks `recipe-cards/card`, `recipe-cards/latest-recipes` and
+	`recipe-cards/ingredient`.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
@@ -35,7 +36,8 @@ final class Site {
 		routes: [
 			Rest.get("/convert/{grams}", Public, Kitchen.convert),
 			Rest.get("/recipes", Public, Kitchen.recipes),
-			Rest.get("/recipes/{id}", Public, Kitchen.recipe)
+			Rest.get("/recipes/{id}", Public, Kitchen.recipe),
+			Rest.patch("/recipes/{id}", UserCan(EditPosts), Kitchen.correct)
 		],
 		settings: [
 			SettingsPage.of(CardSettings, {
@@ -67,6 +69,17 @@ final class Site {
 				edit: LatestRecipesEditor.edit,
 				load: BlockRecipes.newest,
 				render: LatestRecipesList.render
+			}),
+			Blocks.staticBlock(Ingredient, {
+				title: "Ingredient",
+				category: Text,
+				description: "A line of a recipe's ingredients, in grams and in ounces.",
+				icon: "food",
+				supports: {
+					html: false
+				},
+				edit: IngredientViews.edit,
+				save: IngredientViews.save
 			})
 		],
 		editor: [Editor.metaPanel(Recipe, {title: "Recipe details"})]

@@ -14,13 +14,19 @@ typedef RecipeQuery = {
 	final ?course:String;
 }
 
+/** The body of the route that corrects a recipe: a field that is left out keeps its value. */
+typedef Correction = {
+	final ?minutes:Int;
+	final ?servings:Int;
+	final ?vegetarian:Bool;
+}
+
 /**
 	The plugin's hook callbacks, route handlers and sanitizers. wphx compiles
 	this class to PHP and calls each method from generated WordPress adapters
 	that check the argument types first.
 **/
 final class Kitchen {
-	static inline final GRAMS_PER_OUNCE = 28.349523125;
 	static inline final FOOTER_LENGTH = 60;
 
 	/** `the_title`: the name of a recipe comes with its cooking time, "Lemon pancakes (35 min)", unless the settings hide it. */
@@ -36,7 +42,7 @@ final class Kitchen {
 
 	/** `GET /recipe-cards/v1/convert/<grams>`, public: grams to whole ounces. */
 	public static function convert(grams:Int):Conversion {
-		return {grams: grams, ounces: Math.round(grams / GRAMS_PER_OUNCE)};
+		return {grams: grams, ounces: Units.ounces(grams)};
 	}
 
 	/** `GET /recipe-cards/v1/recipes`, public: the first 100 published recipes by name, of one course or of all. */
@@ -54,6 +60,19 @@ final class Kitchen {
 	public static function recipe(id:Int):Null<RecipeFacts<String>> {
 		final recipe = Posts.find(Recipe, id);
 		return recipe == null ? null : facts(recipe, recipe.link);
+	}
+
+	/**
+		`PATCH /recipe-cards/v1/recipes/<id>`, for users who write posts: corrects
+		the fields of a recipe that the user may edit, and answers the recipe as it
+		is now. Every other ID, and a recipe of somebody else, answers 404.
+	**/
+	public static function correct(id:Int, body:Correction):Null<RecipeFacts<String>> {
+		final recipe = Posts.find(Recipe, id);
+		return switch Posts.update(recipe, {meta: {minutes: body.minutes, servings: body.servings, vegetarian: body.vegetarian}}) {
+			case Updated(recipe): facts(recipe, recipe.link);
+			case Refused(_) | Failed(_): null;
+		}
 	}
 
 	public static function facts<Link>(recipe:PostOf<Recipe>, link:Link):RecipeFacts<Link> {

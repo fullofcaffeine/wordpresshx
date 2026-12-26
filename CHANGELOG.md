@@ -250,6 +250,9 @@ All notable project changes will be recorded here once versioning policy is acce
   fields and an editor panel for them, and a taxonomy of courses. Its card shows a recipe that the author chooses from a
   list, and its routes, blocks and title filter read the same fields. A site with the earlier build sees its old card
   blocks as unsupported; the README lists what else changes.
+- Recipe Cards also corrects a recipe: `PATCH /recipe-cards/v1/recipes/<id>` changes the fields that its body has, for
+  a user who may edit that recipe, and the card's edit view calls it. Its third block, Ingredient, is a static block
+  that writes a line such as "250 g flour (9 oz)" in the post.
 - A theme, or a plugin with only blocks and markup, that uses `toUpperCase` or
   `toLowerCase` says so on a site without PHP's mbstring extension. Before, the
   first such call stopped the page with an error.

@@ -103,7 +103,8 @@ WordPress.plugin({
 	],
 	routes: [
 		Rest.get("/convert/{grams}", Public, Kitchen.convert),
-		Rest.get("/recipes/{id}", Public, Kitchen.recipe)
+		Rest.get("/recipes/{id}", Public, Kitchen.recipe),
+		Rest.patch("/recipes/{id}", UserCan(EditPosts), Kitchen.correct)
 	],
 	settings: [/* shown below */]
 });
@@ -160,7 +161,7 @@ Limit today: five hooks reviewed against every caller, the rest of the core hook
 
 ```haxe
 public static function convert(grams:Int):Conversion {
-	return {grams: grams, ounces: Math.round(grams / GRAMS_PER_OUNCE)};
+	return {grams: grams, ounces: Units.ounces(grams)};
 }
 ```
 
@@ -289,7 +290,9 @@ WPHX7314: Settings field `AcronymSettings.showURL` has two capitals in a row, wh
 
 Today this is true for block attributes: one Haxe class types the editor script, which runs in the browser, and the render function, which runs in PHP, and it produces `block.json` between them.
 
-It is also true for REST routes that TypeScript code calls: `wphx build` writes a typed client from the same declaration ([Calling the routes from TypeScript](../packages/cli/README.md#calling-the-routes-from-typescript)). Haxe editor code names the handler itself: `Rest.use(Kitchen.recipe, {id: 7})`, as the edit view of Recipe Cards' card does ([Calling the routes from the block editor](../packages/cli/README.md#calling-the-routes-from-the-block-editor)).
+It is also true for REST routes that TypeScript code calls: `wphx build` writes a typed client from the same declaration ([Calling the routes from TypeScript](../packages/cli/README.md#calling-the-routes-from-typescript)). Haxe editor code names the handler itself: `Rest.use(Kitchen.recipe, {id: 7})`, as the edit view of Recipe Cards' card does ([Calling the routes from the block editor](../packages/cli/README.md#calling-the-routes-from-the-block-editor)). The same view corrects a recipe with `Rest.call(Kitchen.correct, {id: 7, minutes: 40})`: a field that the PHP handler does not take, or a text for the number, does not compile.
+
+A rule can run on both sides too. Recipe Cards' `Units.ounces` answers the conversion route as PHP and writes the ingredient block's text as JavaScript, and `wphx test --targets interp,php,node` runs its tests on both.
 
 ### What about the size of the code?
 
