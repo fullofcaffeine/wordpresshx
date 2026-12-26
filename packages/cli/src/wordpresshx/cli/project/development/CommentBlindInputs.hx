@@ -36,8 +36,8 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	  (stubPackage);
 	- reflaxe.php (the markup compile) reads and digests the raw text of
 	  every file it compiles, and records byte ranges, but only in its range
-	  maps and artifact manifest, which wphx does not publish; the PHP it
-	  prints holds no position;
+	  maps and artifact manifest. wphx publishes neither, and takes only the
+	  lines from the maps (PhpOrigins); the PHP it prints holds no position;
 	- Genes (the editor compile) reads raw text only for the source text in
 	  source maps, incremental module requests and its compile-server
 	  guards, none of which the editor compile uses. The source maps that

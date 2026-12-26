@@ -28,9 +28,10 @@ All notable project changes will be recorded here once versioning policy is acce
   in place of a list of checksums, and the README of a new project is in plain
   words. With `--json`, the plan of `wphx new` has no field `limitations` any
   more: its two entries were out of date.
-- `wphx trace <file>` shows the Haxe line of an error in the browser. Each build
-  writes the source maps that it reads to `dist/<slug>-source-maps/`, beside the
-  ZIP and not in it. In the site of `wphx dev`, the browser's developer tools
+- `wphx trace <file>` shows the Haxe line of an error in the browser, and of a
+  PHP error from WordPress's `debug.log`. Each build writes the source maps that
+  it reads to `dist/<slug>-source-maps/`, beside the ZIP and not in it. In the
+  site of `wphx dev`, the browser's developer tools
   show Haxe by themselves.
 - The npm package of `wphx` has the licence texts of the work of others in it,
   in `third-party-licenses.txt`.

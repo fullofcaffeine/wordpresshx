@@ -183,10 +183,12 @@ class CommandHelp {
 				},
 				{
 					name: "trace",
-					overview: [{use: "trace <file>", text: "Show the Haxe lines of an error in the browser"}],
+					overview: [
+						{use: "trace <file>", text: "Show the Haxe lines of an error in the browser or in PHP"}
+					],
 					uses: ["trace <file or -> [options]"],
 					about: [
-						"Reads an error with its stack from a file, or from standard input with -, and shows the Haxe line of each place in a script of the plugin."
+						"Reads an error with its stack from a file, or from standard input with -, and shows the Haxe line of each place in a script or a PHP file of the project."
 					],
 					options: [
 						{

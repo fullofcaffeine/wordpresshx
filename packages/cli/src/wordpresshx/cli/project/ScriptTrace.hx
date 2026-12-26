@@ -11,29 +11,44 @@ import wordpresshx.cli.SourceMapData;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 
-/** One script of the plugin, as its published source map describes it (EditorSourceMap). */
+/** One script or PHP file of the plugin, as its published source map describes it (EditorSourceMap, PhpOrigins). */
 private typedef TracedScript = {
 	final plugin:String;
 
-	/** The script's path in the plugin, such as `editor/editor.js`. */
+	/** The file's path in the plugin, such as `editor/editor.js`. */
 	final script:String;
 
+	/** The version in the script's address; empty for PHP, whose errors name none. */
 	final version:String;
 
 	final map:SourceMapData;
 }
 
+/** What the command writes under a line of the error. */
+private typedef HaxePlace = {
+	final text:String;
+
+	/** The place in the project's code, or null for another place. */
+	final own:Null<String>;
+
+	/** The project's file of `own`. */
+	final path:Null<String>;
+}
+
 /**
-	`wphx trace <file or ->`: the Haxe lines of an error in the browser.
+	`wphx trace <file or ->`: the Haxe lines of an error in the browser, or
+	of a PHP error as WordPress logs it.
 
 	An error in the editor or on a page names a place in the plugin's
-	minified script. This command prints the stack as it is, and under each
-	line that is in a script of this plugin the place in Haxe that it comes
-	from, which it reads in the source maps of the last build.
+	minified script, and an error in PHP a line of generated PHP. This
+	command prints the stack as it is, and under each line that is in a file
+	of this plugin the place in Haxe that it comes from, which it reads in
+	the source maps of the last build.
 
 	A script's address ends with the version of its bytes (`?ver=...`), so
 	the command knows when the site runs another build than the maps are of.
-	It then says so and fails, because the line would be a wrong one.
+	It then says so and fails, because the line would be a wrong one. A PHP
+	error names no version, so there it can only say that it does not know.
 **/
 class ScriptTrace {
 	static inline final STAGE = "trace";
@@ -44,6 +59,16 @@ class ScriptTrace {
 	static final PLACE = ~/(https?:\/\/[^\s()"'<>]+?):([0-9]+):([0-9]+)(?![0-9:\/])/;
 
 	static final VERSION = ~/[?&]ver=([^&#]*)/;
+
+	/**
+		A line of a PHP file, as PHP writes it: `Kitchen.php:12` and `Kitchen.php on line 12` in a message, also with the tags of
+		`html_errors`, and `Kitchen.php(12)` in a stack trace. A path can have a space, but none after the plugin's folder.
+		The path starts where a word starts: a search from each character of a word would take minutes for a log with a long one.
+	**/
+	static final PHP_PLACE = ~/(?:^|[\s'"()<>:])([^\s'"()<>:]+\.php)(?:<\/b>)?(?::|\(| on line (?:<b>)?)([0-9]+)/;
+
+	/** The plugin's folder in the site of `wphx dev`, where PHP does not name the plugin (PluginGenerations). */
+	static final DEVELOPMENT_COPY = ~/\/wordpresshx\/plugin\/g-[0-9a-f]+\//;
 
 	/** Whether the arguments ask for this command, and not for `wphx trace php` or `browser`, which read an index. */
 	public static function accepts(arguments:Array<String>):Bool {
@@ -108,7 +133,7 @@ class ScriptTrace {
 		};
 		if (StringTools.trim(text) == "") {
 			throw new CliFailure("WPHX1302", "the stack is empty", 2, STAGE, null, [
-				"Copy the complete error from the browser's console, with the lines that start with `at`."
+				"Copy the complete error from the browser's console, with the lines that start with `at`, or from WordPress's debug.log, with the lines that start with `#`."
 			]);
 		}
 		return text;
@@ -149,7 +174,7 @@ class ScriptTrace {
 		}
 		if (found.length == 0) {
 			throw new CliFailure("WPHX1300", "there are no source maps to read the Haxe lines from", 3, STAGE, null, [
-				exact ? "Pass the folder <plugin>-source-maps of a build." : "Run wphx build. A plugin without blocks and editor entries has no scripts, and so no source maps."
+				exact ? "Pass the folder <plugin>-source-maps of a build." : "Run wphx build. A plugin without Haxe functions, blocks and editor entries has no source maps."
 			]);
 		}
 		return found;
@@ -160,7 +185,7 @@ class ScriptTrace {
 			final path = Path.join(folder, name);
 			if (Fs.statSync(path).isDirectory()) {
 				addScripts(path, found);
-			} else if (StringTools.endsWith(name, ".js.map")) {
+			} else if (StringTools.endsWith(name, ".js.map") || StringTools.endsWith(name, ".php.map")) {
 				found.push(script(path));
 			}
 		}
@@ -174,7 +199,7 @@ class ScriptTrace {
 			return {
 				plugin: about.string("plugin", code),
 				script: about.string("script", code),
-				version: about.string("version", code),
+				version: about.has("version") ? about.string("version", code) : "",
 				map: SourceMapData.read(json, code)
 			};
 		} catch (_:Exception) {
@@ -195,9 +220,26 @@ class ScriptTrace {
 		var first:Null<String> = null;
 		var other:Null<String> = null;
 		var own = false;
+		final show = (arrow:String, place:HaxePlace) -> {
+			out.push(arrow + place.text);
+			first = first ?? place.own;
+			final path = place.path;
+			if (path != null && changed(path)) {
+				note(path + " has changed since the last build, so this can be another line now. Run wphx build, and repeat the error with the new build.");
+			}
+		};
 		for (line in ~/\r?\n/g.split(StringTools.rtrim(stack))) {
 			out.push(line);
+			final indent = ~/^\s*/;
+			indent.match(line);
 			if (!PLACE.match(line)) {
+				for (place in phpPlaces(line, scripts)) {
+					own = true;
+					show(indent.matched(0) + ARROW, place);
+					if (place.path != null) {
+						note("PHP names no version of a file, so wphx cannot tell whether the site runs the last build.");
+					}
+				}
 				continue;
 			}
 			final address = PLACE.matched(1);
@@ -207,8 +249,6 @@ class ScriptTrace {
 				continue;
 			}
 			own = true;
-			final indent = ~/^\s*/;
-			indent.match(line);
 			if (version != null && version != script.version) {
 				out.push(indent.matched(0) + ARROW + "not known: the site runs another build of this script");
 				other = "the site runs another build of " + script.script + " (version " + version + ") than the source maps are of (version "
@@ -218,42 +258,75 @@ class ScriptTrace {
 			if (version == null) {
 				note("The address of " + script.script + " has no `ver=`, so wphx cannot tell whether the site runs this build.");
 			}
-			final origin = script.map.find(number(PLACE.matched(2)) - 1, number(PLACE.matched(3)) - 1);
-			if (origin == null) {
-				out.push(indent.matched(0) + ARROW + "no source line is known for this place");
-				continue;
-			}
-			final source = script.map.sources[origin.source];
-			final position = ":" + (origin.line + 1) + ":" + (origin.column + 1);
-			final project = EditorSourceMap.SCHEME + script.plugin + "/";
-			if (StringTools.startsWith(source, EditorSourceMap.PACKAGES)) {
-				out.push(indent.matched(0) + ARROW + source.substr(EditorSourceMap.PACKAGES.length) + position + " (npm package)");
-				continue;
-			}
-			if (!StringTools.startsWith(source, project)) {
-				out.push(indent.matched(0) + ARROW + source.substr(EditorSourceMap.SDK.length) + position + " (WordPressHx, Genes or Haxe)");
-				continue;
-			}
-			final path = source.substr(project.length);
-			out.push(indent.matched(0) + ARROW + path + position);
-			if (first == null) {
-				first = path + position;
-			}
-			if (changed(path)) {
-				note(path + " has changed since the last build, so this can be another line now. Run wphx build, and repeat the error with the new build.");
-			}
+			show(indent.matched(0) + ARROW, placeOf(script, number(PLACE.matched(2)) - 1, number(PLACE.matched(3)) - 1));
 		}
 		out.push("");
 		if (first != null) {
 			out.push("First place in your code: " + first);
 		} else if (!own) {
-			out.push("No line of this stack is in a script of "
-				+ scripts[0].plugin +
-					(PLACE.match(stack) ? "." : ": it has no address with a line and a column. Copy the complete error from the browser's console."));
+			out.push("No line of this error is in "
+				+ scripts[0].plugin + (PLACE.match(stack)
+					|| PHP_PLACE.match(stack) ? "." : ": it names no place in a script or in a PHP file. Copy the complete error from the browser's console, or from WordPress's debug.log."));
 		} else if (other == null) {
 			out.push("No line of this stack is in your code; the error is in code that your code or WordPress calls.");
 		}
 		return {text: out.concat(notes).join("\n") + "\n", other: other};
+	}
+
+	/** The Haxe places of the PHP files of the plugin that `line` names. */
+	static function phpPlaces(line:String, scripts:Array<TracedScript>):Array<HaxePlace> {
+		final places:Array<HaxePlace> = [];
+		var rest = line;
+		while (PHP_PLACE.match(rest)) {
+			final path = PHP_PLACE.matched(1).split("\\").join("/");
+			final number = number(PHP_PLACE.matched(2));
+			rest = PHP_PLACE.matchedRight();
+			// Such a path has the plugin's own names in it, so it is the plugin's in any folder.
+			final script = Lambda.find(scripts, script -> StringTools.endsWith(path, "/" + script.script));
+			if (script != null) {
+				places.push(placeOf(script, number - 1, null));
+			} else if (DEVELOPMENT_COPY.match(path) || Lambda.exists(scripts, script -> path.indexOf("/" + script.plugin + "/") >= 0)) {
+				places.push({text: "PHP that wphx or Haxe adds, with no line in your code", own: null, path: null});
+			}
+		}
+		return places;
+	}
+
+	/** The Haxe place of a line of a generated file; PHP names no column. */
+	static function placeOf(script:TracedScript, line:Int, column:Null<Int>):HaxePlace {
+		final origin = script.map.find(line, column ?? 0);
+		if (origin == null) {
+			return {text: "no source line is known for this place", own: null, path: null};
+		}
+		final source = script.map.sources[origin.source];
+		final position = ":" + (origin.line + 1) + (column == null ? "" : ":" + (origin.column + 1));
+		final project = EditorSourceMap.SCHEME + script.plugin + "/";
+		if (StringTools.startsWith(source, project)) {
+			final path = source.substr(project.length);
+			return {text: path + position, own: path + position, path: path};
+		}
+		if (StringTools.startsWith(source, EditorSourceMap.PACKAGES)) {
+			return {text: source.substr(EditorSourceMap.PACKAGES.length) + position + " (npm package)", own: null, path: null};
+		}
+		final library = source.substr(EditorSourceMap.SDK.length) + position;
+		if (column != null) {
+			return {text: library + " (WordPressHx, Genes or Haxe)", own: null, path: null};
+		}
+		// Haxe wrote the body of a small function in place of its call, so the call is the last own line before it.
+		var before = line - 1;
+		while (before >= 0) {
+			final near = script.map.find(before--, 0);
+			if (near == null) {
+				break;
+			}
+			final source = script.map.sources[near.source];
+			if (StringTools.startsWith(source, project)) {
+				final path = source.substr(project.length);
+				final own = "near " + path + ":" + (near.line + 1);
+				return {text: library + " (WordPressHx or Haxe), called " + own, own: own, path: path};
+			}
+		}
+		return {text: library + " (WordPressHx or Haxe)", own: null, path: null};
 	}
 
 	/**

@@ -1,6 +1,7 @@
 package wordpresshx.cli.project;
 
 import js.node.Buffer;
+import wordpresshx.cli.project.PhpOrigins.PhpOrigin;
 
 /** One file of the generated plugin: native PHP, private runtime, or block asset. */
 class PluginEmittedFile {
@@ -17,13 +18,17 @@ class PluginEmittedFile {
 	**/
 	public final authorSource:Null<String>;
 
-	public function new(lane:PluginArtifactLane, role:String, relativePath:String, source:String, ?authorSource:String) {
+	/** The Haxe line of each line, for PHP that a compiler made from Haxe (PhpOrigins); null for every other file. */
+	public final origins:Null<Array<Null<PhpOrigin>>>;
+
+	public function new(lane:PluginArtifactLane, role:String, relativePath:String, source:String, ?authorSource:String, ?origins:Array<Null<PhpOrigin>>) {
 		this.lane = lane;
 		this.role = role;
 		this.relativePath = relativePath;
 		this.bytes = Buffer.from(source, "utf8");
 		this.sha256 = wordpresshx.cli.Content.digest(source);
 		this.authorSource = authorSource;
+		this.origins = origins;
 	}
 
 	public function artifactKind():String {

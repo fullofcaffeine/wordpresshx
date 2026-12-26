@@ -43,7 +43,7 @@ class PluginEmission {
 	/** The files of the npm package `<slug>-client`, published beside the ZIP and never in it; empty for a plugin without REST routes and for a theme. */
 	public final client:Array<PluginRestClientFile>;
 
-	/** The source maps of the plugin's scripts, by the script's path and `.map`, published beside the ZIP and never in it (EditorSourceMap). */
+	/** The source maps of the scripts and of the PHP that comes from Haxe, by the file's path and `.map`, published beside the ZIP and never in it (EditorSourceMap, PhpOrigins). */
 	public var sourceMaps(default, null):Array<PluginRestClientFile> = [];
 
 	public final planBytes:Buffer;
@@ -62,6 +62,13 @@ class PluginEmission {
 		this.externPhp = externPhp;
 		this.files = files.copy();
 		this.files.sort((left, right) -> compareText(left.relativePath, right.relativePath));
+		for (file in this.files) {
+			final origins = file.origins;
+			final map = origins == null ? null : PhpOrigins.encode(slug, file.relativePath, origins);
+			if (map != null) {
+				sourceMaps.push({path: file.relativePath + ".map", bytes: Buffer.from(map, "utf8")});
+			}
+		}
 		this.client = client.copy();
 		this.planBytes = planBytes;
 		this.planSha256 = wordpresshx.cli.ownership.OwnershipJson.digest(planBytes);
@@ -76,9 +83,9 @@ class PluginEmission {
 			PluginRestClient.files(plan), planBytes, resultBytes);
 	}
 
-	/** This emission, with the source maps of its scripts. */
+	/** This emission, with the source maps of its scripts too. */
 	public function withSourceMaps(maps:Array<PluginRestClientFile>):PluginEmission {
-		sourceMaps = maps;
+		sourceMaps = sourceMaps.concat(maps);
 		return this;
 	}
 

@@ -22,6 +22,8 @@ import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
 import wordpresshx.plan.PluginPlanRules;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
+import wordpresshx.cli.project.PhpOrigins.PhpOrigin;
+import wordpresshx.cli.project.PhpOrigins.PhpOriginFile;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
@@ -57,6 +59,9 @@ private typedef PluginStockPhpFile = {
 	final source:String;
 	final sha256:String;
 	final sizeBytes:Int;
+
+	/** The Haxe line of each line (PhpOrigins); null when a later step dropped lines. */
+	final origins:Null<Array<Null<PhpOrigin>>>;
 }
 
 /** Compile and audit one stock-Haxe closure behind the plugin's native hook adapter edge. */
@@ -174,7 +179,7 @@ class PluginPrivateRuntimeCompiler {
 			CompileServerSession.writeIfChanged(Path.join(sourceRoot, ENTRY_PATH), Buffer.from(entrySource(callbacks, plan), "utf8"));
 			CompileServerSession.writeIfChanged(Path.join(sourceRoot, POSTS_PATH), Buffer.from(formPostsSource(plan), "utf8"));
 			compileStock(context, session, plan, identity, sourceRoot, outputRoot, root, planOutput, libraryClasses, callbacks);
-			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot,
+			final runtime = packageOutput(context, plan, callbacks, identity, sourceRoot, outputRoot,
 				readTextFile(libraryClasses, "list of library classes").source.split("\n"));
 			release();
 			return runtime;
@@ -239,8 +244,7 @@ class PluginPrivateRuntimeCompiler {
 			"wordpress-hx-plan-output=" + planOutput,
 			"php-prefix=" + identity.prefix,
 			"php-front=stock-front.php",
-			"php-lib=runtime",
-			"real-position"
+			"php-lib=runtime"
 		]) {
 			arguments.push("-D");
 			arguments.push(define);
@@ -372,7 +376,7 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	static function packageOutput(context:ProjectContext, plan:PluginPlan, callbacks:Array<PrivateEntryMethod>, identity:PluginPrivateRuntimeIdentity,
-			outputRoot:String, libraryClasses:Array<String>):PluginPrivateRuntime {
+			sourceRoot:String, outputRoot:String, libraryClasses:Array<String>):PluginPrivateRuntime {
 		requireDirectory(outputRoot, "stock Haxe output");
 		final topLevel = Fs.readdirSync(outputRoot);
 		topLevel.sort(compareText);
@@ -388,7 +392,7 @@ class PluginPrivateRuntimeCompiler {
 		}
 		final runtimeRoot = Path.join(outputRoot, "runtime");
 		requireDirectory(runtimeRoot, "stock Haxe runtime");
-		final stockFiles = readTree(runtimeRoot);
+		final stockFiles = readTree(runtimeRoot, path -> originFile(context, sourceRoot, path));
 		final entryRelative = identity.prefixPath + "/" + ENTRY_CLASS.split(".").join("/") + ".php";
 		final callbackFiles = callbackFileMethods(identity, callbacks);
 		final observedCallbackFiles = new Map<String, Bool>();
@@ -477,7 +481,8 @@ class PluginPrivateRuntimeCompiler {
 		final classmapSource = classmapSource(classmap);
 		final runtimeFiles = [
 			for (file in packaged)
-				new PluginEmittedFile(PrivateRuntime, "private-runtime/" + file.relativePath, "private/wordpresshx/runtime/" + file.relativePath, file.source)
+				new PluginEmittedFile(PrivateRuntime, "private-runtime/" + file.relativePath, "private/wordpresshx/runtime/" + file.relativePath, file.source,
+					null, file.origins)
 		];
 		final classmapFile = new PluginEmittedFile(PrivateClassmap, "private-classmap", "private/wordpresshx/classmap.php", classmapSource);
 		var privatePhpBytes = classmapFile.bytes.length;
@@ -722,7 +727,7 @@ class PluginPrivateRuntimeCompiler {
 		if (parts.length != 2) {
 			invalid("stock Haxe file has no empty line after its namespace: " + file.relativePath);
 		}
-		return changedFile(file, parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n"));
+		return changedFile(file, parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n"), file.origins);
 	}
 
 	/**
@@ -753,16 +758,17 @@ class PluginPrivateRuntimeCompiler {
 		if (inside) {
 			invalid("stock Haxe file has a doc comment without an end: " + file.relativePath);
 		}
-		return changedFile(file, kept.join("\n"));
+		return changedFile(file, kept.join("\n"), null);
 	}
 
-	static function changedFile(file:PluginStockPhpFile, source:String):PluginStockPhpFile {
+	static function changedFile(file:PluginStockPhpFile, source:String, origins:Null<Array<Null<PhpOrigin>>>):PluginStockPhpFile {
 		final bytes = Buffer.from(source, "utf8");
 		return {
 			relativePath: file.relativePath,
 			source: source,
 			sha256: wordpresshx.cli.ownership.OwnershipJson.digest(bytes),
-			sizeBytes: bytes.length
+			sizeBytes: bytes.length,
+			origins: origins
 		};
 	}
 
@@ -802,7 +808,27 @@ class PluginPrivateRuntimeCompiler {
 		}
 	}
 
-	static function readTree(root:String):Array<PluginStockPhpFile> {
+	/** The Haxe file of a position comment, whose `path` is absolute, as the class paths of the compile are. */
+	static function originFile(context:ProjectContext, sourceRoot:String, path:String):PhpOriginFile {
+		final absolute = path.split("\\").join("/");
+		final below = (folder:String) -> {
+			final start = folder.split("\\").join("/") + "/";
+			StringTools.startsWith(absolute, start) ? absolute.substr(start.length) : null;
+		};
+		for (root in context.bootstrap.sourceRoots) {
+			final own = below(Path.resolve(context.bootstrap.root, root));
+			if (own != null) {
+				return {path: root + "/" + own, project: true};
+			}
+		}
+		final standard = absolute.lastIndexOf("/std/");
+		return {
+			path: below(sourceRoot) ?? (standard >= 0 ? absolute.substr(standard + "/std/".length) : Path.basename(absolute)),
+			project: false
+		};
+	}
+
+	static function readTree(root:String, originFile:(path:String) -> PhpOriginFile):Array<PluginStockPhpFile> {
 		final paths:Array<String> = [];
 		collectFiles(root, "", paths);
 		paths.sort(compareText);
@@ -811,12 +837,14 @@ class PluginPrivateRuntimeCompiler {
 			if (!StringTools.endsWith(relative, ".php")) {
 				invalid("stock Haxe runtime emitted a non-PHP file: " + relative);
 			}
-			final file = readTextFile(Path.join(root, relative), "stock Haxe runtime file");
+			final file = PhpOrigins.fromComments(readTextFile(Path.join(root, relative), "stock Haxe runtime file").source, originFile);
+			final bytes = Buffer.from(file.source, "utf8");
 			result.push({
 				relativePath: relative,
 				source: file.source,
-				sha256: file.sha256,
-				sizeBytes: file.sizeBytes
+				sha256: wordpresshx.cli.ownership.OwnershipJson.digest(bytes),
+				sizeBytes: bytes.length,
+				origins: file.origins
 			});
 		}
 		return result;

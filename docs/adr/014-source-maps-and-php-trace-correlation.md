@@ -45,7 +45,16 @@ scripts of a plugin (`wordpresshx-g8.4`). Where it differs from the text below:
 - The command is `wphx trace <file or ->`. The commands below, with `--index`,
   stay for the fixtures of this repository.
 
-The maps of PHP are not part of this: `wphx build` writes none.
+`wphx build` also writes a map for each PHP file that comes from the project's
+Haxe, into the same folder (`wordpresshx-g7.2`):
+
+- They are Source Map v3 files too, with one place for a line, because PHP names
+  no column. The lines come from the position comments of stock Haxe, which wphx
+  removes from the PHP, and from the range maps of reflaxe.php, which wphx does
+  not publish. The PHP has the same bytes as without maps.
+- A PHP error names no version of the file. `wphx trace` therefore cannot tell
+  whether the site runs the last build, and says so; it does not fail.
+- Nothing is installed in WordPress: the command reads the error that PHP wrote.
 
 ## Context
 

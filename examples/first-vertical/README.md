@@ -245,7 +245,7 @@ describes each step.
 - The check uses one WordPress version (7.0), one database (MariaDB), the
   default theme, and Chromium, with plain permalinks. The editor and the German
   text are checked on PHP 8.4 only, and PHP 8.0 to 8.3 not at all.
-- `wphx trace` shows the Haxe line of a browser error in the edit view, but
+- `wphx trace` shows the Haxe line of an error in the browser or in PHP, but
   this check does not run it.
 - The ZIP has no `readme.txt`, so it suits upload but not the WordPress.org
   plugin directory.

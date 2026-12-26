@@ -559,7 +559,7 @@ class PluginMarkupCompiler {
 				throw new CliFailure("WPHX2002", transcript.length == 0 ? "markup package typing failed" : transcript, 5, "haxe-typing-and-plan",
 					markupDirectory, [CompilerOutput.markupFix(transcript)], null, positioned, paths);
 			}
-			final compilation:PluginMarkupCompilation = {packageName: packageName, namespace: namespace, files: readGraph(context, graphRoot, namespace)};
+			final compilation:PluginMarkupCompilation = {packageName: packageName, namespace: namespace, files: readGraph(context, root, graphRoot, namespace)};
 			for (method in required) {
 				requireMethod(compilation, method.className, method.methodName, method.what);
 			}
@@ -752,7 +752,7 @@ class PluginMarkupCompiler {
 	}
 
 	/** The class files of reflaxe.php's artifact graph, in its load order, at their plugin paths. */
-	static function readGraph(context:ProjectContext, graphRoot:String, namespace:String):Array<PluginEmittedFile> {
+	static function readGraph(context:ProjectContext, root:String, graphRoot:String, namespace:String):Array<PluginEmittedFile> {
 		final loadOrder = try {
 			final manifest = JsonReader.from(JsonParser.parse(Fs.readFileSync(Path.join(graphRoot, "reflaxe.php-artifacts.json")).toString("utf8")),
 				"reflaxe.php artifact graph", "WPHX3601");
@@ -784,7 +784,18 @@ class PluginMarkupCompiler {
 			if (source.indexOf(context.bootstrap.root) >= 0) {
 				throw invalid("a local path reached the generated PHP: " + path);
 			}
-			files.push(new PluginEmittedFile(PublicMarkup, "markup-class", OUTPUT_DIRECTORY + path, source));
+			// The compiler's own helpers, in runtime/, have ranges of the code that needs them.
+			final origins = StringTools.startsWith(path, "runtime/") ? null : try {
+				PhpOrigins.fromRanges(JsonReader.from(JsonParser.parse(Fs.readFileSync(Path.join(graphRoot, path + ".haxe-map.json"), "utf8")),
+					"reflaxe.php range map", "WPHX3601"),
+					source.split("\n").length, "WPHX3601", file -> {
+						path: root + "/" + file,
+						project: true
+					});
+			} catch (failure:Exception) {
+				throw invalid("reflaxe.php wrote no valid range map of " + path + ": " + failure.message);
+			}
+			files.push(new PluginEmittedFile(PublicMarkup, "markup-class", OUTPUT_DIRECTORY + path, source, null, origins));
 		}
 		return files;
 	}

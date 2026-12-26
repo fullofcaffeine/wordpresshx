@@ -496,7 +496,7 @@ class Session:
 
 
 def source_maps(project: Path) -> dict[str, bytes]:
-    """The source maps of a plugin's scripts, which `wphx trace` reads; a plugin without scripts has none."""
+    """The source maps of a plugin's scripts and PHP, which `wphx trace` reads."""
     return {str(path.relative_to(project)): path.read_bytes() for path in project.glob("dist/*-source-maps/**/*.map")}
 
 
