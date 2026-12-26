@@ -6,16 +6,16 @@
   "editor": [
     {
       "endColumn": 25,
-      "endLine": 44,
+      "endLine": 49,
       "kind": "metaPanel",
       "name": "hook_tracer_task",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 21,
-      "startLine": 44
+      "startLine": 49
     }
   ],
   "endColumn": 4,
-  "endLine": 49,
+  "endLine": 54,
   "hookContracts": [
     {
       "hook": "save_post_hook_tracer_task",
@@ -436,17 +436,18 @@
     },
     {
       "className": "fixture.content.Note",
-      "endColumn": 85,
-      "endLine": 27,
+      "endColumn": 6,
+      "endLine": 32,
       "hasArchive": false,
       "hierarchical": true,
       "menuIcon": "",
       "meta": [],
       "name": "ht_note",
+      "namedSlug": true,
       "namedType": true,
       "plural": "Field notes",
       "singular": "Field note",
-      "slug": "note",
+      "slug": "field-notes",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 4,
       "startLine": 27,
@@ -458,7 +459,7 @@
     {
       "className": "fixture.content.Message",
       "endColumn": 53,
-      "endLine": 28,
+      "endLine": 33,
       "hasArchive": false,
       "hiddenFromVisitors": true,
       "hierarchical": false,
@@ -489,7 +490,7 @@
       "slug": "message",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 4,
-      "startLine": 28,
+      "startLine": 33,
       "supports": [
         "title",
         "editor",
@@ -509,7 +510,7 @@
     {
       "className": "fixture.content.Topic",
       "endColumn": 89,
-      "endLine": 31,
+      "endLine": 36,
       "hierarchical": true,
       "name": "hook_tracer_topic",
       "namedTaxonomy": false,
@@ -522,24 +523,25 @@
       "slug": "topic",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 4,
-      "startLine": 31
+      "startLine": 36
     },
     {
       "className": "fixture.content.Label",
-      "endColumn": 63,
-      "endLine": 32,
+      "endColumn": 83,
+      "endLine": 37,
       "hierarchical": false,
       "name": "ht_label",
+      "namedSlug": true,
       "namedTaxonomy": true,
       "plural": "Labels",
       "postTypes": [
         "ht_note"
       ],
       "singular": "Label",
-      "slug": "label",
+      "slug": "message",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 4,
-      "startLine": 32
+      "startLine": 37
     }
   ],
   "updateUri": "false",

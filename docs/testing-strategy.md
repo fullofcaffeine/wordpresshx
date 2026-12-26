@@ -375,7 +375,10 @@ the printed times before raising the timeout. Look first for checks that wait
 for each other without need. The refusal checks of `rest`, `settings` and
 `admin` rewrite a project and build it, about a hundred times in all;
 `on_project_copies` in `test-plugin-production.py` runs them on a copy of the
-project for each processor. `haxe (examples)` builds the example plugins with
+project for each processor. The compiles of the `checks` lane and of `markup`
+that do not depend on each other run through `run_checks` in
+`scripts/lib/parallel_checks.py`, which reports every check that fails. A check
+that measures time or memory runs alone. `haxe (examples)` builds the example plugins with
 `wphx`, those that do not depend on each other at the same time, and checks
 them in WordPress. `haxe (editor-dev)`,
 `haxe (dev-warm)`, `haxe (dev-saves)`, `haxe (dev-bundle-1)`,

@@ -58,6 +58,10 @@ All notable project changes will be recorded here once versioning policy is acce
   bookings: no pages, and not in the site's search, feeds, sitemaps or REST API. Users with `edit_others_posts` manage the
   posts in wp-admin. `Posts.find` and `Posts.list` give such a post, also a published one, only to its author and to who may
   edit it. Options that contradict it are compile errors (`WPHX7931` to `WPHX7933`, `WPHX7623`).
+- `urlSlug` in `PostTypes.of` and `Taxonomies.of` chooses the public address:
+  `PostTypes.of(Notice, {urlSlug: "front-desk-notices"})`. Without it, the address is still the class name, such as
+  `/notice/`. All plugins of a site share these addresses, so two plugins with a class `Notice` need it. After an update that changes the
+  address, save Settings > Permalinks on each site.
 - `Posts.list` takes `author` and `parent`, and `orderBy: Modified`.
 - `Posts.list` takes `ids`, which gives these posts in this order, and `exclude`, which leaves posts out:
   `Posts.list(Recipe, {author: recipe.authorId, exclude: [recipe.id]})`. An empty list of `ids` gives no posts.
@@ -302,7 +306,7 @@ All notable project changes will be recorded here once versioning policy is acce
   that wphx does not have.
 - `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
   libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
-  with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin did not change.
+  with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin is gone too.
 
 ### Release status
 

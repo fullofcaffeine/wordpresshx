@@ -71,6 +71,7 @@ final class PrintAdminPages {
 					name: "probe_plugin_task",
 					namedType: false,
 					slug: "task",
+					namedSlug: false,
 					singular: "Task",
 					plural: "Tasks",
 					supports: [SupportsTitle],

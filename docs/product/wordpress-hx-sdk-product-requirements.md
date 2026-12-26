@@ -2066,6 +2066,9 @@ Application and SDK source must use the narrowest practical Haxe type. Open targ
 
 ## 17.3 Required escape-hatch record
 
+Not required since 2026-12-25: ADR-019 blocks unsafe code instead and keeps no
+waiver records. The text below is the requirement as first written.
+
 Every durable unsafe use includes machine-readable metadata:
 
 ```haxe

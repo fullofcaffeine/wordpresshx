@@ -2178,9 +2178,10 @@ own names; the error message fills it in.
 | <a id="wphx7928"></a>`WPHX7928` | The `with` of a read lists a part twice. | Remove one `{part}`. |
 | <a id="wphx7929"></a>`WPHX7929` | `Posts.listAll` sets `perPage` or `page`, but it gives every post, not a page of them. | Remove `{option}`, or call `{list}` for one page. |
 | <a id="wphx7930"></a>`WPHX7930` | A list of `ids` sets `order` without `orderBy`, but such a list keeps the order of the IDs. | Remove `order`, or add what to sort by, such as `orderBy: Title`. |
-| <a id="wphx7931"></a>`WPHX7931` | A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `hasArchive`, or `Comments` or `Trackbacks` in `supports`. | Remove `{option}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead. |
+| <a id="wphx7931"></a>`WPHX7931` | A post type with `hiddenFromVisitors` sets an option that only a post type with pages has: `urlSlug`, `hasArchive`, or `Comments` or `Trackbacks` in `supports`; or a taxonomy only of such post types sets `urlSlug`. | Remove `{option}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead. |
 | <a id="wphx7932"></a>`WPHX7932` | Code reads the `link` of a post whose type has `hiddenFromVisitors`, so that it has no page. | Remove `{link}`. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead. |
 | <a id="wphx7933"></a>`WPHX7933` | `PostTypes.restSaved` names a post type with `hiddenFromVisitors`, which WordPress's REST API never saves. | Write `PostTypes.afterSave({class})`, which runs after every save. If the callback takes `creating`, rename it to `update` and reverse its test: `update` is false for a new post. |
+| <a id="wphx7934"></a>`WPHX7934` | The `urlSlug` of a post type or taxonomy is not lowercase words and digits joined by hyphens, with at least one letter. | Set `urlSlug` to `"{slug}"`. |
 | <a id="wphx7950"></a>`WPHX7950` | `Posts.create` or `Posts.update` names a field of a post that `Posts` cannot write yet, such as its password. | Remove `{field}`, or write it with a WordPress function that you declare as a Haxe extern. |
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
@@ -2188,7 +2189,7 @@ own names; the error message fills it in.
 | <a id="wphx7954"></a>`WPHX7954` | A post type's or taxonomy's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself. | Set `name` to `"{name}"`. |
 | <a id="wphx7955"></a>`WPHX7955` | A post type class is listed twice in `postTypes`. | Remove the second `PostTypes.of({class})`. |
 | <a id="wphx7956"></a>`WPHX7956` | Two post types have one name. | Give `{class}` another name, such as `name: "{name}"`. |
-| <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type or taxonomy, its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses. | Rename `{class}`, such as to `{name}`. |
+| <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type or taxonomy, its `urlSlug` or else its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses. | Give `{class}` another URL slug, such as `urlSlug: "{slug}"`. |
 | <a id="wphx7958"></a>`WPHX7958` | A post type's `supports` is not an array literal of `PostTypeSupport` constants. | Write `supports` as an array literal, such as `{example}`. |
 | <a id="wphx7959"></a>`WPHX7959` | A post type's `supports` lists a feature twice. | Remove the second `{feature}`. |
 | <a id="wphx7960"></a>`WPHX7960` | A post type's or taxonomy's `hierarchical`, `hasArchive` or `hiddenFromVisitors` is not the literal `true` or `false`. | Write `{option}: true` or `{option}: false`. |
@@ -7364,7 +7365,7 @@ What wphx derives:
 | Value | Rule | For `Task` in `task-board` |
 | --- | --- | --- |
 | Post type name | The option prefix (the plugin slug with underscores, then `_`), then the class name in snake case; `name` names another one | `task_board_task` |
-| URL slug | The class name in kebab case, for the posts and the archive | `/task/` |
+| [URL slug](#the-address-of-a-post-type-or-taxonomy) | The class name in kebab case, for the posts and the archive; `urlSlug` gives another one | `/task/` |
 | Labels | Made from `singular` (the class name in words) and `plural` (`singular` and `s`), as WordPress makes its own from "Post" and "Posts" | "Tasks", "Add Task", "No tasks found.", and 22 more |
 | Editor features | `supports`, or `[Title, Editor]`; `custom-fields` is added when the type has meta | `title`, `editor`, `custom-fields` |
 | Meta key | `_`, the option prefix, then the field in snake case; `@:key("...")` names another one | `_task_board_due`, `_task_board_done`, `_task_board_estimate` |
@@ -7388,7 +7389,7 @@ are: a `Bool` row that other code stored as `''` reads as false, but the REST
 API answers 500 to a reset of it with `null` until the value is written
 again.
 
-The options object is optional; its fields are `name`, `singular`,
+The options object is optional; its fields are `name`, `urlSlug`, `singular`,
 `plural`, `supports`, `hierarchical`, `hasArchive`, `hiddenFromVisitors`
 ([below](#posts-that-visitors-cannot-see)), `menuIcon`, `sanitize`
 and `auth`. `supports` lists `PostTypeSupport` constants, which need no
@@ -7420,9 +7421,9 @@ The generated plugin:
 An update to an active plugin does not flush: WordPress deactivates and
 reactivates it without calling these methods (`Plugin_Upgrader` and
 `update.php` pass `silent`). After you add a type, rename its class or change
-`hasArchive`, deactivate and activate the plugin, or save Settings >
-Permalinks. Renaming the class changes the URL slug even when `name` keeps
-the type name.
+`urlSlug` or `hasArchive`, deactivate and activate the plugin, or save Settings >
+Permalinks ([what happens until then](#the-address-of-a-post-type-or-taxonomy)). Renaming the class changes the URL slug even when `name` keeps
+the type name, unless `urlSlug` gives it.
 
 **Who may write a meta value.** Every meta value has a generated
 `auth_callback`. It allows a user to add, change or delete the value only
@@ -7530,7 +7531,8 @@ not a lowercase letter followed by lowercase letters, digits and `_`, a name
 or URL slug that WordPress uses itself (its post types, taxonomies and query
 variables, the starts of its REST routes such as `media` for a name, and of
 its own URLs such as `page`, `feed` and `rss` for a URL slug), a class
-listed twice, two types with one name or one URL slug, a `supports` that is
+listed twice, two types with one name or one URL slug, a `urlSlug` that is not a string literal of
+lowercase words and digits joined by hyphens, a `supports` that is
 not an array of constants, names a feature that does not exist or lists one
 twice, a `hierarchical`,
 `hasArchive` or `hiddenFromVisitors` that is not `true` or `false`, a `menuIcon` that is not
@@ -7541,13 +7543,13 @@ differ only in letter case, a
 `sanitize` method of another type, `sanitize` or `auth` for a field the class
 does not have or for a class without fields, an `auth` capability that is not
 a constant written in place, and a hook callback with the name of a generated
-method. The codes are `WPHX7951` to `WPHX7972` and the shared ones for
+method. The codes are `WPHX7934`, `WPHX7951` to `WPHX7972` and the shared ones for
 classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
 
 Limits: one type per class, public, in the REST API and with the
 capabilities of posts, or [hidden from visitors](#posts-that-visitors-cannot-see); meta of the plugin's own types only (none on `post`
 or `page`), single values of `String`, `Int`, `Bool` or an enum abstract over
-`String` only, all in the REST API; no rewrite slug of your own;
+`String` only, all in the REST API;
 a meta panel in the block editor only, with one control per field, chosen by
 its type or given in `controls`; plugin code reads the posts and their meta with
 `Posts.find` and `Posts.list` ([The plugin's post types](#the-plugins-post-types-postsfind-postslist-and-termsforpost))
@@ -7585,6 +7587,47 @@ characters, as a contributor through the REST API and with
 `update_post_meta`, and checks what is stored and what the settings page then
 shows an administrator; a copy of the plugin without its protections fails
 each of these checks.
+
+### The address of a post type or taxonomy
+
+The posts of a type are at `/<URL slug>/<post>/`, its archive at `/<URL slug>/`, and the
+terms of a taxonomy at `/<URL slug>/<term>/`. The URL slug is the class name in kebab case,
+so `Notice` gives `/notice/`.
+
+**All plugins of a site share these addresses.** The name that WordPress stores starts with the
+plugin's slug (`front_desk_notice`), but the URL slug does not. When two active plugins have a post type class
+`Notice`, WordPress shows the posts of only one of them at `/notice/`. The pages of the other
+answer 404, without a message. The build of a plugin cannot see the other plugins of a site. `urlSlug` gives
+an address of your own:
+
+```haxe
+postTypes: [PostTypes.of(Notice, {urlSlug: "front-desk-notices", hasArchive: true})],
+taxonomies: [Taxonomies.of(Subject, {urlSlug: "front-desk-subjects", postTypes: [Notice]})]
+```
+
+The posts are then at `/front-desk-notices/<post>/`, and `link` of a post gives that URL. The option changes the
+address only: the name of the type, the REST API's `/wp/v2/front_desk_notice` and the stored posts stay
+the same. Choose the URL slug before the first release, because links to the old address can break.
+
+`urlSlug` is a string literal of lowercase words and digits joined by hyphens, with at least one letter
+([`WPHX7934`](#wphx7934)). One that WordPress or another post type or taxonomy of the plugin uses is a compile error
+([`WPHX7957`](#wphx7957)), and so is the option on a type with `hiddenFromVisitors`, which has no pages
+([`WPHX7931`](#wphx7931)). It has no `/`, so an address of two parts, such as `/docs/notices/`, is not possible.
+
+**After an update that changes the address, someone must flush the rewrite rules of each site.** WordPress keeps
+these rules in the option `rewrite_rules`, and makes them again only when something asks for it. Activation of
+the plugin does, but an update does not run it. Until then, with pretty permalinks:
+
+- the plugin's links already have the new address, and it answers 404;
+- the old address still answers.
+
+To flush the rules, save Settings > Permalinks, run `wp rewrite flush`, or deactivate and activate the plugin. Say so in the
+notes of the release. After that, the old address is gone. WordPress keeps no redirect from it; it may send a visitor
+of an old link to a post with the same name, but it only guesses. The same is true when you rename the class of a type without
+`urlSlug`: to keep the address, set `urlSlug` to the old one.
+
+`scripts/scaffold/plugin-content-hidden.py` checks in WordPress 7.0 that two plugins with a class `Notice` both show their
+pages, and what the new and the old address answer after such an update.
 
 ### Posts that visitors cannot see
 
@@ -7687,7 +7730,7 @@ terms (`assign_terms`) or look them up in wp-admin. WordPress's Categories, Tag 
 can still print the terms of a taxonomy that is not public, when somebody who writes posts names it. A taxonomy that is also on
 another post type stays public, and shows the names of all its terms and how many posts have each.
 
-These contradict the option, and are compile errors: `hasArchive: true`, and `Comments` or `Trackbacks`
+These contradict the option, and are compile errors: `urlSlug` and `hasArchive: true`, and `Comments` or `Trackbacks`
 in `supports`, because WordPress's feed of comments and its Latest Comments block show
 comments on published posts of every type ([`WPHX7931`](#wphx7931)); reading the `link` of such a post
 ([`WPHX7932`](#wphx7932)); `PostTypes.restSaved` ([`WPHX7933`](#wphx7933)); and
@@ -7835,13 +7878,13 @@ WordPress.plugin({
 (`CorePostType`, which needs no import there), never as a string, so a
 renamed or removed post type class is a compile error here too. A
 hierarchical taxonomy has parent terms, as categories do; a flat one, the
-default, is like tags. The other options are `name`, `singular` and
+default, is like tags. The other options are `name`, `urlSlug`, `singular` and
 `plural`. What wphx derives:
 
 | Value | Rule | For `Topic` in `task-board` |
 | --- | --- | --- |
 | Taxonomy name | As for a post type: the option prefix, then the class name in snake case, at most 32 characters; `name` names another one | `task_board_topic` |
-| URL slug | The class name in kebab case, for each term's archive | `/topic/<term>/` |
+| [URL slug](#the-address-of-a-post-type-or-taxonomy) | The class name in kebab case, for each term's archive; `urlSlug` gives another one | `/topic/<term>/` |
 | Labels | Made from `singular` and `plural` as WordPress makes its own from "Category" and "Categories" for a hierarchical taxonomy, and from "Tag" and "Tags" for a flat one | "Topics", "Parent Topic", "Add Topic", and 15 more |
 
 WordPress stores the name with every term, so renaming the class, or the
@@ -7864,8 +7907,8 @@ The generated plugin:
 - registers the taxonomies with the post types and flushes the rewrite
   rules when the plugin is activated, and unregisters both and flushes
   again when it is deactivated, as for the post types. An update does not
-  flush: after you add a taxonomy to an active plugin, deactivate and
-  activate it, or save Settings > Permalinks.
+  flush: after you add a taxonomy to an active plugin or change its `urlSlug`,
+  deactivate and activate the plugin, or save Settings > Permalinks.
 
 A taxonomy only of post types with `hiddenFromVisitors` is
 [hidden too](#posts-that-visitors-cannot-see).
@@ -7877,17 +7920,18 @@ longer than 32 characters, a `name` that is not a lowercase letter followed
 by lowercase letters, digits and `_`, a name that WordPress uses itself or
 that another taxonomy or a post type of the plugin has (WordPress gives each
 the query variable of its name), a URL slug that WordPress or another post
-type or taxonomy of the plugin uses, a class listed twice, no `postTypes`, a
+type or taxonomy of the plugin uses, a `urlSlug` that is not a string literal of lowercase words and
+digits joined by hyphens, a class listed twice, no `postTypes`, a
 `postTypes` that is not an array literal, a post type that is not declared,
 a reference written as a string or another expression, and one post type
-named twice. The codes are `WPHX7973` to `WPHX7983`, `WPHX7951`, `WPHX7954`,
+named twice. The codes are `WPHX7973` to `WPHX7983`, `WPHX7931`, `WPHX7934`, `WPHX7951`, `WPHX7954`,
 `WPHX7957` and the shared ones for classes and options
 ([Codes](#codes-of-the-compile-time-checks)).
 
 Limits: a taxonomy attaches only to the plugin's post types, `Post` and
 `Page`, so not to another plugin's type or to `attachment`; no term meta; no
-default term; the default capabilities only; no rewrite slug of your
-own, and a child term's URL does not include its parent; every taxonomy is
+default term; the default capabilities only; a child term's URL does not
+include its parent; every taxonomy is
 public and in the REST API; plugin code reads a post's terms with
 `Terms.forPost` and filters a list by one term; the block
 editor's term panels, the post list's column and the wp-admin term screens
@@ -10736,8 +10780,7 @@ folder name. It holds exactly the files of the published plugin folder:
   `editor/editor.asset.php`, the one editor script of all the plugin's blocks,
   when the plugin declares blocks.
 
-All PHP files of a plugin together can have at most 400 KiB; `wphx check` and
-`wphx build` refuse a larger plugin. There is no limit for the private runtime alone.
+`wphx` sets no limit on the size of a plugin's PHP.
 
 Everything that the plugin does not need at run time stays out:
 
