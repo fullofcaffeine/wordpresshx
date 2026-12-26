@@ -1434,7 +1434,16 @@ checked by hand on 2026-12-09, with scratch projects; no test covers them.
 `wphx new plugin` and `wphx new theme` write an `AGENTS.md` into the project,
 which many coding agents read when they start. It is for an agent, or a
 person, who knows PHP and TypeScript but little Haxe, and it replaces this
-README for ordinary work: at most 3,000 words, code included. It holds:
+README for ordinary work. An agent reads the file in every session, so a
+plugin's `AGENTS.md` is a short core of at most 750 words: the loop, which
+package holds which code, the rules, and a list of the guide's pages. The
+pages are in `.wphx/runtime/ide/guide/plugin/`, one for each kind of code, and
+an agent reads one when it needs it. Counted on 2026-12-26 with the public
+tokenizer o200k_base, the core is about 1,200 model tokens and a page 400 to
+1,500; before the split the file was 5,960. A theme's `AGENTS.md` is one file
+of at most 3,000 words.
+
+Together, the texts hold:
 
 - the loop of `wphx check --json`, `wphx test`, `wphx build` and `wphx dev`,
   with an example of an error as JSON;
@@ -1448,9 +1457,13 @@ README for ordinary work: at most 3,000 words, code included. It holds:
 A theme's file has the theme API only. `wphx new site` and `wphx init` write
 none, because a site has no API to teach yet.
 
-You own the file. Add your project's rules to it; no `wphx` command changes
-it, so a later wphx does not update it either. It is not in the ZIP. Its text
-is in [`assets/scaffold-agents-plugin.md`](assets/scaffold-agents-plugin.md) and
+You own `AGENTS.md`. Add your project's rules to it; no `wphx` command changes
+it, so a later wphx does not update it either. The pages belong to wphx:
+`wphx new`, `wphx build` and `wphx dev` write them for the installed version,
+and a change to them is lost. Git ignores them, so in a fresh clone the first
+build writes them. Neither is in the ZIP. The texts are in
+[`assets/agent-guide-plugin/`](assets/agent-guide-plugin),
+[`assets/scaffold-agents-plugin.md`](assets/scaffold-agents-plugin.md) and
 [`assets/scaffold-agents-theme.md`](assets/scaffold-agents-theme.md), which wphx
 embeds, and `wphx new` fills in the project's name, slug and package, the
 version of wphx and the WordPress profile. Change them when the public API
@@ -1464,14 +1477,15 @@ project with the line `@AGENTS.md` makes it read the file. (Source:
 2026-12-23.)
 
 What checks it: `packages/cli/scripts/test-agent-instructions.py` makes a
-plugin and a theme with wphx and reads the file from the project. Every code
-block must be a whole file that names its path. The script writes these files
+plugin and a theme with wphx and reads the file and the pages from the project.
+Every code block must be a whole file that names its path. The script writes these files
 into the project, which `wphx build` must accept without a warning and whose
 tests must pass, a plugin's on the interpreter, PHP and Node. A build does not
 compile an editor module that nothing in `Site.hx` leads to, so `Site.hx` must
 name each editor example. The script also compares the JSON example with what
 `wphx check --json` prints for that mistake, and checks that wphx knows each
-command, the word limit, and that a build leaves an edited `AGENTS.md` alone.
+command, the word limits, that the core names each page, and that a build
+leaves an edited `AGENTS.md` alone and writes a missing or changed page again.
 It does not check the sentences, the short code inside them, or that an agent
 works better with the file.
 
@@ -1501,8 +1515,9 @@ wphx writes two things:
   build is a compile that is not a display request, and in the editor
   compile it would need the files that only a build writes. A site gets the
   server configuration only.
-- `.wphx/runtime/ide/`: `server.hxml`, `editor.hxml` and `markup.hxml`, and
-  the WordPressHx API below `api/`. Each hxml holds the arguments of one of
+- `.wphx/runtime/ide/`: `server.hxml`, `editor.hxml` and `markup.hxml`, the
+  WordPressHx API below `api/`, and below `guide/` the
+  [pages for coding agents](#instructions-for-coding-agents-agentsmd). Each hxml holds the arguments of one of
   wphx's compiles of the project, made by the same functions as the
   compile's own arguments, less what only a build needs: the editor file is
   the block script's compile without the files it writes, and the markup
