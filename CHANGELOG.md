@@ -6,6 +6,15 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Added
 
+- `wphx` runs from an npm package, on a computer that has no checkout of this
+  repository. `packages/cli/scripts/pack.sh` makes the package (it is not
+  published), and the new command `wphx setup` downloads, once for each
+  computer, the tools that a build runs. A build that lacks them stops before it
+  compiles and names the command. The package builds Recipe Cards, a new plugin
+  and a new theme to the same bytes as the checkout.
+- reflaxe comes through Lix, as the other Haxe libraries do. A build of `wphx`
+  no longer installs it with Haxelib, which could change the version that other
+  Haxe projects on the computer use.
 - WordPressHx has a licence: GPL-2.0-or-later. No package is published yet.
 - Independent SDK repository bootstrap and policy skeleton.
 - PRD-derived beads roadmap with gate, ADR, evidence, dependency, risk, and stop-condition metadata.

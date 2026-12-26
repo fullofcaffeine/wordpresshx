@@ -179,7 +179,7 @@ class IdeConfiguration {
 		});
 		if (result.error != null || result.status != 0) {
 			throw new CliFailure("WPHX2001", "the Lix Haxe shim could not resolve the Haxe libraries of " + Path.basename(cwd), 6, "haxe-typing-and-plan",
-				null, ["Run lix download in the SDK's packages/gutenberg and packages/hxx directories."]);
+				null, ["Run `wphx setup`, which installs them."]);
 		}
 		final lines = [
 			for (line in Std.string(result.stdout).split("\n"))

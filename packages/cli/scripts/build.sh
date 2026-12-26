@@ -14,13 +14,13 @@ set -euo pipefail
 #
 # The script first installs the pinned inputs that a plugin build needs: the
 # Haxe libraries of packages/cli, packages/gutenberg and packages/hxx through
-# Lix (with Neko, the first time), reflaxe 4.0.0-beta, the Gutenberg build
-# tooling, and the exact PHP quality tools. Only the Haxe libraries of
+# Lix (with Neko, the first time), the Gutenberg build tooling, and the exact
+# PHP quality tools. Only the Haxe libraries of
 # packages/cli are needed to compile wphx, so everything else installs in the
 # background while Haxe compiles; each install's output is printed when the
 # compile ends, and a failed install fails the build. The result runs only
-# from this checkout; it is not a package to publish. `npm link` in
-# packages/cli puts `wphx` on PATH.
+# from this checkout; `npm link` in packages/cli puts its `wphx` on PATH.
+# scripts/pack.sh makes the npm package from it, which runs anywhere.
 
 package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 repository_root="$(cd "${package_root}/../.." && pwd -P)"
@@ -35,7 +35,6 @@ done
 
 lix_bin="$(cd "$(dirname "$(command -v lix)")" && pwd -P)"
 lix_haxe="${lix_bin}/haxe"
-lix_haxelib="${lix_bin}/haxelib"
 
 # The compile needs only the Haxe libraries of packages/cli. `lix download`
 # installs them, and first Neko and the Haxe version that .haxerc pins if they
@@ -113,7 +112,7 @@ start_job "PHP quality tools (Composer)" bash "${repository_root}/scripts/php-qu
 
 # The editor and markup builds of `wphx build` need the Haxe libraries of
 # packages/gutenberg and packages/hxx (which share some libraries, so they
-# download one after the other) and reflaxe 4.0.0-beta.
+# download one after the other).
 download_plugin_build_libraries() {
   local library_root
   for library_root in packages/gutenberg packages/hxx; do
@@ -122,12 +121,8 @@ download_plugin_build_libraries() {
       bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
     )
   done
-  # wphx looks reflaxe up with the haxelib next to the Lix shim.
-  if [[ ! -f "$("${lix_haxelib}" libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.json" ]]; then
-    bash "${repository_root}/scripts/ci/fetch.sh" "${lix_haxelib}" install reflaxe 4.0.0-beta --always --quiet
-  fi
 }
-start_job "Haxe libraries of packages/gutenberg and packages/hxx, and reflaxe" download_plugin_build_libraries
+start_job "Haxe libraries of packages/gutenberg and packages/hxx" download_plugin_build_libraries
 
 rm -rf -- "${build_root}"
 mkdir -p "${build_root}"

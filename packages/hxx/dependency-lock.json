@@ -37,6 +37,14 @@
       "sha256": "1b2596357dd035cdc6648544b7e36de15a93c2716ee484c05d6e2f03ad82614c"
     },
     {
+      "name": "reflaxe",
+      "version": "4.0.0-beta",
+      "sourceKind": "haxelib",
+      "url": "https://lib.haxe.org/files/3.0/reflaxe-4,0,0-beta.zip",
+      "sizeBytes": 121955,
+      "sha256": "59755de1dfddb8cefab556b6a153eabbec899d69534715c4c8f584209ee7e2d0"
+    },
+    {
       "name": "tink_anon",
       "version": "0.7.0",
       "sourceKind": "git",

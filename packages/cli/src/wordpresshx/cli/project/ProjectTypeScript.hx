@@ -186,7 +186,7 @@ class ProjectTypeScript {
 			throw new CliFailure("WPHX3509",
 				"TypeScript did not check the project's TypeScript files: " + StringTools.trim(output + "\n" + Std.string(result.stderr)), 6, "asset-build",
 				entryPath, [
-					"Install the bundler again: bash packages/gutenberg/scripts/install-build-tooling.sh in the WordPressHx checkout."
+					"Delete the folder with the bundler that `wphx setup` names, and run `wphx setup` again. In a checkout of the repository, run bash packages/gutenberg/scripts/install-build-tooling.sh there."
 				], null, null, paths);
 		}
 		throw failure("WPHX3509", "the project's TypeScript and its Haxe code do not agree:", errors, fixes, entryPath, paths);

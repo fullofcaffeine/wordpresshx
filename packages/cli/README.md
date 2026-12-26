@@ -6,7 +6,8 @@ ZIP; `wphx check` runs the same compile-time checks without writing files;
 `wphx dev` runs the plugin in a local WordPress 7.0 site.
 [Why WordPressHx](../../docs/why-wordpresshx.md) explains what those checks
 catch that hand-written PHP and JavaScript do not. The package is not
-published; [build it from this checkout](#build-wphx-from-this-checkout).
+published; [build it from this checkout](#build-wphx-from-this-checkout), or
+[make the package yourself](#install-wphx-from-its-npm-package).
 
 `@wordpress-hx/cli` is the version-matched host executable for WordPressHx.
 SDK-043 adds the production Haxe command foundation at `wphx`; SDK-025's
@@ -58,9 +59,8 @@ Python 3 and curl, and it does three things:
    build then checks that `haxe --version` in `packages/cli` prints 4.3.7;
    otherwise it stops and prints what that command printed. Then it installs
    the rest of what a plugin build needs: the pinned Haxe libraries of
-   `packages/gutenberg` and `packages/hxx` (`lix download`), reflaxe
-   4.0.0-beta with the `haxelib` next to the Lix shim if it is missing, the
-   Gutenberg build tooling (only its `dependencies`, with
+   `packages/gutenberg` and `packages/hxx`, reflaxe 4.0.0-beta among them
+   (`lix download`), the Gutenberg build tooling (only its `dependencies`, with
    `npm ci --omit=dev`; [the advisories
    page](../../docs/security/wp70-build-tool-advisories.md) explains the
    split), and the exact PHP quality tools
@@ -70,7 +70,7 @@ Python 3 and curl, and it does three things:
    `package.json` names as the `wphx` bin, and makes it executable. The
    compile needs only the Haxe libraries of `packages/cli`, so the other
    installs (`npm ci --omit=dev`, the PHP quality tools, and the libraries of
-   `packages/gutenberg` and `packages/hxx` with reflaxe) run in the background
+   `packages/gutenberg` and `packages/hxx`) run in the background
    while it runs. The output of each install is printed when the compile ends,
    under the install's name, and a failed install fails the build. When the
    build stops early, it waits for the running installs to finish, so that it
@@ -87,10 +87,10 @@ Python 3 and curl, and it does three things:
    them: `build/php-quality` to `tooling/php-quality`, the PHP quality gate
    that `check` and `build` run (without it they fail with `WPHX3400`), and
    `build/browser-sdk` to the checkout, from which the editor and server HXX
-   builds run. `.npmignore` keeps `build/browser-sdk` out of any package.
+   builds run.
 
-The result runs only from this checkout; it is not a package to publish. Each
-run replaces `build/` completely. `scripts/test.sh` deletes `build/` and writes
+The result runs only from this checkout; [the npm
+package](#install-wphx-from-its-npm-package) runs anywhere. Each run replaces `build/` completely. `scripts/test.sh` deletes `build/` and writes
 the trace-only `wphx-sdk` entry (`build/index.js`) there, so run the build
 again after it.
 
@@ -104,6 +104,59 @@ A project uses the linked `wphx` on your `PATH`. The `package.json` that
 `wphx new` writes does not name `@wordpress-hx/cli`, because that package is
 not on any registry yet. If you name it yourself, give an exact version, not a
 range or a `file:` path (`WPHX1013`).
+
+### Install `wphx` from its npm package
+
+The package is not on any registry yet. This makes it from the `wphx` that the
+build above wrote, and installs it:
+
+```bash
+bash packages/cli/scripts/pack.sh "$HOME"      # prints the path of the .tgz file
+npm install --global "$HOME/wordpress-hx-cli-0.0.0.tgz"
+wphx setup
+```
+
+After that, `wphx` does not need the checkout. The computer needs Node, Lix
+(`npm install --global lix@15.12.4`), PHP 8 and curl, and Docker for
+`wphx dev`.
+
+The package has only the files of this repository that a build reads, about
+500 files in 2 MB. `wphx setup` downloads the rest, once for each computer:
+
+- Haxe 4.3.7, Neko and the pinned Haxe libraries, with Lix, into Lix's own
+  folder (`~/haxe`). Each version has its own place there, so your other Haxe
+  projects keep theirs.
+- The bundler of WordPress (`@wordpress/scripts` and what it needs, about
+  560 MB on disk), with `npm ci` from the lock file in the package.
+- The PHP checks (about 50 MB on disk), with Composer 2.10.2, whose SHA-256 wphx
+  checks. Your own Composer settings do not apply, except a login in
+  `COMPOSER_AUTH`.
+
+The bundler and the PHP checks go into `~/.cache/wordpress-hx/tools`, or below
+`XDG_CACHE_HOME` when it is set. A folder's name has a digest of the versions in
+it and of the kind of computer. So two versions of wphx share a folder only when
+they use the same tools, and you can delete the folders at any time and run
+`wphx setup` again. An install that stops half-way leaves no folder that a build
+would use.
+
+No other command downloads tools. Before `wphx setup` has run, `wphx new` makes
+a project and reminds you, and a build stops before it compiles anything:
+
+```text
+wphx WPHX1201 [configuration]: the tools that a build runs are not installed: Haxe, the bundler of WordPress or the PHP checks
+  fix: Run `wphx setup`. It downloads them once for this computer; a build never downloads anything.
+```
+
+When a program is missing or a download fails, `wphx setup` ends with `WPHX1202`
+and the program's own message. Run it again after you fix the cause; it keeps
+what is installed. In CI, run it on every job and cache the two folders `~/haxe`
+and `~/.cache/wordpress-hx`.
+
+`scripts/test-package.py` installs the package outside the checkout, with an
+empty home folder, stops a `wphx setup` half-way and runs it again, and checks
+that Recipe Cards, a new plugin and a new theme get the same files, byte for
+byte, as with the checkout's `wphx`. It runs on Linux in the `cross-platform
+(ubuntu-24.04)` CI job. Windows is not tested.
 
 ### npm packages in a project
 
@@ -259,6 +312,7 @@ never share it. See
 [A plugin and a theme of one slug](#a-plugin-and-a-theme-of-one-slug).
 
 ```bash
+wphx setup
 wphx build
 wphx build --dry-run --json
 wphx check
@@ -1771,7 +1825,7 @@ each note with its own `source`:
   `.`). A file outside the project is named below a root: `<wphx-api>/` (the
   compile-time API that wphx stages for a compile), `<editor-build>/` and
   `<markup-build>/` (the editor and markup compiles' stages), `<browser-sdk>/`
-  (the SDK checkout), `<reflaxe>/`, `<haxe-std>/` (Haxe's standard library),
+  (the SDK, in a checkout or in the npm package), `<haxe-std>/` (Haxe's standard library),
   `<haxelib:NAME>/` (the Haxe library NAME, from the directory that holds its
   `haxelib.json`), or `<external>/` with the file name alone for any other
   file. A text names a file the same way that `source` does, so Haxe's

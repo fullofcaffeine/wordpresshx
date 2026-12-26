@@ -392,8 +392,6 @@ jobs:
       # Every lane installs the scoped HXX toolchain here. The compiler lane
       # reaches this step after all of its compiler steps, which keep the
       # setup-haxe compiler, and needs it only for its plugin markup lane below.
-      # Lix brings its own haxelib, with its own library repository; the wphx
-      # markup package build looks reflaxe up with that haxelib.
       - name: Install exact scoped HXX toolchain
         timeout-minutes: 8
         run: |
@@ -401,7 +399,6 @@ jobs:
           bash scripts/ci/fetch.sh lix install haxe 4.3.7 --global
           bash scripts/ci/fetch.sh haxelib install formatter 1.18.0 --quiet
           bash scripts/ci/fetch.sh haxelib install reflaxe 4.0.0-beta --quiet
-          bash scripts/ci/fetch.sh "$(dirname "$(command -v lix)")/haxelib" install reflaxe 4.0.0-beta --quiet
 
       # The examples and theme lanes scan the ZIPs they build for secrets.
       - name: Install checksum-pinned Gitleaks
@@ -812,6 +809,10 @@ jobs:
     # macos-15-intel. Homebrew has no ready-made PHP 8.3 for Intel Macs, and
     # compiling it does not fit in the job.
     # Windows is not compared.
+    #
+    # The Linux leg then installs wphx from its npm package, outside the
+    # checkout and with an empty home folder, and compares what it builds with
+    # what the checkout's wphx builds (packages/cli/scripts/test-package.py).
     name: cross-platform (${{ matrix.os }})
     needs: affected
     if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'cross-platform') }}
@@ -870,6 +871,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
+      - name: Install wphx from its npm package and compare its builds
+        if: runner.os == 'Linux'
+        timeout-minutes: 12
+        run: python3 packages/cli/scripts/test-package.py
 
   cross-platform-compare:
     name: cross-platform (compare)

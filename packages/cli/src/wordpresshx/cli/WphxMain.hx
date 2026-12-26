@@ -5,6 +5,7 @@ import wordpresshx.cli.generatedoutput.GeneratedOutputCommands;
 import wordpresshx.cli.project.ProjectCommands;
 import wordpresshx.cli.project.development.ServiceHost;
 import wordpresshx.cli.scaffold.ScaffoldCommands;
+import wordpresshx.cli.setup.SetupCommand;
 
 /** Haxe-authored WordPressHx CLI entry point, emitted as Node ESM by Genes. **/
 class WphxMain {
@@ -55,6 +56,10 @@ class WphxMain {
 				}
 				return;
 			}
+			if (arguments.length > 0 && arguments[0] == "setup") {
+				SetupCommand.run(arguments);
+				return;
+			}
 			final invocation = CliArguments.parse(arguments);
 			final status = ProjectCommands.run(invocation);
 			if (invocation.command == "test") {
@@ -101,6 +106,7 @@ class WphxMain {
 		NodeGlobals.process()
 			.stdout.write('WordPressHx CLI 0.0.0\n\n'
 				+ 'Usage: wphx <command> [options]\n\n'
+				+ '  setup              Download what a build runs, once for this computer\n'
 				+ '  new site <name>    Create a minimal Haxe-owned site project\n'
 				+ '  new plugin <name>  Create a Haxe-owned native plugin project\n'
 				+ '  init [name]        Initialize the current existing directory\n'
