@@ -304,7 +304,7 @@ jobs:
           python3 scripts/ci/check-advisories.py ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || '' }}
 
   haxe:
-    # Nineteen lanes run in parallel. Each lane keeps its steps in their original
+    # Twenty lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
@@ -321,7 +321,7 @@ jobs:
       fail-fast: false
       matrix:
         exclude: ${{ fromJSON(needs.affected.outputs.haxe-exclude) }}
-        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, project-api, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-bundle-1, dev-bundle-2, dev-php]
+        lane: [compiler, examples, cli, cli-foundation, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, project-api, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-bundle-1, dev-bundle-2, dev-php]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -459,25 +459,26 @@ jobs:
       - name: Check that wphx reports Haxe errors at their real file, line and column
         if: matrix.lane == 'cli'
         run: python3 packages/cli/scripts/test-diagnostic-positions.py "$PWD/packages/cli/build/wphx.js"
+      # cli-foundation lane: each check builds what it needs.
       - name: Test Haxe and Genes PHP trace CLI
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash packages/cli/scripts/test.sh
       - name: Test fail-closed generated-file ownership transaction
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash scripts/ownership/test.sh
       - name: Test production project CLI foundation
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash scripts/project-cli/test-production.sh
       - name: Test production compile and watch development loop
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash scripts/dev-loop/test-production.sh
       # Each request to the wphx dev site runs one whole plugin generation
       # while wphx dev publishes others (wordpresshx-sdk-plan.6.8).
       - name: Check that each request to the wphx dev site loads one whole plugin generation
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: python3 packages/cli/scripts/test-dev-plugin-generations.py
       - name: Test real browser source-map composition and trace CLI
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash packages/cli/scripts/test-browser-source-correlation.sh
 
       # scaffold lanes: each repeats the shared setup of

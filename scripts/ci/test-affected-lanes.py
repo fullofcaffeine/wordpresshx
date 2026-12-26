@@ -183,6 +183,11 @@ for path in ("packages/gutenberg/scripts/test-hxx.sh", "packages/gutenberg/scrip
 # Their fixtures, and the sources they compile, run every lane.
 expect("static block fixture", lanes("packages/gutenberg/test-negative-static-block/save_effect_browser/Main.hx"), EVERYTHING)
 expect("quick start", lanes("scripts/examples/test-quick-start.sh"), {"cli", "node-range"})
+# test-diagnostic-positions.py reads test/haxe-report; packages/cli/scripts/test.sh compiles test/digests.
+for path in ("packages/cli/scripts/test-diagnostic-positions.py", "packages/cli/test/haxe-report/Main.hx"):
+    expect(path, lanes(path), {"cli"})
+for path in ("packages/cli/scripts/test.sh", "packages/cli/test/digests/Main.hx", "scripts/dev-loop/test-production.sh"):
+    expect(path, lanes(path), {"cli-foundation"})
 expect(
     "plugin helpers",
     lanes("scripts/scaffold/test-plugin-production.py"),
