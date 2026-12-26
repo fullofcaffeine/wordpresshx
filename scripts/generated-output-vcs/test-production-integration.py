@@ -282,7 +282,7 @@ def validate_result(value: dict[str, object], operation: str, status: str) -> No
     assert value["releaseRegenerationRequired"] is True
     assert value["roots"] == [
         {
-            "fileCount": 8,
+            "fileCount": 9,
             "id": "wordpress",
             "path": "build/wordpress",
             "treeSha256": value["roots"][0]["treeSha256"],
