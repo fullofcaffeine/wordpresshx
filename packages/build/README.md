@@ -4,7 +4,10 @@
 of the single lockstep `wordpress-hx` Haxelib; it has no independent package or
 runtime identity.
 
-Application code declares WordPress facts through typed Haxe calls:
+A `wphx` project does not use `Module.plugin` or this `Hook.action`: it declares
+everything in `WordPress.plugin({...})`, as the
+[CLI README](../cli/README.md) shows. The collector is an internal part that
+its own fixtures (`fixtures/semantic-collector`) call like this:
 
 ```haxe
 Module.plugin({

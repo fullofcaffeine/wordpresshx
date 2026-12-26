@@ -49,7 +49,7 @@ bash scripts/contracts/test-schema-authority.sh
 
 The gate validates the closed serialized schema, rejects an independent
 mutation corpus, checks formatter, strict null safety, and weak-type policy,
-proves four deliberate compile failures, validates development encoder output,
+proves five deliberate compile failures, validates development encoder output,
 runs strict TypeScript over Genes output, and compares one canonical transcript
 byte-for-byte across Haxe interpretation, Genes/Node 22.17.0, and PHP 8.4.7. It
 includes missing/null, immutable and named-rule-checked defaults, cyclic-default
