@@ -6,6 +6,8 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Added
 
+- The npm package of `wphx` has the licence texts of the work of others in it,
+  in `third-party-licenses.txt`.
 - `wphx` runs from an npm package, on a computer that has no checkout of this
   repository. `packages/cli/scripts/pack.sh` makes the package (it is not
   published), and the new command `wphx setup` downloads, once for each

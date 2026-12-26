@@ -121,7 +121,9 @@ After that, `wphx` does not need the checkout. The computer needs Node, Lix
 `wphx dev`.
 
 The package has only the files of this repository that a build reads, about
-500 files in 2 MB. `wphx setup` downloads the rest, once for each computer:
+500 files in 2 MB, with the license of WordPressHx (`LICENSE`) and those of the
+work of others in it (`third-party-licenses.txt`). `wphx setup` downloads the
+rest, once for each computer:
 
 - Haxe 4.3.7, Neko and the pinned Haxe libraries, with Lix, into Lix's own
   folder (`~/haxe`). Each version has its own place there, so your other Haxe
