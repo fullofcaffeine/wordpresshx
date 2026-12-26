@@ -112,6 +112,10 @@ class PluginBuildPublisher {
 				return RecordsChanged;
 			}
 		}
+		if (!liveFiles.exists(paths.metadataPath) || !liveFiles.exists(paths.reproducibilityPath)) {
+			// Deleted by hand: publishing writes it again.
+			return RecordsChanged;
+		}
 		for (path in liveFiles.keys()) {
 			if (!StringTools.startsWith(path, pluginPrefix) && !compiled.exists(path) && provenance.indexOf(path) < 0) {
 				// A file this build would not write, such as one of another lane: publishing removes it.
@@ -201,11 +205,7 @@ class PluginBuildPublisher {
 			};
 		} catch (failure:OwnershipFailure) {
 			removeTemporary(temporaryRoot);
-			// A file wphx does not own is in the way, for example a hand-made ZIP at
-			// dist/<slug>.zip, found before or during publication: wphx never overwrites it.
-			final unowned = failure.code == "unowned-collision" || failure.code == "concurrent-collision";
-			final remediation = unowned ? "Move or delete the file that wphx does not own at this path, then rerun; nothing was published." : "Restore exact owned bytes and rerun; no partial plugin generation was published.";
-			throw new CliFailure("WPHX3306", failure.message, 5, "ownership-publish", failure.relativePath, [remediation], failure);
+			throw OwnershipPreflight.failure(context, "WPHX3306", failure);
 		} catch (failure:Exception) {
 			removeTemporary(temporaryRoot);
 			throw failure;

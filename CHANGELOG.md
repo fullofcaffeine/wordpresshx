@@ -4,6 +4,14 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ## Unreleased
 
+### Fixed
+
+- A build after `rm -rf dist`, or after one built file was deleted, writes the
+  files again. Before, every later `wphx build` and `wphx clean` stopped, and
+  the fix that they printed did not work. For a built file that was changed by
+  hand, a file in the way of the build, and a lock that a stopped `wphx` left,
+  they now name the file and say how to go on, and end with status 3, not 5.
+
 ### Added
 
 - `wphx lock` accepts a changed `wordpress-hx.json`, or another version of

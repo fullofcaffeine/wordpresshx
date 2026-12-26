@@ -257,6 +257,68 @@ def run(runtime_root: Path) -> dict[str, object]:
             canonical({key: value for key, value in empty_manifest.items() if key != "manifestDigest"})[:-1]
         ).hexdigest()
 
+        # A deleted file is dropped from the manifest, and a publish writes it again. A changed one stays owned.
+        root, project = case_root(evidence, "forget-deleted")
+        materialize_current(project)
+        complete = snapshot(project)
+        runtime.invoke(project, "forget-deleted")
+        assert snapshot(project) == complete
+        (project / PLUGIN_RELATIVE).unlink()
+        (project / STALE_RELATIVE).write_bytes(b"manual edit\n")
+        runtime.invoke(project, "forget-deleted")
+        kept = json.loads((project / MANIFEST_RELATIVE).read_text())
+        assert [item["path"] for item in kept["files"]] == [STALE_RELATIVE.as_posix()]
+        assert (project / STALE_RELATIVE).read_bytes() == b"manual edit\n"
+        changed = snapshot(project)
+        refused = json.loads(runtime.invoke(project, "clean", expected=3).stderr)
+        assert (refused["code"], refused["path"]) == ("modified-owned-file", STALE_RELATIVE.as_posix()), refused
+        assert snapshot(project) == changed
+        (project / STALE_RELATIVE).unlink()
+        runtime.invoke(project, "forget-deleted")
+        runtime.invoke(
+            project,
+            "publish",
+            publish_args(
+                "fixtures/ownership/valid/current.generated-files.json", make_stage(root, "current"), evidence
+            ),
+        )
+        assert_current(project)
+
+        # A crash while the deleted files are dropped leaves the old manifest or the new one, and a lock that a person can delete.
+        for point, files in (("after-deleted-files-prepared", 2), ("after-deleted-files-dropped", 1)):
+            root, project = case_root(evidence, "crash-" + point)
+            materialize_current(project)
+            (project / PLUGIN_RELATIVE).unlink()
+            runtime.invoke(project, "forget-deleted", fault="crash:" + point, expected=91)
+            assert len(json.loads((project / MANIFEST_RELATIVE).read_text())["files"]) == files, point
+            refused = json.loads(runtime.invoke(project, "forget-deleted", expected=3).stderr)
+            assert (refused["code"], refused["path"]) == ("orphan-lock", LOCK_RELATIVE.as_posix()), refused
+            (project / LOCK_RELATIVE).unlink()
+            runtime.invoke(
+                project,
+                "publish",
+                publish_args(
+                    "fixtures/ownership/valid/current.generated-files.json", make_stage(root, "current"), evidence
+                ),
+                expected=3 if files == 2 else 0,
+            )
+            runtime.invoke(project, "forget-deleted")
+            runtime.invoke(
+                project,
+                "publish",
+                publish_args(
+                    "fixtures/ownership/valid/current.generated-files.json", make_stage(root / "again", "current"), evidence
+                ),
+            )
+            assert_current(project)
+        # A write that fails leaves everything as it was, without a lock.
+        root, project = case_root(evidence, "caught-forget-deleted")
+        materialize_current(project)
+        (project / PLUGIN_RELATIVE).unlink()
+        before = snapshot(project)
+        runtime.invoke(project, "forget-deleted", fault="caught:after-deleted-files-prepared", expected=3)
+        assert snapshot(project) == before
+
         root, project = case_root(evidence, "adopt")
         materialize_current(project)
         runtime.invoke(project, "adopt", [PLUGIN_RELATIVE.as_posix()])

@@ -206,7 +206,7 @@ agent can act on it without reading the message:
 | --- | --- |
 | `0` | The command did its work. |
 | `2` | The command line is wrong, or there is no project here. |
-| `3` | A file of the project's setup is wrong or out of date, or a generated file was changed by hand. |
+| `3` | A file of the project's setup is wrong or out of date, or a built file was changed by hand or cannot be written over. |
 | `4` | `--profile <id>`, which no command needs, names another WordPress profile than the project's. |
 | `5` | The code needs a change: Haxe refused it, a build check or a test failed. |
 | `6` | The computer needs a change: a tool is missing, did not start or did not finish. |
@@ -288,7 +288,9 @@ same-filesystem transaction root, creates an exclusive lock and durable
 self-digested journal, moves exact old bytes to backups, and publishes the new
 manifest last as the commit marker.
 
-`clean` removes only current manifest entries whose bytes still match.
+`clean` removes only current manifest entries whose bytes still match. An entry
+whose file was deleted is dropped from the manifest first
+(`ArtifactOwner.forgetDeleted`), so a build writes the file again.
 `adoptGenerated` keeps exact live bytes while transactionally relinquishing the
 named entries. Recovery either finalizes a complete committed generation or
 walks operations backward and restores exact prior hashes; unexpected live,
@@ -11078,6 +11080,17 @@ same path relative to the checkout, so they would not show a user name or a
 relative path in the output; `scripts/scaffold/test-plugin-rest.py` looks for
 the user name and machine paths in a plugin ZIP.
 
+You can delete built files. When `dist/`, or a file of the plugin in `build/`,
+is gone, the next `wphx build` writes it again. The record of the built files
+is `build/wordpress/_GeneratedFiles.json`. When you delete that too, such as
+with `rm -rf build`, delete `dist/` as well: without the record wphx does not
+know that the ZIP is its own, and stops with the message below.
+
+A built file that you changed is different: `wphx build`, `wphx check` and
+`wphx clean` stop with exit status 3, name the file and leave it as it is. Make
+the change in your Haxe code, then delete the file and build again.
+`packages/cli/scripts/test-changed-output.py` checks each of these cases.
+
 If a file that wphx does not own is already at `dist/<slug>.zip`, the build
 stops before it publishes anything and leaves that file as it is:
 
@@ -11085,6 +11098,7 @@ stops before it publishes anything and leaves that file as it is:
 wphx WPHX3306 [ownership-publish]: unowned destination already exists: dist/typed-rest.zip
   at dist/typed-rest.zip
   fix: Move or delete the file that wphx does not own at this path, then rerun; nothing was published.
+  fix: If an earlier build made it, the record of that build, build/wordpress/_GeneratedFiles.json, was deleted. Then delete everything that it built in `build/wordpress/` and `dist/`.
 ```
 
 Earlier CLI builds wrote the plugin ZIP as `dist/wordpress-hx.zip` with a
