@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that wphx installs from its npm package and builds what the checkout's wphx builds.
 
-    python3 packages/cli/scripts/test-package.py
+    python3 packages/cli/scripts/test-package.py [--dev-site]
 
 `npm --prefix packages/cli run build` must have built wphx. The test makes the
 package (pack.sh), installs it with npm outside the checkout, and uses it as a
@@ -27,19 +27,30 @@ docs/quick-start.md names (Node, Lix, PHP, curl).
    the checkout's wphx, have the same files in build/ and dist/, byte for byte;
    the plugin and theme ZIPs are among them.
 
+With `--dev-site`, which needs Docker: `wphx dev` of the package, whose Docker
+files and reload script are in the read-only folder, serves Recipe Cards in
+WordPress 7.0. Its REST route answers as Kitchen.convert says, an edit of the
+Haxe code shows up in the next answers, and Ctrl-C ends wphx dev with status 130
+and leaves no container.
+
 It needs the network, and about 1 GB of disk space while it runs.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import signal
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
+from typing import Callable
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 CHECKOUT = REPOSITORY / "packages/cli/build/wphx.js"
@@ -143,7 +154,65 @@ def kill_during_npm(setup: list[str], cwd: Path, environment: dict[str, str], to
     print("  wphx setup: killed while npm ran", flush=True)
 
 
-def check(scratch: Path) -> None:
+def answer(url: str) -> str:
+    try:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            return response.read().decode()
+    except (urllib.error.URLError, OSError) as error:
+        return str(error)
+
+
+def check_dev_site(wphx: list[str], project: Path, environment: dict[str, str], scratch: Path) -> None:
+    """`wphx dev` with its WordPress site, started from the installed package."""
+    log = scratch / "dev.txt"
+    runtime = project / ".wphx/runtime"
+    with log.open("w") as output:
+        process = subprocess.Popen([*wphx, "dev"], cwd=project, env=environment, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+
+    def wait_for(found: Callable[[], str | None], what: str, seconds: int) -> str:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            result = found()
+            if result is not None:
+                return result
+            assert process.poll() is None, f"wphx dev ended before {what}:\n{log.read_text()[-6000:]}"
+            time.sleep(1)
+        raise SystemExit(f"{what}: not within {seconds} s\n{log.read_text()[-6000:]}")
+
+    def ready() -> str | None:
+        line = re.search(r"^✓ wordpress ready at (http://127\.0\.0\.1:[0-9]+)/?$", log.read_text(), re.MULTILINE)
+        return line and line.group(1)
+
+    try:
+        site = wait_for(ready, "WordPress is ready", 420)
+        route = f"{site}/?rest_route=/recipe-cards/v1/convert/250"
+        assert answer(route) == '{"grams":250,"ounces":9}', answer(route)
+        # 9 ounces become 109.
+        kitchen = project / "src/recipe/cards/Kitchen.hx"
+        source = kitchen.read_text()
+        edited = source.replace("ounces: Units.ounces(grams)}", "ounces: Units.ounces(grams) + 100}")
+        assert edited != source, "Kitchen.convert is not as this test expects"
+        kitchen.write_text(edited)
+        wait_for(lambda: "" if answer(route) == '{"grams":250,"ounces":109}' else None, "the site shows the edit", 120)
+        [name] = [path.name.removesuffix(".compose.json") for path in runtime.glob("wphx-*.compose.json")]
+        containers = ["docker", "ps", "--all", "--quiet", "--filter", f"label=com.docker.compose.project={name}"]
+        assert subprocess.run(containers, capture_output=True, text=True, check=True).stdout, "the site has no containers"
+        process.send_signal(signal.SIGINT)
+        status = process.wait(timeout=120)
+        assert status == 130, f"wphx dev ended with status {status} after Ctrl-C\n{log.read_text()[-6000:]}"
+        left = subprocess.run(containers, capture_output=True, text=True, check=True).stdout
+        assert not left, f"containers after Ctrl-C: {left}"
+    finally:
+        if process.poll() is None:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+        # wphx dev keeps the site's volumes for the next run: this project has none.
+        for path in runtime.glob("wphx-*.site.json"):
+            subprocess.run(["docker", "compose", "--project-name", path.name.removesuffix(".site.json"), "down", "--volumes", "--remove-orphans"], cwd=scratch, capture_output=True, check=False)
+    print("✓ wphx dev of the package serves the plugin in WordPress, and an edit of its Haxe code shows up", flush=True)
+
+
+def check(scratch: Path, dev_site: bool) -> None:
     home = scratch / "home"
     prefix = scratch / "npm"
     for folder in (home, prefix, scratch / "package", scratch / "checkout"):
@@ -213,14 +282,18 @@ def check(scratch: Path) -> None:
         archives = [path.name for path in (ours / "dist").glob("*.zip")]
         assert archives == [f"{ours.name}.zip"], archives
         print(f"✓ {ours.name}: the package and the checkout build the same bytes", flush=True)
+    if dev_site:
+        check_dev_site(wphx, projects[0], environment, scratch)
     assert files(installed) == before, "a command changed the installed package"
 
 
 def main() -> None:
+    if sys.argv[1:] not in ([], ["--dev-site"]):
+        raise SystemExit("usage: test-package.py [--dev-site]")
     with tempfile.TemporaryDirectory(prefix="wordpresshx-package-", dir=os.path.realpath(tempfile.gettempdir())) as directory:
         scratch = Path(directory)
         try:
-            check(scratch)
+            check(scratch, sys.argv[1:] == ["--dev-site"])
         finally:
             # The read-only folder of the installed package.
             subprocess.run(["chmod", "-R", "u+w", str(scratch)], check=False)
