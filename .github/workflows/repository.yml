@@ -185,10 +185,18 @@ jobs:
         run: python3 scripts/licenses/test-license-policy.py
 
   wordpress-runtime:
+    # Two parts run at the same time, each check once in one part. As one job
+    # they took 9 to 11 minutes, and once 15, the timeout, on a slow runner
+    # (wordpresshx-340i).
+    name: wordpress-runtime (${{ matrix.part }})
     needs: affected
     if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'wordpress-runtime') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [server, editor]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -208,18 +216,25 @@ jobs:
         timeout-minutes: 7
         run: bash scripts/ci/fetch.sh haxelib install formatter 1.18.0 --quiet
       - name: Validate immutable container inputs
+        if: matrix.part == 'server'
         run: python3 scripts/docker/check-image-lock.py
       - name: Test the shared wait for a ready WordPress container
+        if: matrix.part == 'server'
         run: bash scripts/wordpress/test-wait-for-wordpress.sh
       - name: Test that a lane shows the log of a container that did not start
+        if: matrix.part == 'server'
         run: bash scripts/wordpress/test-start-containers.sh
       - name: Generate the native public PHP plugin fixture
+        if: matrix.part == 'server'
         run: bash compiler/wordpress/scripts/test.sh
       - name: Prove standard-plugin and mu-plugin lifecycle on WordPress 7.0
+        if: matrix.part == 'server'
         run: bash compiler/wordpress/scripts/test-lifecycle-wordpress.sh
       - name: Discover and activate the plugin on real WordPress 7.0
+        if: matrix.part == 'server'
         run: bash compiler/wordpress/scripts/test-wordpress.sh
       - name: Prove dependency-closed private runtime coexistence on WordPress 7.0
+        if: matrix.part == 'server'
         run: bash scripts/runtime-support/test-wordpress.sh
       - name: Install exact scoped browser asset toolchain
         timeout-minutes: 8
@@ -228,22 +243,29 @@ jobs:
           bash scripts/ci/fetch.sh lix install haxe 4.3.7 --global
           bash scripts/ci/fetch.sh haxelib install formatter 1.18.0 --quiet
       - name: Render server HXX through reflaxe.php in WordPress 7.0
+        if: matrix.part == 'server'
         run: |
           bash scripts/ci/fetch.sh haxelib install reflaxe 4.0.0-beta --quiet
           bash packages/hxx/scripts/test-server-wordpress.sh
       - name: Prove official assets, handles, enqueue order, and translations
+        if: matrix.part == 'server'
         run: bash packages/gutenberg/scripts/test-assets.sh
-      # The next three scripts first run all their compile, refusal and bundle
-      # checks, then WordPress 7.0. No other job runs them.
+      # The i18n, block.json and static block scripts first run all their compile,
+      # refusal and bundle checks, then WordPress 7.0. No other job runs them.
       - name: Prove typed server, frontend, and editor internationalization
+        if: matrix.part == 'server'
         run: bash packages/gutenberg/scripts/test-i18n.sh
       - name: Prove typed block metadata on WordPress 7.0
+        if: matrix.part == 'server'
         run: bash packages/gutenberg/scripts/test-block-metadata.sh
       - name: Prove typed static block serialization and migration on WordPress 7.0
+        if: matrix.part == 'editor'
         run: bash packages/gutenberg/scripts/test-static-block.sh
       - name: Prove the typed editor plugin and SlotFill on WordPress 7.0
+        if: matrix.part == 'editor'
         run: bash packages/gutenberg/scripts/test-editor-plugin.sh
       - name: Prove the typed native data store on WordPress 7.0
+        if: matrix.part == 'editor'
         run: bash packages/gutenberg/scripts/test-data-store.sh
 
   security:
@@ -282,7 +304,7 @@ jobs:
           python3 scripts/ci/check-advisories.py ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || '' }}
 
   haxe:
-    # Nineteen lanes run in parallel. Each lane keeps its steps in their original
+    # Twenty lanes run in parallel. Each lane keeps its steps in their original
     # order and builds its own inputs, so no lane needs another lane's output.
     # The PHP trace CLI test used to rely on the compiler lane having pulled the
     # PHP Docker image first (wordpresshx-4uh.13); it now pulls the image itself.
@@ -299,7 +321,7 @@ jobs:
       fail-fast: false
       matrix:
         exclude: ${{ fromJSON(needs.affected.outputs.haxe-exclude) }}
-        lane: [compiler, examples, cli, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, project-api, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-bundle-1, dev-bundle-2, dev-php]
+        lane: [compiler, examples, cli, cli-foundation, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, project-api, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-bundle-1, dev-bundle-2, dev-php]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -437,25 +459,26 @@ jobs:
       - name: Check that wphx reports Haxe errors at their real file, line and column
         if: matrix.lane == 'cli'
         run: python3 packages/cli/scripts/test-diagnostic-positions.py "$PWD/packages/cli/build/wphx.js"
+      # cli-foundation lane: each check builds what it needs.
       - name: Test Haxe and Genes PHP trace CLI
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash packages/cli/scripts/test.sh
       - name: Test fail-closed generated-file ownership transaction
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash scripts/ownership/test.sh
       - name: Test production project CLI foundation
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash scripts/project-cli/test-production.sh
       - name: Test production compile and watch development loop
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash scripts/dev-loop/test-production.sh
       # Each request to the wphx dev site runs one whole plugin generation
       # while wphx dev publishes others (wordpresshx-sdk-plan.6.8).
       - name: Check that each request to the wphx dev site loads one whole plugin generation
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: python3 packages/cli/scripts/test-dev-plugin-generations.py
       - name: Test real browser source-map composition and trace CLI
-        if: matrix.lane == 'cli'
+        if: matrix.lane == 'cli-foundation'
         run: bash packages/cli/scripts/test-browser-source-correlation.sh
 
       # scaffold lanes: each repeats the shared setup of
