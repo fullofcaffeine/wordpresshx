@@ -3,6 +3,7 @@ package wordpresshx.cli;
 import js.node.events.EventEmitter.Event;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.generatedoutput.GeneratedOutputCommands;
+import wordpresshx.cli.ownership.ArtifactOwner;
 import wordpresshx.cli.project.LockCommand;
 import wordpresshx.cli.project.ProjectCommands;
 import wordpresshx.cli.project.ScriptTrace;
@@ -62,6 +63,9 @@ class WphxMain {
 				nodeProcess.exit(70);
 			}
 			return;
+		}
+		if (arguments.indexOf("--json") < 0) {
+			ArtifactOwner.onWait = writer -> nodeProcess.stderr.write("wphx: waiting for process " + writer + ", which writes the built files\n");
 		}
 		try {
 			if (arguments.length > 0 && arguments[0] == "generated-output") {

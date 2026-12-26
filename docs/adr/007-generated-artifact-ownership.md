@@ -130,7 +130,10 @@ Publication conforms to
 The SDK acquires one exclusive project lock before it reads the current manifest,
 so that a process that published meanwhile is taken into account. While the lock
 names another process that runs, a command waits for up to 30 seconds and then
-stops; it never repairs the work of a live process. The SDK creates a
+stops; it never repairs the work of a live process. A process that started after
+the lock was written is another program with a reused number, not the owner. The
+work of a stopped process is repaired by one `wphx` at a time: it holds a second
+lock, `repair`, beside the first one until the repair is done. The SDK creates a
 collision-resistant private work root. The canonical, self-digested journal
 binds:
 

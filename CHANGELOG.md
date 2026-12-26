@@ -13,7 +13,8 @@ All notable project changes will be recorded here once versioning policy is acce
   they now name the file and say how to go on, and end with status 3, not 5.
 - Two `wphx` in one project, such as `wphx dev` and the `wphx build` of an AI
   agent, take turns. Before, the second one undid the write of the first when
-  both wrote at the same moment, and the first ended with an error.
+  both wrote at the same moment, and the first ended with an error. After a
+  killed build, only one of them repairs the built files.
 
 ### Added
 

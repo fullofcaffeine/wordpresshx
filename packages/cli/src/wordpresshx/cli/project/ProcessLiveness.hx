@@ -32,6 +32,22 @@ class ProcessLiveness {
 	}
 
 	/**
+		Whether the process started after `time`, in milliseconds since 1970,
+		as `ps` tells it (POSIX). A process that did cannot have written a file
+		at that time. False when `ps` cannot tell.
+	**/
+	public static function startedAfter(pid:Int, time:Float):Bool {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("env", ["LC_ALL=C", "ps", "-o", "lstart=", "-p", Std.string(pid)], {
+			encoding: "utf8",
+			shell: false,
+			stdio: ["ignore", "pipe", "ignore"],
+			timeout: 10000
+		});
+		// `ps` counts in seconds. The comparison with NaN, for a text that is no date, is false.
+		return result.error == null && js.lib.Date.parse(StringTools.trim(Std.string(result.stdout))) > time + 2000;
+	}
+
+	/**
 		The processes of process group `group` with their command lines, as
 		`ps` lists them in full width (POSIX), or null when `ps` cannot list
 		them.

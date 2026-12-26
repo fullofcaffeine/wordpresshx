@@ -54,12 +54,10 @@ class OwnershipPreflight {
 		final lockPath = paths.layout.transactionRoot + "/lock";
 		final journalPath = paths.layout.transactionRoot + "/journal.json";
 		final temporaryPath = paths.layout.transactionRoot + "/.journal.json.tmp";
-		for (relative in [lockPath, journalPath, temporaryPath]) {
+		final repairPath = paths.layout.transactionRoot + "/repair";
+		for (relative in [lockPath, journalPath, temporaryPath, repairPath]) {
 			if (ProjectFiles.exists(bootstrap.root, relative)) {
-				if (ProjectFiles.exists(bootstrap.root, journalPath)) {
-					throw writing("WPHX1030", relative);
-				}
-				throw locked("WPHX1030", relative);
+				throw writing("WPHX1030", relative);
 			}
 		}
 		if (!ProjectFiles.exists(bootstrap.root, paths.layout.manifestPath)) {
@@ -122,8 +120,16 @@ class OwnershipPreflight {
 				return error(6, [
 					"Check that the disk is not full, that you may write in " + built + ", and that both are on one local disk. Then run the command again."
 				]);
-			case "ownership-locked" | "orphan-lock" if (path != null):
-				return interrupted ? writing(code, path) : locked(code, path);
+			case "ownership-locked" if (path != null):
+				return writing(code, path);
+			case "orphan-lock" if (path != null && !interrupted):
+				return error(3, [
+					"Wait for the other wphx. If none runs in this project, delete " + path + ": no built file was left half written."
+				]);
+			case "orphan-repair" if (path != null):
+				return error(3, [
+					"If no other wphx runs in this project, delete " + path + " and run `wphx build`: it repairs the built files."
+				]);
 			case "ownership-busy":
 				return
 					error(3, ["If that process is a wphx, wait for it or stop it, and run the command again. If it is another program, an earlier wphx was stopped while it wrote: delete everything that wphx built in "
@@ -160,7 +166,7 @@ class OwnershipPreflight {
 		}
 	}
 
-	/** A lock and a journal: a wphx is in the middle of a write, or was stopped there. The next build finishes or undoes it. */
+	/** A lock or a journal: a wphx is in the middle of a write, or was stopped there. The next build finishes or undoes it. */
 	static function writing(code:String, path:String):CliFailure {
 		return new CliFailure(code, "another wphx writes the built files now, or was stopped while it did", 3, "ownership-publish", path, [
 			"Wait for the other wphx. If none runs in this project, run `wphx build`: it repairs the built files first."
@@ -171,13 +177,6 @@ class OwnershipPreflight {
 	static function changed(code:String, path:String):CliFailure {
 		return new CliFailure(code, "a built file was changed by hand: " + path, 3, "ownership-publish", path, [
 			"Make the change in your Haxe code, and delete the built file: `wphx build` writes it again."
-		]);
-	}
-
-	/** A lock without a journal: its wphx has not changed a built file yet, or was stopped before it did. */
-	static function locked(code:String, path:String):CliFailure {
-		return new CliFailure(code, "another wphx works on the built files now, or was stopped and left " + path, 3, "ownership-publish", path, [
-			"Wait for the other wphx. If none runs in this project, delete " + path + ": no built file was left half written."
 		]);
 	}
 

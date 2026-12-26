@@ -192,8 +192,15 @@ class PluginBuildPublisher {
 			}
 			final owner = new ArtifactOwner(context.bootstrap.root, generation.paths.layout);
 			final outcome:OwnershipResult = owner.publish(manifestPath, stageRoot, validators);
-			PluginArtifactPermissions.enforce(context.bootstrap.root, generation.pluginBase, emission.files);
 			final digest = manifestDigest(generation.manifest);
+			try {
+				PluginArtifactPermissions.enforce(context.bootstrap.root, generation.pluginBase, emission.files);
+			} catch (failure:Exception) {
+				// The lock is free again, so another wphx may have published since. It sets the modes of its own files.
+				if (BuildPublisher.currentManifestDigest(context) == digest) {
+					throw failure;
+				}
+			}
 			removeTemporary(temporaryRoot);
 			return {
 				outcome: outcome,
