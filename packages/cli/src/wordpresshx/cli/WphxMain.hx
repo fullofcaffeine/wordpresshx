@@ -1,5 +1,6 @@
 package wordpresshx.cli;
 
+import js.node.events.EventEmitter.Event;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.generatedoutput.GeneratedOutputCommands;
 import wordpresshx.cli.project.LockCommand;
@@ -9,8 +10,23 @@ import wordpresshx.cli.project.development.ServiceHost;
 import wordpresshx.cli.scaffold.ScaffoldCommands;
 import wordpresshx.cli.setup.SetupCommand;
 
+@:native("Error")
+private extern class OutputError extends js.lib.Error {
+	final code:String;
+}
+
 /** Haxe-authored WordPressHx CLI entry point, emitted as Node ESM by Genes. **/
 class WphxMain {
+	/**
+		`wphx ... | head -1`: a write fails after its reader has ended (EPIPE) or its terminal has closed (EIO). The command does its
+		work and keeps its exit status; without this, Node stops it with a stack trace. `wphx dev` stops by itself (DevEngine).
+	**/
+	static function unread(error:OutputError):Void {
+		if (error.code != "EPIPE" && error.code != "EIO") {
+			throw error;
+		}
+	}
+
 	static function main():Void {
 		final nodeProcess = NodeGlobals.process();
 		final arguments = nodeProcess.argv.slice(2);
@@ -23,6 +39,9 @@ class WphxMain {
 			}
 			return;
 		}
+		final outputError:Event<OutputError->Void> = "error";
+		nodeProcess.stdout.on(outputError, unread);
+		nodeProcess.stderr.on(outputError, unread);
 		if (arguments.length == 1 && (arguments[0] == "--version" || arguments[0] == "-v")) {
 			nodeProcess.stdout.write(WphxVersion.CURRENT + "\n");
 			return;

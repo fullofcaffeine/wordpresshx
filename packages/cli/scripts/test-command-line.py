@@ -14,6 +14,7 @@ shows is one that its command accepts, and `wphx --help` names every command tha
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -102,6 +103,20 @@ def check_new(wphx: Wphx) -> None:
                 assert path in ("build/", "dist/") or (root / path).exists(), f"{project}/README.md names {path}, which is not there"
 
 
+def check_closed_output(wphx: Wphx) -> None:
+    """`wphx ... | head -1`: the reader ends early, and the command goes on without an error."""
+    for name, stream in (("early-reader", "stdout"), ("early-error-reader", "stderr")):
+        read, write = os.pipe()
+        os.close(read)
+        streams = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, stream: write}
+        arguments = ["new", "plugin", name] if stream == "stdout" else ["chek"]
+        result = subprocess.run(["node", str(wphx.entry), *arguments], cwd=wphx.folder, text=True, check=False, timeout=120, **streams)
+        os.close(write)
+        assert not result.stdout and not result.stderr, result.stderr or result.stdout
+        assert result.returncode == (0 if stream == "stdout" else 2), result.returncode
+    assert (wphx.folder / "early-reader/package.json").is_file()
+
+
 def check_configuration_error(wphx: Wphx) -> None:
     """A fault in the setup stops `wphx doctor` too, so the fix must not send the author there."""
     project = wphx.folder / "quiet-shop"
@@ -184,6 +199,7 @@ def main() -> int:
         check_help(wphx)
         check_mistakes(wphx)
         check_new(wphx)
+        check_closed_output(wphx)
         check_configuration_error(wphx)
         check_lock(wphx)
     print("the help, the errors about a command line, the output of wphx new and wphx lock are right")
