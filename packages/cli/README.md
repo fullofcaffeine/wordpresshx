@@ -1571,6 +1571,14 @@ Limits today:
   `haxe .wphx/runtime/ide/editor.hxml --display ...` report it
   (`wordpresshx-3jg`).
 - Inside HXX markup (`<div ...>`), hover and completion answer nothing.
+- Haxe Formatter, which the extension uses for "Format Document", breaks some
+  markup in its version 1.18.0, and wphx then reports `WPHX2002` with
+  `Unterminated markup literal`. This happens when a whole value, such as what a
+  function returns, is one element that ends in `/>`, and a line break follows
+  its name or it holds a `>`, as in an arrow function; and when the value is a
+  fragment `<>...</>`. Write a closing tag, as in
+  `<TextControl ...></TextControl>`, or put the markup in an element such as
+  `<div>` (`wordpresshx-khj.1.198`).
 - In the server configuration, `Site.hx`'s `import <package>.editor.*;`
   is marked unused (faded, with a fix that removes it). Keep it: the editor
   compile names the block views through it (`wordpresshx-uie`).
@@ -1789,7 +1797,8 @@ library, a macro exception that quotes absolute paths, code that only the
 private PHP compile sees, an error in the editor package, an override in the
 editor package whose note is in a Haxe library, and code that reflaxe.php
 refuses), each with a hand-written position in `source`, in the notes and on
-the terminal lines. In each run, no string of any JSON event may hold an
+the terminal lines. One more compile has the crash without a position that is
+described below. In each run, no string of any JSON event may hold an
 absolute path, the home folder or the test's temporary folder, and the same
 holds for `wphx doctor --json`, the JSON error of a command outside a project,
 and every `wphx test --json` run of `test-wphx-test.py`
@@ -1799,6 +1808,12 @@ a path).
 `packages/cli/scripts/test-wphx-test.py` checks the `source` of `wphx test`
 failures, including a static initializer that prints a `trace` before it
 throws.
+
+One error of Haxe 4.3.7 has no position: `Invalid_argument("List.map2")`. Haxe
+crashes at a `throw` that is a value in an object with another value after it,
+such as `{minutes: throw "later", servings: 2}`. The fix that wphx prints names
+the function; write the `throw` before the object. A `throw` that only runs
+sometimes, as in `minutes: found ?? throw "none"`, compiles.
 
 ### Codes of the compile-time checks
 
@@ -8383,10 +8398,7 @@ whether `WP_DEBUG` is on or not, and the check first sees it record a
 too-early load it causes on purpose. In Playwright it then opens a card in
 the block editor: the edit view reads "Fertig in 1 Minute", "Vegetarisch:
 ja" and "Gericht", and its "Add 5 minutes" button shows the translation's
-`<b>5</b> Minuten & mehr` as text. The hand-written PHP twin in
-`benchmarks/recipe-cards-php` passes the same checks, without the two
-settings error texts and the edit view's placeholder, which it does not
-have. `scripts/examples/test-editor-examples.sh` does the same for the
+`<b>5</b> Minuten & mehr` as text. `scripts/examples/test-editor-examples.sh` does the same for the
 editor-sidebar example's script, `editor/extensions.js`: `make-pot` finds
 the sidebar's title and `Runway`'s texts, and a German administrator sees
 the sidebar's panel in German, with `<b>` and `&` shown as text.

@@ -1,9 +1,11 @@
 # What Recipe Cards costs, in Haxe and by hand
 
 What does a site pay for a plugin that `wphx` built? This page compares the
-built [Recipe Cards](../examples/first-vertical/README.md) with its
-[twin](README.md#the-twin), the same plugin written by hand in PHP and
-JavaScript. The [density benchmark](README.md) compares their source code.
+built Recipe Cards with its [twin](README.md#the-twin), the same plugin
+written by hand in PHP and JavaScript. The [density benchmark](README.md)
+compares their source code. "Recipe Cards" here is the benchmark's own copy,
+[`recipe-cards-haxe/`](recipe-cards-haxe), which stays as it is while the
+[example plugin](../examples/first-vertical/README.md) may grow.
 
 **Result: in this example the Haxe build costs more.** Its ZIP is 5 times as
 large, it loads 12 PHP files against 8 on a page that does not use it, and
@@ -163,10 +165,11 @@ when `wphx dev` has published the plugin, and the twin's when
 
 ## Do both do the same?
 
-For the four requests above, yes: the script first requires the same HTML or
-JSON from both, byte for byte, apart from the plugin's folder name and the
-clock in an admin page. The twin also passes the WordPress checks of the Haxe
-build ([Run it](README.md#run-it)). These differences remain, and they are in
+For the four requests above and the other routes, yes: the script first
+requires the same HTML or JSON from both, byte for byte, apart from the
+plugin's folder name and the clock in an admin page
+([How we know that both do the same](README.md#how-we-know-that-both-do-the-same)).
+These differences remain, and they are in
 the numbers:
 
 | Only in the Haxe build | Only in the twin |
@@ -221,8 +224,10 @@ and names the files that make it up:
 | Database queries beyond the twin's, on any page | 0 | 0 | each one is work for the database on every request |
 
 It also fails when the answers differ, for example when only one plugin adds a
-script to a page. The limits on size and files leave about a tenth of room for ordinary changes. Raise one in the
-change that needs it, and lower it when a number falls. Times and memory have
+script to a page. The plugin itself does not change, so a number moves only
+when `wphx` or Genes writes something else. The limits on size and files leave
+about a tenth of room for ordinary changes. Raise one in the change that needs
+it, and lower it when a number falls. Times and memory have
 no limit.
 
 ## What it does not show

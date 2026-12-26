@@ -1,6 +1,6 @@
 // Open a Recipe Cards post in the block editor of a German site and read the
-// block's edit view (examples/first-vertical, editor/RecipeEditor.hx, or the
-// twin's index.js). test-first-vertical.py has installed the plugin's German
+// block's edit view (examples/first-vertical, editor/RecipeEditor.hx).
+// test-first-vertical.py has installed the plugin's German
 // translation where language packs go, including the JSON file that
 // `wp i18n make-json` wrote for the editor script, and created the post with
 // one card of 1 minute, vegetarian. Expected values are written by hand from

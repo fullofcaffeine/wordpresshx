@@ -22,6 +22,9 @@ class CompilerOutput {
 	/** The error of an array of posts, as `Posts.list` gives it, that is used as a `PostList`. */
 	static final LIST_FIELD = ~/Array<wordpresshx\.api\.Post(Of<[^\n]*>)?> (has no field (posts|total|pages)\b|should be wordpresshx\.api\.PostList)/;
 
+	/** The function in which Haxe crashed: Haxe says so on a line of its own, without a position. */
+	static final CRASHED_IN = ~/While analyzing (\S+)/;
+
 	/** How Haxe starts each error of its null safety check, which `WordPress.requireNullSafety` turns on. */
 	public static inline final NULL_SAFETY = " : Null safety: ";
 
@@ -63,6 +66,10 @@ class CompilerOutput {
 		holds for a post's date, a `PostDate`, which was the text `dateGmt`.
 	**/
 	public static function fix(text:String):String {
+		final crash = crashFix(text);
+		if (crash != null) {
+			return crash;
+		}
 		if (text.indexOf("(reason : wordpresshx.api.PostRefusal) -> ") >= 0) {
 			return "Write `Refused(_)` instead of `Refused`, such as `case Refused(_):`, or `Refused(reason)` to read why the write was refused.";
 		}
@@ -92,6 +99,13 @@ class CompilerOutput {
 		final any = "Fix the reported Haxe source error and rerun the command.";
 		return text.indexOf("Not enough arguments") >= 0 ? any
 			+ " After `Posts.create`, `Failed` has two values: write `Failed(post, _)` instead of `Failed(post)`, or `Failed(_)`." : any;
+	}
+
+	/** What to do when Haxe 4.3.7 crashed at a `throw` in an object, or null for another failure. */
+	public static function crashFix(text:String):Null<String> {
+		return text.indexOf('Invalid_argument("List.map2")') >= 0
+			&& CRASHED_IN.match(text) ? "Haxe's compiler crashed in `" + CRASHED_IN.matched(1) +
+				"`. It does so at a `throw` that is a value in an object with another value after it, such as `{minutes: throw \"later\", servings: 2}`: write the `throw` before the object." : null;
 	}
 
 	/** What to do about each error of `text`: one fix for each kind of null that Haxe found, or `fix`. */

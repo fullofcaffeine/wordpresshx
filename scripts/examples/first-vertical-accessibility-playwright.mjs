@@ -7,8 +7,7 @@
 // order, with its role and name and a visible focus; a control that is used
 // keeps the focus, and the text that it changes is in a live region. Only the
 // blocks' own markup is checked, not WordPress's editor. The arguments are the
-// site, which build it runs ("haxe", or "twin" for benchmarks/recipe-cards-php)
-// and the evidence file.
+// site and the evidence file.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
@@ -17,7 +16,7 @@ import { chromium } from "playwright";
 
 import { axeReports, axeViolations, expect, failsWhileBroken, tabThrough } from "./accessibility.mjs";
 
-const [baseUrl, build, evidencePath] = process.argv.slice(2);
+const [baseUrl, evidencePath] = process.argv.slice(2);
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const pageErrors = [];
@@ -78,12 +77,6 @@ await page.keyboard.press("Space");
 await expect(canvas.getByRole("checkbox", { name: "Vegetarian" })).toBeChecked();
 await tabThrough(page, ['button "Add 5 minutes"', 'textbox "Dish"'], { frame: canvas, key: "Shift+Tab" });
 
-// The Haxe edit view takes the dish in a PlainText, the twin's in a TextControl, which has a visible label.
-const cardElements =
-  build === "twin"
-    ? [".components-base-control__label", "#inspector-text-control-0", "p", "button", ".components-flex-item"]
-    : ["textarea", "p", "button", "label"];
-
 // Each check reports the fault that it is for.
 const controls = async () => {
   await dish.focus();
@@ -91,7 +84,7 @@ const controls = async () => {
 };
 await controls();
 await failsWhileBroken(longer, "tabindex", "-1", 'not on button "Add 5 minutes"', controls);
-assert.deepEqual(await axeViolations(canvas, CARD), undecided(cardElements));
+assert.deepEqual(await axeViolations(canvas, CARD), undecided(["textarea", "p", "button", "label"]));
 await axeReports(canvas, CARD, "label-content-name-mismatch", longer, "aria-label", "More time");
 
 await publish();
