@@ -75,8 +75,8 @@ class PluginProjectBuild {
 					"mode" => CliJson.text(mode),
 					"buildId" => CliJson.text(buildId),
 					"reason" => CliJson.text(checked.reused ? QUALITY_REUSED : QUALITY_PASSED),
-					"policySha256" => CliJson.text(checked.policySha256),
-					"reportSha256" => CliJson.text(checked.reportSha256)
+					"policyDigest" => CliJson.text(checked.policySha256),
+					"reportDigest" => CliJson.text(checked.reportSha256)
 				]), checked.reused ? QUALITY_REUSED : null);
 				checked;
 			case Deferred(deferred):
