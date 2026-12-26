@@ -11,6 +11,9 @@ All notable project changes will be recorded here once versioning policy is acce
   the fix that they printed did not work. For a built file that was changed by
   hand, a file in the way of the build, and a lock that a stopped `wphx` left,
   they now name the file and say how to go on, and end with status 3, not 5.
+- Two `wphx` in one project, such as `wphx dev` and the `wphx build` of an AI
+  agent, take turns. Before, the second one undid the write of the first when
+  both wrote at the same moment, and the first ended with an error.
 
 ### Added
 

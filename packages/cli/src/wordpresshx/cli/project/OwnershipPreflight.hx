@@ -3,6 +3,7 @@ package wordpresshx.cli.project;
 import js.node.Fs;
 import js.node.Path;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.ownership.ArtifactOwner;
 import wordpresshx.cli.ownership.OwnershipContract;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipManifest;
 import wordpresshx.cli.ownership.OwnershipFailure;
@@ -20,8 +21,34 @@ class OwnershipPreflight {
 		file that was changed by hand is an error. A file that was deleted is
 		left out, because the next build writes it again
 		(`ArtifactOwner.forgetDeleted`); with `complete`, it is an error too.
+		While another wphx writes the files, this waits.
 	**/
 	public static function inspect(context:ProjectContext, complete:Bool = false):Null<OwnershipManifest> {
+		final root = context.bootstrap.root;
+		final layout = OwnershipPaths.resolve(context.bootstrap).layout;
+		while (true) {
+			final writer = ArtifactOwner.waitForWriter(root, layout.transactionRoot);
+			if (writer != null) {
+				throw failure(context, "WPHX1030", ArtifactOwner.busy(writer, layout.transactionRoot));
+			}
+			final before = manifestBytes(root, layout.manifestPath);
+			try {
+				return read(context, complete);
+			} catch (found:CliFailure) {
+				if (ArtifactOwner.otherWriter(root, layout.transactionRoot) == null
+					&& manifestBytes(root, layout.manifestPath) == before) {
+					throw found;
+				}
+				// Another wphx wrote while this one read, so half of what was read was old. Read again.
+			}
+		}
+	}
+
+	static function manifestBytes(root:String, path:String):Null<String> {
+		return ProjectFiles.exists(root, path) ? OwnershipJson.digest(ProjectFiles.read(root, path, "ownership manifest", "ownership-publish")) : null;
+	}
+
+	static function read(context:ProjectContext, complete:Bool):Null<OwnershipManifest> {
 		final bootstrap = context.bootstrap;
 		final paths = OwnershipPaths.resolve(bootstrap);
 		final lockPath = paths.layout.transactionRoot + "/lock";
@@ -97,6 +124,13 @@ class OwnershipPreflight {
 				]);
 			case "ownership-locked" | "orphan-lock" if (path != null):
 				return interrupted ? writing(code, path) : locked(code, path);
+			case "ownership-busy":
+				return
+					error(3, ["If that process is a wphx, wait for it or stop it, and run the command again. If it is another program, an earlier wphx was stopped while it wrote: delete everything that wphx built in "
+					+ built
+					+ ", with the folder "
+					+ layout.transactionRoot
+					+ ", and build again."]);
 			case _ if (interrupted):
 				// The repair of an interrupted write failed itself, so no command can finish it.
 				return error(3, ["wphx cannot finish this interrupted write. Delete everything that wphx built in "
