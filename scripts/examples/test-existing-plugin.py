@@ -11,9 +11,9 @@ check, in WordPress 7.0 with MariaDB (docker/wordpress/compose.yml):
    includes/offers/, the files of the plugin that wphx built;
 2. installs the plugin as it was before, version 3.3.0 without the Haxe part,
    changes a price, and reads the prices that its shortcode shows;
-3. puts version 3.4.0 in its place, as an administrator who uploads it does:
-   WordPress finds the plugin's main file, not that of the part inside it,
-   the plugin stays active, and the prices are the same;
+3. uploads version 3.4.0 over it on WordPress's upload screen, which compares
+   the two versions, so it reads the plugin's main file and not that of the
+   part inside it: the plugin stays active, and the prices are the same;
 4. publishes an offer (a post type written in Haxe): the shortcode, which is
    PHP, shows the reduced price, because Haxe code filters the hook
    `corner_shop_price`; the block, which is Haxe, writes the price as the
@@ -98,9 +98,11 @@ def check(site: vertical.Site, scratch: Path, package: Path, older: Path) -> dic
     site.copy(ROOT / "scripts/examples/existing-plugin-wordpress.php", HELPER)
     _, structure = site.php(HELPER, "permalinks", user="www-data")
     require(structure == "/index.php/%postname%/", f"unexpected permalinks: {structure!r}")
+    # A site that asks WordPress.org for nothing: an update looks for more updates.
+    site.run("exec", "--no-TTY", vertical.SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
+    site.copy(vertical.OFFLINE, "/var/www/html/wp-content/mu-plugins/wordpresshx-offline.php")
     for file in (older, package):
         site.copy(file, f"/opt/wordpresshx/{file.name}")
-
 
     def install(file: Path) -> None:
         html, installed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{file.name}", "ziparchive", user="www-data", prints_html=True)
@@ -133,8 +135,15 @@ def check(site: vertical.Site, scratch: Path, package: Path, older: Path) -> dic
 
     shows("Bread 5.00 EUR, cake 24.00 EUR.", "with version 3.3.0")
 
-    _, replaced = site.php(HELPER, "replace", f"/opt/wordpresshx/{package.name}", user="www-data", prints_html=True)
-    require(replaced == {"result": True, "plugin": PLUGIN, "version": "3.4.0", "active": True}, f"unexpected update: {replaced!r}")
+    vertical.replace_plugin(
+        site,
+        admin,
+        package,
+        '<td class="name-label">Version</td><td>3.3.0</td><td>3.4.0</td>',
+        "You are updating a plugin.",
+        "Plugin updated successfully.",
+        "corner-shop",
+    )
     shows("Bread 5.00 EUR, cake 24.00 EUR.", "after the update")
     shows(block("This week", []), "after the update")
 

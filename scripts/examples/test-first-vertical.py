@@ -387,10 +387,10 @@ class Session:
             raise SystemExit(f"{method} {route} answered {status} with something other than JSON alone:\n{content[:2000]!r}") from None
 
 
-def package_files(package: Path) -> dict[str, str]:
+def package_files(package: Path, slug: str = SLUG) -> dict[str, str]:
     """The SHA-256 of each file in the ZIP, by its path in the plugin's folder."""
     with zipfile.ZipFile(package) as archive:
-        return {name.removeprefix(f"{SLUG}/"): hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist()}
+        return {name.removeprefix(f"{slug}/"): hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist() if not name.endswith("/")}
 
 
 def install_and_activate(site: Site, package: Path) -> dict[str, object]:
@@ -1185,7 +1185,7 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
 DECOY_OPTION = ("recipe_cards_pro_license", "pro-license-key")
 
 
-def replace_plugin(site: Site, admin: Session, package: Path, comparison: str, notice: str, outcome: str) -> None:
+def replace_plugin(site: Site, admin: Session, package: Path, comparison: str, notice: str, outcome: str, slug: str = SLUG) -> None:
     """Upload a ZIP of the installed plugin as its owner does: Upload Plugin, then "Replace current with uploaded".
 
     The expected texts are of WordPress 7.0's Plugin_Installer_Skin::do_overwrite and Plugin_Upgrader::install_strings.
@@ -1207,9 +1207,9 @@ def replace_plugin(site: Site, admin: Session, package: Path, comparison: str, n
     status, _, page = admin.request("GET", "/wp-admin/" + html.unescape(replace[1]))
     require(status == 200 and f"<p>{outcome}</p>" in page, f"WordPress did not replace the plugin: {status} {page[-6000:]}")
     # The folder holds exactly the uploaded ZIP's files: none of the other version is left.
-    listed = site.run("exec", "--no-TTY", SERVICE, "sh", "-c", f"cd /var/www/html/wp-content/plugins/{SLUG} && find . -type f -exec sha256sum {{}} +")
+    listed = site.run("exec", "--no-TTY", SERVICE, "sh", "-c", f"cd /var/www/html/wp-content/plugins/{slug} && find . -type f -exec sha256sum {{}} +")
     installed = {path.removeprefix("./"): digest for digest, path in (line.split("  ", 1) for line in listed.splitlines())}
-    require(installed == package_files(package), f"the plugin's folder differs from the ZIP: {sorted(installed)}")
+    require(installed == package_files(package, slug), f"the plugin's folder differs from the ZIP: {sorted(installed)}")
 
 
 def check_update(site: Site, visitor: Session, admin: Session, package: Path, following: Path, recipe: int, other: int) -> str:
