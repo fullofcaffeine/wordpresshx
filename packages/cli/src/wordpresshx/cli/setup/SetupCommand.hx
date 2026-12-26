@@ -47,6 +47,12 @@ class SetupCommand {
 		if (arguments.length != 1) {
 			throw new CliFailure("WPHX0001", "setup accepts no options", 2, "command", null, CommandHelp.fix("setup"));
 		}
+		if (NodeGlobals.process().platform == "win32") {
+			// npm installs Lix, Haxe and itself there as .cmd files, which Node starts only through a shell (wordpresshx-khj.1.212).
+			throw new CliFailure("WPHX1202", "wphx does not build on Windows itself yet", 7, STAGE, null, [
+				"Use WSL 2, the Linux inside Windows (https://learn.microsoft.com/windows/wsl/install). Install Node, Lix, PHP 8, curl and wphx there."
+			]);
+		}
 		final sdk = PluginEditorBuild.exposedSdk();
 		if (sdk == null) {
 			throw new CliFailure("WPHX3500", "this wphx has no browser-sdk directory next to it, so it cannot build an editor or a markup package", 7, STAGE,

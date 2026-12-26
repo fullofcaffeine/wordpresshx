@@ -103,6 +103,15 @@ def check_new(wphx: Wphx) -> None:
                 assert path in ("build/", "dist/") or (root / path).exists(), f"{project}/README.md names {path}, which is not there"
 
 
+def check_windows(wphx: Wphx) -> None:
+    """On Windows `wphx setup` says what to do before it downloads anything. The test tells wphx that it runs there."""
+    (wphx.folder / "windows.cjs").write_text('Object.defineProperty(process, "platform", {value: "win32"});\n')
+    command = ["node", "--require", str(wphx.folder / "windows.cjs"), str(wphx.entry), "setup"]
+    result = subprocess.run(command, cwd=wphx.folder, capture_output=True, text=True, check=False, timeout=120)
+    assert result.returncode == 7 and "WPHX1202 [setup]: wphx does not build on Windows itself yet" in result.stderr, result.stderr
+    assert "fix: Use WSL 2" in result.stderr and not result.stdout, result.stdout + result.stderr
+
+
 def check_closed_output(wphx: Wphx) -> None:
     """`wphx ... | head -1`: the reader ends early, and the command goes on without an error."""
     for name, stream in (("early-reader", "stdout"), ("early-error-reader", "stderr")):
@@ -199,6 +208,7 @@ def main() -> int:
         check_help(wphx)
         check_mistakes(wphx)
         check_new(wphx)
+        check_windows(wphx)
         check_closed_output(wphx)
         check_configuration_error(wphx)
         check_lock(wphx)
