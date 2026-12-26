@@ -21,10 +21,16 @@ trap 'rm -rf "${work}"' EXIT
 # Print the first parser error of a Haxe file, or nothing. Diagnostics of kind 4
 # are parser errors. The others, such as an import that is not found without
 # the project's libraries, do not count. Another answer than a list of
-# diagnostics is a failure, never a pass.
+# diagnostics is a failure, never a pass. The check has no target, and there Haxe
+# answers an import such as js.lib.Error with one error in place of the list, so
+# the packages of single targets are allowed.
 parser_error() {
-  local answer
-  answer="$(haxe -cp "$(dirname "$1")" --display "$1@0@diagnostics" 2>&1)" || true
+  local answer package
+  local allowed=()
+  for package in js php eval; do
+    allowed+=(--macro "allowPackage(\"${package}\")")
+  done
+  answer="$(haxe -cp "$(dirname "$1")" "${allowed[@]}" --display "$1@0@diagnostics" 2>&1)" || true
   python3 - "$1" "${answer}" <<'PY'
 import json
 import pathlib

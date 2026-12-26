@@ -53,6 +53,25 @@ for file in "${work}/safe-before/"*.hx; do
   cmp -s "${file}" "${work}/safe/$(basename "${file}")" || fail "it changed $(basename "${file}")"
 done
 
+# A file that imports a type of one target is formatted, and a broken one still comes back.
+mkdir "${work}/targets"
+target_source() {
+  printf 'package shop;\n\nimport %s;\n\nclass %s {\n\tstatic function view(go:String->Void) {\n\t\treturn%s;\n\t}\n}\n' "$1" "$2" "$3"
+}
+target_source js.lib.Error Browser '   1' >"${work}/targets/Browser.hx"
+target_source php.Global Server '   1' >"${work}/targets/Server.hx"
+target_source eval.vm.Context Macro '   1' >"${work}/targets/Macro.hx"
+bash "${command}" "${work}/targets/"*.hx >"${work}/output.txt" 2>&1 || fail "it refused a file that imports a type of one target"
+target_source js.lib.Error Browser ' 1' | cmp -s - "${work}/targets/Browser.hx" || fail "Browser.hx is not formatted"
+target_source php.Global Server ' 1' | cmp -s - "${work}/targets/Server.hx" || fail "Server.hx is not formatted"
+target_source eval.vm.Context Macro ' 1' | cmp -s - "${work}/targets/Macro.hx" || fail "Macro.hx is not formatted"
+target_source js.lib.Error Browser ' <Select onChange={v -> go(v)} />' >"${work}/targets/Browser.hx"
+cp -f "${work}/targets/Browser.hx" "${work}/Browser.before"
+if bash "${command}" "${work}/targets/Browser.hx" >"${work}/output.txt" 2>&1; then
+  fail "it accepted broken markup in a file that imports a type of one target"
+fi
+cmp -s "${work}/Browser.before" "${work}/targets/Browser.hx" || fail "Browser.hx did not come back as it was"
+
 # When Haxe gives no list of diagnostics, nothing passes: the file comes back and the command fails.
 mkdir "${work}/bin"
 printf '#!/bin/sh\necho "no answer"\n' >"${work}/bin/haxe"
