@@ -207,7 +207,7 @@ agent can act on it without reading the message:
 | `0` | The command did its work. |
 | `2` | The command line is wrong, or there is no project here. |
 | `3` | A file of the project's setup is wrong or out of date, or a generated file was changed by hand. |
-| `4` | `--profile` names another profile than the project's. |
+| `4` | `--profile <id>`, which no command needs, names another WordPress profile than the project's. |
 | `5` | The code needs a change: Haxe refused it, a build check or a test failed. |
 | `6` | The computer needs a change: a tool is missing, did not start or did not finish. |
 | `7` | A service of `wphx dev`, such as its WordPress site, failed. |

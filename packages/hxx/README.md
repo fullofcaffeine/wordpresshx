@@ -1,5 +1,7 @@
 # HXX source module
 
+The supported renderer is [Server HXX](#server-hxx), below: it escapes each value by its position, and compiles `<if>` and `<for>`. This first section describes an earlier prototype of the parser, which is kept as evidence.
+
 This directory is the compile-time HXX source boundary inside the single `wordpress-hx` Haxelib. SDK-080 contains an evidence prototype, not the supported production renderer: it proves that canonical Haxe 4 inline markup can pass through an internal parser adapter, retain useful source spans, type embedded expressions/props/children/slots/closed spreads, reject target leakage, and disappear from emitted PHP and JavaScript artifacts.
 
 The exact parser closure is [`dependency-lock.json`](dependency-lock.json). It pins `tink_hxx` 0.25.1 and all five selected transitives from the upstream tag's own scoped Lix files. Haxelib artifacts are content-hashed; Git inputs are commit-and-tree pinned. The package-local `.haxerc` and `haxe_libraries/*.hxml` forbid global `haxelib dev`, floating ranges, and sibling paths.
@@ -95,7 +97,7 @@ Every `ValidatedUrl` passes one URL rule
 - holds no `&#`, which starts a character reference that a browser
   decodes, and no `&amp;#`, which the `esc_url` of WordPress 6.8 and
   earlier turns into `&#`;
-- is at most 8,192 bytes long.
+- is at most 8,192 bytes long, counted with any white space around it.
 
 At run time, spaces, tabs and line breaks around a URL are taken away
 first, and markup prints exactly the rest. In a literal they are an error.
@@ -172,7 +174,7 @@ name the generated code uses. The PHP is still one expression, with a PHP condit
 
 ```php
 public static function list(string $heading, array $titles, int $remaining, bool $showDone): string {
-	return '<section class="todo-list"><h2>' . \esc_html( $heading ) . ' (' . \esc_html( (string) $remaining ) . ' left)</h2>' . ( $remaining === 0 ? '<p class="empty">All done</p>' : '<ul>' . \implode( '', \array_map( static function (string $title): string {
+	return '<section class="todo-list"><h2>' . \esc_html( $heading ) . ' (' . \esc_html( (string) $remaining ) . ' left)</h2>' . ( 0 === $remaining ? '<p class="empty">All done</p>' : '<ul>' . \implode( '', \array_map( static function (string $title): string {
 		return '<li class="todo" data-title="' . \esc_attr( $title ) . '">' . \esc_html( $title ) . '</li>';
 	}, $titles ) ) . '</ul>' ) . ( $showDone ? '<a href="/todos?view=done">Show done</a>' : '' ) . '</section>';
 }
@@ -252,7 +254,7 @@ information are compile errors, in every form and not only a typed one:
 | Code | Mistake |
 | --- | --- |
 | `WPXHXX2070` | an `<img>` has no `alt`; write `alt=""` for an image that only decorates |
-| `WPXHXX2071` | an `<input>` inside a `<form>` is not in a `<label>` and has no `aria-label`, `aria-labelledby`, `title` or `id`; a `placeholder` does not count, and the `value` of `type="button"` does |
+| `WPXHXX2071` | an `<input>` inside a `<form>` is not in a `<label>` and has no `aria-label`, `aria-labelledby`, `title` or `id`; one of type `hidden`, `submit` or `reset` needs none, a `placeholder` does not count, and the `value` of `type="button"` does |
 
 The compiler accepts what it cannot judge: an input outside a form, whose
 label the caller may write; an input with an `id`, which a `<label for>`

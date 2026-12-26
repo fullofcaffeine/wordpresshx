@@ -24,7 +24,7 @@ This is a classic WordPress theme written in Haxe with WordPressHx. The `wphx` c
 }
 ```
 
-- `source` is where to edit. `WPHX3400` has none: it is about PHP, in a template that you wrote in PHP or in the generated files. For generated PHP, undo your last change, write it in another way, and report a defect of WordPressHx.
+- `source` is where to edit. `WPHX3400` has none: it is about PHP, in a template that you wrote in PHP or in the generated files, or a tool is missing. Do what `remediations` says. For generated PHP, undo your last change, write it in another way, and report a defect of WordPressHx.
 - `remediations` holds the fix. Do that first, before you try an idea of your own.
 - `errors` lists every error, each with its own `source` and `fix`.
 - `reference` is a command, or one section of a very long README. Open only that section.
