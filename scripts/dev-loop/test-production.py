@@ -106,6 +106,10 @@ function canonical(value) {
 function sha256(value) {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
+// For the services that must become ready. The process tree starts four Node processes one after another, which took
+// more than 3 s on a loaded machine. The wait ends when the service answers, so a longer limit does not slow a test that
+// passes. It is below the 20 s of wait_for, so that a service that never answers is reported by wphx dev itself.
+const READY_LIMIT_MS = 15000;
 function serviceNode(sourceDigest, serviceId, dependsOn, readiness) {
   const tracePath = '.wphx/runtime/service-trace.jsonl';
   return {
@@ -147,7 +151,7 @@ function wordpressNode(sourceDigest) {
     sourceDigest,
     'wordpress',
     [],
-    {intervalMs: 50, kind: 'http', path: '/wp-json/', text: '', timeoutMs: 3000}
+    {intervalMs: 50, kind: 'http', path: '/wp-json/', text: '', timeoutMs: READY_LIMIT_MS}
   );
   node.payload.command = null;
   node.payload.environment = ['WP_DB_PASSWORD'];
@@ -167,16 +171,16 @@ function writeServicePlan(mode, source) {
     : mode === 'timeout'
     ? [serviceNode(sourceDigest, 'timeout', [], {intervalMs: 50, kind: 'tcp', path: '/', text: '', timeoutMs: 300})]
     : mode === 'process-tree'
-      ? [serviceNode(sourceDigest, 'process-tree', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: 3000})]
+      ? [serviceNode(sourceDigest, 'process-tree', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: READY_LIMIT_MS})]
     : mode === 'process-tree-rapid'
-      ? [serviceNode(sourceDigest, 'process-tree-rapid', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: 3000})]
+      ? [serviceNode(sourceDigest, 'process-tree-rapid', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: READY_LIMIT_MS})]
     : mode === 'slow-stop'
-      ? [serviceNode(sourceDigest, 'slow-stop', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: 3000})]
+      ? [serviceNode(sourceDigest, 'slow-stop', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: READY_LIMIT_MS})]
     : mode === 'wordpress'
       ? [wordpressNode(sourceDigest)]
       : [
-        serviceNode(sourceDigest, 'api', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: 3000}),
-        serviceNode(sourceDigest, 'frontend', ['api'], {intervalMs: 50, kind: 'log', path: '/', text: 'FRONTEND_READY', timeoutMs: 3000})
+        serviceNode(sourceDigest, 'api', [], {intervalMs: 50, kind: 'http', path: '/health', text: '', timeoutMs: READY_LIMIT_MS}),
+        serviceNode(sourceDigest, 'frontend', ['api'], {intervalMs: 50, kind: 'log', path: '/', text: 'FRONTEND_READY', timeoutMs: READY_LIMIT_MS})
       ];
   if (mode === 'process-tree' || mode === 'process-tree-rapid') {
     nodes[0].payload.environment = ['WPHX_TREE_SECRET'];
