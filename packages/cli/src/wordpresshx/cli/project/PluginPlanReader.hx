@@ -892,7 +892,7 @@ class PluginPlanReader {
 			invalid(label + " stylesheet is not the path of a .css file in an asset root");
 		}
 		if (!regularProjectFile(context, path)) {
-			throw new CliFailure("WPHX3508", label + " stylesheet " + path + " is not a regular file of the project", 6, "haxe-typing-and-plan", path, [
+			throw new CliFailure("WPHX3508", label + " stylesheet " + path + " is not a regular file of the project", 5, "haxe-typing-and-plan", path, [
 				"Keep the block's stylesheet as an ordinary file, not a symbolic link, named with its exact letter case, in an asset root of wordpress-hx.json."
 			]);
 		}
@@ -1666,7 +1666,7 @@ class PluginPlanReader {
 	}
 
 	static function invalid<T>(message:String):T {
-		throw new CliFailure("WPHX3301", message, 6, "haxe-typing-and-plan", null, [
+		throw new CliFailure("WPHX3301", message, 5, "haxe-typing-and-plan", null, [
 			"Keep one WordPress.plugin declaration with literal typed options, then rebuild."
 		]);
 	}

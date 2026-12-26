@@ -325,8 +325,8 @@ class Checks:
         wrapper.chmod(0o755)
         failed = self.build(environment={"PATH": str(wrapper_root) + os.pathsep + os.environ.get("PATH", "")})
         problems = []
-        if failed.returncode != 6:
-            problems.append(f"wphx build exited {failed.returncode}, expected 6")
+        if failed.returncode != 5:
+            problems.append(f"wphx build exited {failed.returncode}, expected 5")
         if not failed.stderr.startswith("wphx WPHX3400 [format-and-static-check]: ") or "deliberate PHP quality failure" not in failed.stderr:
             problems.append(f"unexpected diagnostic: {failed.stderr.strip()!r}")
         if self.record.read_bytes() != stored:

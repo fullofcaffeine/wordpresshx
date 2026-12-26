@@ -242,9 +242,9 @@ def check(scratch: Path, dev_site: bool) -> None:
     # Lix downloads Haxe when something calls `haxe` for the first time.
     haxe = home / "haxe/versions"
     projects = make_projects(scratch / "package", wphx, environment, "wphx: run `wphx setup` before the first build")
-    output = run([*wphx, "build"], projects[1], environment, expected=7)
+    output = run([*wphx, "build"], projects[1], environment, expected=6)
     assert "WPHX1201 [configuration]: the tools that a build runs are not installed" in output and "Run `wphx setup`." in output, output
-    output = run([*wphx, "doctor"], projects[1], environment, expected=7)
+    output = run([*wphx, "doctor"], projects[1], environment, expected=6)
     for name in ("haxe", "bundler", "php-checks"):
         assert f"✗ setup.{name}: not installed in {home}" in output, output
     assert "✗ compiler.haxe: not run before wphx setup" in output and "fix: Run `wphx setup`." in output, output
@@ -258,16 +258,16 @@ def check(scratch: Path, dev_site: bool) -> None:
         found = shutil.which(program)
         assert found is not None, program
         (few / program).symlink_to(Path(found).resolve())
-    output = run(["node", str(installed / "build/wphx.js"), "setup"], scratch, {**environment, "PATH": str(few)}, expected=7)
+    output = run(["node", str(installed / "build/wphx.js"), "setup"], scratch, {**environment, "PATH": str(few)}, expected=6)
     assert "WPHX1202 [setup]" in output and "Install PHP 8" in output and "Install curl" in output and "Install npm" not in output, output
-    output = run([*wphx, "setup"], scratch, {**environment, **NO_REGISTRY}, expected=7)
+    output = run([*wphx, "setup"], scratch, {**environment, **NO_REGISTRY}, expected=6)
     assert "WPHX1202 [setup]: the bundler of WordPress could not be installed: npm ended with status" in output, output
     assert "run `wphx setup` again" in output and haxe.is_dir(), output
     assert not list(tools.iterdir()), list(tools.iterdir())
     print("✓ a failed wphx setup says what is missing and leaves no half-filled folder", flush=True)
 
     kill_during_npm([*wphx, "setup"], scratch, environment, tools)
-    output = run([*wphx, "build"], projects[1], environment, expected=7)
+    output = run([*wphx, "build"], projects[1], environment, expected=6)
     assert "WPHX1201 [configuration]" in output, output
     print(run([*wphx, "setup"], scratch, {**environment, "COMPOSER_NO_DEV": "1"}), end="", flush=True)
     assert len(list(tools.iterdir())) == 2, list(tools.iterdir())
@@ -280,7 +280,7 @@ def check(scratch: Path, dev_site: bool) -> None:
     assert "downloading" not in output and "wphx is ready" in output, output
     libraries = home / "haxe/haxe_libraries"
     (libraries / "tink_hxx").rename(libraries / "elsewhere")
-    output = run([*wphx, "build"], projects[1], environment, expected=7)
+    output = run([*wphx, "build"], projects[1], environment, expected=6)
     assert "WPHX1201 [configuration]" in output, output
     (libraries / "elsewhere").rename(libraries / "tink_hxx")
     output = run([*wphx, "doctor"], projects[1], environment)

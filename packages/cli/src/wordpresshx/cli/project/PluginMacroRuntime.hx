@@ -284,7 +284,7 @@ class PluginMacroRuntime {
 			final stats = Fs.lstatSync(invocation.planPath);
 			if (stats.isSymbolicLink() || !stats.isFile()) {
 				discard(invocation);
-				throw new CliFailure("WPHX3301", "plugin or theme compiler plan is not a regular private file", 6, "haxe-typing-and-plan");
+				throw new CliFailure("WPHX3301", "plugin or theme compiler plan is not a regular private file", 5, "haxe-typing-and-plan");
 			}
 			final source = Fs.readFileSync(invocation.planPath).toString("utf8");
 			if (ThemePlanReader.isTheme(source)) {
@@ -324,7 +324,7 @@ class PluginMacroRuntime {
 			final relative = root == "." ? API_PACKAGE : root + "/" + API_PACKAGE;
 			final shadow = firstModule(Path.resolve(context.bootstrap.root, relative), relative);
 			if (shadow != null) {
-				throw new CliFailure("WPHX3302", "project source may not shadow the packaged WordPressHx compile-time API", 6, "haxe-typing-and-plan", shadow,
+				throw new CliFailure("WPHX3302", "project source may not shadow the packaged WordPressHx compile-time API", 5, "haxe-typing-and-plan", shadow,
 					[
 						"Move the module out of the wordpresshx package, which the SDK owns; import wordpresshx.WordPress from the exact SDK instead."
 					]);

@@ -14,6 +14,10 @@ typedef DoctorResult = {
 	final report:JsonValue;
 	final passed:Bool;
 	final status:String;
+
+	/** The exit status that says what to repair: 0 when it passed, 6 for a tool, 3 for only a changed generated file. */
+	final exitStatus:Int;
+
 	final checks:Array<DoctorCheck>;
 }
 
@@ -76,6 +80,7 @@ class Doctor {
 				tool.installed ? "passed" : "failed", tool.installed ? "No action required." : RUN_SETUP));
 			passed = passed && tool.installed;
 		}
+		final toolsPassed = passed;
 		final others = InstalledTools.otherFolders();
 		if (others.length > 0) {
 			checks.push(check("setup.other-folders", "tools of other wphx versions, or none", others.join(", "), "passed",
@@ -105,6 +110,7 @@ class Doctor {
 			report: report,
 			passed: passed,
 			status: status,
+			exitStatus: passed ? 0 : toolsPassed ? 3 : 6,
 			checks: checks
 		};
 	}

@@ -61,7 +61,7 @@ class PluginPlanTools {
 		}
 		final taken = PluginPlanRules.takenArguments(arguments, callback.parameters.length);
 		if (taken.length != callback.parameters.length) {
-			throw new CliFailure("WPHX5200", "hook callback " + identity(callback) + " takes more arguments than " + hookName + " passes", 6,
+			throw new CliFailure("WPHX5200", "hook callback " + identity(callback) + " takes more arguments than " + hookName + " passes", 5,
 				"private-php-emission");
 		}
 		var last = taken.length == 0 ? -1 : taken[taken.length - 1];
@@ -103,7 +103,7 @@ class PluginPlanTools {
 	static function contractValue(type:PluginHookValue, callback:PluginHookCallback):PluginContractValue {
 		final value = PluginPlanRules.contractValue(type);
 		if (value == null) {
-			throw new CliFailure("WPHX5200", "hook callback " + identity(callback) + " takes a parameter of type " + type, 6, "private-php-emission");
+			throw new CliFailure("WPHX5200", "hook callback " + identity(callback) + " takes a parameter of type " + type, 5, "private-php-emission");
 		}
 		return value;
 	}
@@ -212,7 +212,7 @@ class PluginPlanTools {
 	public static function postTypeOf(plan:PluginPlan, className:String):PluginPostType {
 		final found = Lambda.find(plan.postTypes, postType -> postType.className == className);
 		if (found == null) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "the plugin plan has no post type of the class " + className, 6, "private-php-emission");
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "the plugin plan has no post type of the class " + className, 5, "private-php-emission");
 		}
 		return found;
 	}
@@ -399,7 +399,7 @@ class PluginPlanTools {
 	public static function groups(route:PluginRoute):Array<String> {
 		return switch RestRules.check(route.path) {
 			case ValidPath(names): names;
-			case InvalidPath(problem): throw new CliFailure("WPHX5200", "REST route path " + RestRules.pathReason(problem), 6, "private-php-emission");
+			case InvalidPath(problem): throw new CliFailure("WPHX5200", "REST route path " + RestRules.pathReason(problem), 5, "private-php-emission");
 		};
 	}
 
@@ -410,6 +410,6 @@ class PluginPlanTools {
 				return parameter;
 			}
 		}
-		throw new CliFailure("WPHX5200", "REST route group " + group + " has no handler parameter", 6, "private-php-emission");
+		throw new CliFailure("WPHX5200", "REST route group " + group + " has no handler parameter", 5, "private-php-emission");
 	}
 }

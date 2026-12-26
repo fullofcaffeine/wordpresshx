@@ -369,7 +369,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         original_effective = tampered.read_bytes()
         tampered.write_bytes(original_effective + b" ")
         tampered_snapshot = snapshot(project)
-        _, tamper_documents = runtime.invoke_project(project, "check", expected=7)
+        _, tamper_documents = runtime.invoke_project(project, "check", expected=3)
         assert any(value.get("event") == "diagnostic" for value in tamper_documents)
         assert snapshot(project) == tampered_snapshot
         runtime.no_write += 1
@@ -392,7 +392,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         source = broken_haxe / "src/acme/site/Site.hx"
         source.write_text("// BROKEN_HAXE\n" + source.read_text())
         broken_snapshot = snapshot(broken_haxe)
-        _, broken_documents = runtime.invoke_project(broken_haxe, "check", expected=6)
+        _, broken_documents = runtime.invoke_project(broken_haxe, "check", expected=5)
         broken_diagnostics = [value for value in broken_documents if value.get("event") == "diagnostic"]
         # The stub compiler reports `src/acme/site/Site.hx:1: characters 1-6`.
         assert [value["payload"]["diagnostic"].get("source") for value in broken_diagnostics] == [
@@ -491,7 +491,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         lock_path.parent.mkdir(parents=True)
         lock_path.write_bytes(b"orphan\n")
         orphan_before = snapshot(orphan)
-        runtime.invoke_project(orphan, "doctor", expected=7)
+        runtime.invoke_project(orphan, "doctor", expected=3)
         assert snapshot(orphan) == orphan_before
         runtime.no_write += 1
 

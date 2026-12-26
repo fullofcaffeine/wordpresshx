@@ -337,7 +337,7 @@ def reject_tampered_plans(cli: list[str], project: Path) -> None:
         events = map(json.loads, built.stdout.splitlines())
         found = [event["payload"]["diagnostic"] for event in events if event.get("event") == "diagnostic"]
         require(
-            built.returncode == 6 and [item["code"] for item in found] == [code] and message in found[0]["message"],
+            built.returncode == 5 and [item["code"] for item in found] == [code] and message in found[0]["message"],
             f"the plan with {replacement} was not refused as expected:\n{built.stdout}\n{built.stderr}",
         )
         require(settings.tree(copy / "build") == published, f"the plan with {replacement} changed the published plugin")

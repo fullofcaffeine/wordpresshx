@@ -1655,7 +1655,7 @@ def reject_tampered_routes(helpers, runtime, project: Path) -> int:
     def reject(copy: Path, case: tuple[str, str, str]) -> None:
         original, replacement, message = case
         write_tamper(helpers, copy, [(original, replacement)])
-        documents = runtime.command(copy, "build", expected=6)
+        documents = runtime.command(copy, "build", expected=5)
         diagnostic = next(value for value in documents if value.get("event") == "diagnostic")
         assert diagnostic["payload"]["diagnostic"]["code"] == "WPHX3301", diagnostic
         assert diagnostic["payload"]["diagnostic"]["message"] == message, diagnostic
@@ -1818,7 +1818,7 @@ def reject_compile_drift(helpers, runtime, project: Path) -> list[str]:
     def reject(copy: Path, case: tuple[list[tuple[str, str]], str, str, str]) -> str:
         rewrites, code, position, message = case
         write_tamper(helpers, copy, rewrites)
-        documents = runtime.command(copy, "build", expected=6)
+        documents = runtime.command(copy, "build", expected=5)
         diagnostics = [value["payload"]["diagnostic"] for value in documents if value.get("event") == "diagnostic"]
         assert [diagnostic["code"] for diagnostic in diagnostics] == [code], diagnostics
         assert position in diagnostics[0]["message"] and message in diagnostics[0]["message"], diagnostics
@@ -1863,7 +1863,7 @@ def reject_arity_drift(helpers, runtime, project: Path) -> int:
     try:
         for rewrite in ARITY_TAMPERING:
             write_tamper(helpers, project, [rewrite])
-            documents = runtime.command(project, "build", expected=6)
+            documents = runtime.command(project, "build", expected=5)
             assert any(value.get("event") == "diagnostic" for value in documents), documents
             assert helpers.output_snapshot(project) == good_outputs
             refused += 1

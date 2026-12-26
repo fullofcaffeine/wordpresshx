@@ -1143,7 +1143,7 @@ def reject_tampered_plans(runtime: Runtime, project: Path, source: str) -> None:
             )
             assert tampered != hooked
             source_path.write_text(tampered)
-            documents = runtime.command(project, "build", expected=6)
+            documents = runtime.command(project, "build", expected=5)
             diagnostic = next(value for value in documents if value.get("event") == "diagnostic")
             assert diagnostic["payload"]["diagnostic"]["code"] == "WPHX3301", diagnostic
             assert diagnostic["payload"]["diagnostic"]["message"] == message, diagnostic
@@ -2972,7 +2972,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         )
         for invalid_source, code in invalid_sources:
             source_path.write_text(invalid_source)
-            documents = runtime.command(first, "build", expected=6)
+            documents = runtime.command(first, "build", expected=5)
             diagnostic = next(value for value in documents if value.get("event") == "diagnostic")
             assert diagnostic["payload"]["diagnostic"]["code"] == code, (code, diagnostic)
             assert output_snapshot(first) == good_outputs
@@ -3025,7 +3025,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             shadow = first / "src" / module
             shadow.parent.mkdir(parents=True)
             shadow.write_text(shadow_source)
-            expect_command_no_write(runtime, first, "build", 6, "WPHX3302")
+            expect_command_no_write(runtime, first, "build", 5, "WPHX3302")
             shutil.rmtree(first / "src/wordpresshx")
         # Haxe also searches its working directory as a class path, and the
         # typing compile runs in the project root, so a module there, outside
@@ -3038,7 +3038,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             "\tpublic static function string(value:Int):String {\n\t\treturn \"5\";\n\t}\n}\n"
         )
         before_root_shadow = snapshot(first)
-        documents = runtime.command(first, "build", expected=6)
+        documents = runtime.command(first, "build", expected=5)
         diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
         assert diagnostic["code"] == "WPHX3302" and diagnostic["source"]["path"] == "wordpresshx/api/_php/Std.hx", diagnostic
         assert snapshot(first) == before_root_shadow
@@ -3048,7 +3048,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         owned_before = root_php.read_bytes()
         root_php.write_bytes(owned_before + b"// modified\n")
         modified_snapshot = snapshot(first)
-        documents = runtime.command(first, "build", expected=7)
+        documents = runtime.command(first, "build", expected=3)
         diagnostic = next(value for value in documents if value.get("event") == "diagnostic")
         assert diagnostic["payload"]["diagnostic"]["code"] == "WPHX1200"
         assert snapshot(first) == modified_snapshot
