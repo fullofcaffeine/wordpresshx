@@ -107,13 +107,17 @@ await controls();
 await failsWhileBroken(choice, "tabindex", "-1", 'not on combobox "Recipe"', controls);
 const minutes = canvas.getByRole("spinbutton", { name: "Cooking time in minutes" });
 // The list with its label, the sentence, the number field with its label, and the button: all that the card shows.
+// axe names the number field's label by one of its classes, and WordPress releases give that label different ones.
+const minutesLabel = canvas.locator(`${CARD} label[for="${await minutes.getAttribute("id")}"]`);
+const labelClasses = undecided((await minutesLabel.getAttribute("class")).split(/\s+/).map((name) => `.${name}`));
+const [NUMBER_LABEL] = undecided(["the label of the number field"]);
 assert.deepEqual(
-  await axeViolations(canvas, CARD),
+  (await axeViolations(canvas, CARD)).map((violation) => (labelClasses.includes(violation) ? NUMBER_LABEL : violation)),
   undecided([
     ".components-truncate",
     `#${await choice.getAttribute("id")}`,
     ".recipe-card-editor__time",
-    ".components-base-control__label",
+    "the label of the number field",
     `#${await minutes.getAttribute("id")}`,
     "button",
   ]),
