@@ -61,14 +61,17 @@ class InstalledTools {
 
 	/**
 		Fail before a build starts, not at its end, when `wphx setup` has not
-		run. A wphx without an SDK builds only plugins and themes that need no
-		bundler, and says so itself when a project does (WPHX3500).
+		run. A wphx without an SDK, which a test of this repository can make,
+		has nothing to set up. It says so itself when a project needs the
+		bundler (WPHX3500) or the PHP checks.
 	**/
 	public static function require():Void {
 		if (setupIsDue()) {
 			throw missing();
 		}
-		phpChecks();
+		if (PluginEditorBuild.exposedSdk() != null) {
+			phpChecks();
+		}
 	}
 
 	/**
