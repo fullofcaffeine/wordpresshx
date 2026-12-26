@@ -1,0 +1,5 @@
+# Used after compose.yml, it runs the wordpress-mariadb service on the current WordPress release:
+#   docker compose --file compose.yml --file compose.current.yml --profile mariadb up
+services:
+  wordpress-mariadb:
+    image: docker.io/library/wordpress@sha256:0e2cddfaa14243973d6954a01d82f73e6c493cb350b4458a1a9230694118b311

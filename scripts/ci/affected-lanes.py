@@ -63,13 +63,14 @@ SCAFFOLD = (
     "scaffold-editor",
 )
 # The lanes that build or edit Recipe Cards, examples/first-vertical.
-RECIPE_CARDS = ("examples", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform")
+RECIPE_CARDS = ("examples", "current-wordpress", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform")
 # The plugin lanes' shared helpers (test-plugin-production.py,
 # test-plugin-blocks.py, test-plugin-settings.py and the WordPress and
 # Playwright files they load) are imported by every scaffold lane but
 # scaffold-editor, which runs only test-editor-entry.py, and project-api, which
-# runs only test-project-api.py, by the examples lane, and through test-first-vertical.py by the plugin-costs job.
-PLUGIN_HELPER_USERS = tuple(lane for lane in SCAFFOLD if lane not in ("scaffold-editor", "project-api")) + ("examples", "plugin-costs")
+# runs only test-project-api.py, by the examples lane,
+# and through test-first-vertical.py by the current-wordpress lane and the plugin-costs job.
+PLUGIN_HELPER_USERS = tuple(lane for lane in SCAFFOLD if lane not in ("scaffold-editor", "project-api")) + ("examples", "current-wordpress", "plugin-costs")
 
 RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # Every lane builds on these: the compilers, wphx's sources, its Haxe API
@@ -108,7 +109,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/scaffold/test-plugin-rest.py", "scripts/scaffold/plugin-rest-*"), ("plugins-rest-settings",)),
     (("scripts/scaffold/test-plugin-admin-page.py", "scripts/scaffold/plugin-admin-page-*"), ("plugins-rest-settings",)),
     # The accessibility checks that these lanes load in the browser.
-    (("scripts/testing/accessibility.mjs",), ("plugins-rest-settings", "plugins-supports", "examples", "scaffold-theme")),
+    (("scripts/testing/accessibility.mjs",), ("plugins-rest-settings", "plugins-supports", "examples", "current-wordpress", "scaffold-theme")),
     # The hand-written pages that try those checks: test-plugin-meta-panel.py runs them.
     (("scripts/testing/accessibility-pages-playwright.mjs",), ("plugins-supports",)),
     (("scripts/scaffold/plugin-settings-playwright.mjs",), ("plugins-rest-settings",)),
@@ -185,7 +186,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     ),
     (("packages/cli/test/plugin-blocks/**", "packages/cli/test/plugin-dynamic-block/**"), PLUGIN_HELPER_USERS),
     (("packages/cli/test/plugin-markup/**",), ("scaffold", "compiler")),
-    (("packages/cli/test/rest-client/**", "packages/cli/test/rest-calls/**", "packages/cli/assets/rest-*"), ("examples",)),
+    (("packages/cli/test/rest-client/**", "packages/cli/assets/rest-*"), ("examples", "current-wordpress")),
+    (("packages/cli/test/rest-calls/**",), ("examples",)),
     (("packages/cli/test/plugin-inner-blocks/**",), ("scaffold", "plugins-nested", "plugins-supports")),
     (("packages/cli/test/plugin-block-supports/**",), ("scaffold", "plugins-supports")),
     (("packages/cli/test/plugin-meta-panel/**",), ("scaffold", "plugins-supports")),
@@ -222,8 +224,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ("plugins-blocks",),
     ),
     # test-display-requests.py, in the scaffold lane, imports test-editor-entry.py.
-    (("packages/cli/scripts/test-editor-entry.py",), ("scaffold", "scaffold-editor", "examples", "plugin-costs")),
-    (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples", "plugin-costs")),
+    (("packages/cli/scripts/test-editor-entry.py",), ("scaffold", "scaffold-editor", "examples", "current-wordpress", "plugin-costs")),
+    (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples", "current-wordpress", "plugin-costs")),
     (
         (
             "packages/cli/scripts/test-wphx-test.py",
@@ -277,7 +279,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/examples/test-node-range.py",), ("node-range", "cross-platform")),
     (("scripts/examples/test-cross-platform-build.py",), ("cross-platform",)),
     # The theme lane runs WP-CLI's make-pot through wp_i18n.py, as the example checks do.
-    (("scripts/examples/wp_i18n.py",), ("examples", "scaffold-theme", "plugin-costs")),
+    (("scripts/examples/wp_i18n.py",), ("examples", "current-wordpress", "scaffold-theme", "plugin-costs")),
     # The plugin-costs job measures the benchmark's Recipe Cards and its twin in the site that test-first-vertical.py starts.
     (
         (
@@ -287,7 +289,12 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
             # test-first-vertical.py imports it.
             "scripts/examples/test-rest-client.py",
         ),
-        ("examples", "plugin-costs"),
+        ("examples", "current-wordpress", "plugin-costs"),
+    ),
+    # What only the Recipe Cards check loads; the current-wordpress lane runs it too.
+    (
+        ("scripts/examples/first-vertical-*", "scripts/examples/recipe-cards-de_DE.po", "scripts/examples/test-first-vertical.sh"),
+        ("examples", "current-wordpress"),
     ),
     (
         (
@@ -387,7 +394,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     ),
     (("scripts/determinism/**",), ("scaffold",)),
     # The checks of these lanes scan the ZIPs they build for secrets.
-    (("scripts/security/scan-built-zips.py", ".gitleaks.toml"), ("examples", "scaffold-theme")),
+    (("scripts/security/scan-built-zips.py", ".gitleaks.toml"), ("examples", "current-wordpress", "scaffold-theme")),
     # The density count runs in the repository job.
     (("benchmarks/**/*.md", "benchmarks/count-density.py"), NONE),
     (("benchmarks/recipe-cards-php-single/**",), NONE),

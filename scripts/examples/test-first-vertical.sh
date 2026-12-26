@@ -9,6 +9,9 @@ set -euo pipefail
 # WordPress 7.0 on PHP 7.4, the lowest PHP its header accepts.
 # scripts/examples/test-first-vertical.py lists every check.
 #
+# With --current-wordpress it runs the same checks in the current WordPress
+# release in place of 7.0, without the part on PHP 7.4.
+#
 # This one command does its own setup: it builds wphx with the README's build
 # command, `npm --prefix packages/cli run build` (packages/cli/scripts/build.sh),
 # which installs the pinned tools and libraries the build needs and writes
@@ -31,5 +34,5 @@ docker compose version >/dev/null
 # of its current lock); that tooling's playwright package drives the editor.
 npm --prefix "${package_root}" run build
 
-python3 "${repository_root}/scripts/examples/test-first-vertical.py" "${package_root}/build/wphx.js"
+python3 "${repository_root}/scripts/examples/test-first-vertical.py" "$@" "${package_root}/build/wphx.js"
 echo "first-vertical WordPress check passed"

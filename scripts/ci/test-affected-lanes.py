@@ -76,7 +76,7 @@ expect("URL rule browser script", lanes("scripts/scaffold/theme-url-rule-playwri
 expect("project API test", lanes("packages/cli/scripts/test-project-api.py"), {"scaffold", "project-api"})
 # haxe (scaffold-editor) runs test-editor-entry.py; test-display-requests.py,
 # in haxe (scaffold) and imported by the examples lane's checks, imports it.
-expect("editor entry test", lanes("packages/cli/scripts/test-editor-entry.py"), {"scaffold", "scaffold-editor", "examples", "plugin-costs"})
+expect("editor entry test", lanes("packages/cli/scripts/test-editor-entry.py"), {"scaffold", "scaffold-editor", "examples", "current-wordpress", "plugin-costs"})
 # The compiler lane runs its markup lane after the compiler checks, the
 # gutenberg lane its content lane.
 expect(
@@ -99,7 +99,7 @@ expect(
 # test-first-vertical.py, test-editor-examples.py and test-theme.py scan their ZIPs with it; its test runs in the
 # security job, on every pull request.
 for path in ("scripts/security/scan-built-zips.py", ".gitleaks.toml"):
-    expect(path, lanes(path), {"examples", "scaffold-theme"})
+    expect(path, lanes(path), {"examples", "current-wordpress", "scaffold-theme"})
 expect("ZIP scan test", lanes("scripts/security/test-scan-built-zips.py"), set())
 # No rule names it, so every lane runs.
 expect("unknown path", lanes("brand-new/tool.sh"), EVERYTHING)
@@ -152,7 +152,7 @@ expect(
 expect(
     "accessibility checks",
     lanes("scripts/testing/accessibility.mjs"),
-    {"plugins-rest-settings", "plugins-supports", "examples", "scaffold-theme"},
+    {"plugins-rest-settings", "plugins-supports", "examples", "current-wordpress", "scaffold-theme"},
 )
 expect("the pages that try them", lanes("scripts/testing/accessibility-pages-playwright.mjs"), {"plugins-supports"})
 expect("the settings lane's browser script", lanes("scripts/scaffold/plugin-settings-playwright.mjs"), {"plugins-rest-settings"})
@@ -202,6 +202,7 @@ expect(
         "plugins-supports",
         "scaffold-theme",
         "examples",
+        "current-wordpress",
         "plugin-costs",
     },
 )
@@ -211,13 +212,13 @@ expect("editor project helper", lanes("packages/cli/scripts/test-warm-editor.py"
 expect(
     "Recipe Cards",
     lanes("examples/first-vertical/src/recipe/cards/Site.hx"),
-    {"examples", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform"},
+    {"examples", "current-wordpress", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform"},
 )
 # The benchmark has its own copy of the source, and builds it with the example's project files.
 expect(
     "Recipe Cards' project file",
     lanes("examples/first-vertical/wordpress-hx.json"),
-    {"examples", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform", "plugin-costs"},
+    {"examples", "current-wordpress", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform", "plugin-costs"},
 )
 # The plugin-costs job builds the twin and starts the site of test-first-vertical.py; the density count and the page
 # about it need no job of their own.
@@ -229,8 +230,9 @@ for path in (
     "benchmarks/recipe-cards-php/includes/block.php",
 ):
     expect(path, lanes(path), {"plugin-costs"})
-expect("first-vertical check", lanes("scripts/examples/test-first-vertical.py"), {"examples", "plugin-costs"})
-expect("make-pot helper", lanes("scripts/examples/wp_i18n.py"), {"examples", "scaffold-theme", "plugin-costs"})
+expect("first-vertical check", lanes("scripts/examples/test-first-vertical.py"), {"examples", "current-wordpress", "plugin-costs"})
+expect("first-vertical browser check", lanes("scripts/examples/first-vertical-playwright.mjs"), {"examples", "current-wordpress"})
+expect("make-pot helper", lanes("scripts/examples/wp_i18n.py"), {"examples", "current-wordpress", "scaffold-theme", "plugin-costs"})
 expect("other example check", lanes("scripts/examples/test-editor-examples.py"), {"examples"})
 expect("density benchmark", lanes("benchmarks/README.md", "benchmarks/count-density.py"), set())
 # test-warm-server.py is imported by most dev checks and by
