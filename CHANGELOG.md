@@ -287,6 +287,8 @@ All notable project changes will be recorded here once versioning policy is acce
   `(postId:Int, post:HookPost, update:Bool) -> Void` and was `(postId:Int) -> Void`. A callback takes the first ones, so
   registrations compile as before. Code that writes the type of such a field, as in
   `final saved:ActionHook<(postId:Int) -> Void> = CoreHooks.savePost;`, does not: leave the type out.
+- The build tools of `wphx build` and `wphx dev` have serialize-javascript 7.1.5 and domutils 4.1.2, which fix three
+  known high advisories. The bundles they make did not change. The next `wphx` build installs them.
 - `Posts.find` in a callback on a filter that WordPress runs while it makes the address of the same post, such as
   `CoreHooks.postTypeLink`, no longer runs until PHP has no memory: the post's `link` is `""` there.
 - `wphx dev` no longer fails with "WPX6111: duplicate block registration" from the second or third save on. Plugins
