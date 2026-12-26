@@ -85,17 +85,13 @@ async function openEditor(page, path, tab) {
   await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
   await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
   await page.waitForFunction(() => window.wp?.data?.select("core/editor")?.getCurrentPostId() !== null, undefined, { timeout: 60_000 });
-  // The first visit opens the editor's welcome guide, which would cover the sidebar; the preference keeps it closed.
-  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
-  // The editor may first show a modal, which hides the rest of the page: a new user's welcome guide, or, for a
-  // post that another user had open within WordPress's lock time (150 seconds), the lock, which a second user
-  // takes over.
+  // For a post that another user had open within WordPress's lock time (150 seconds), the editor first shows a
+  // modal, which hides the rest of the page: the lock, which a second user takes over.
   const settingsButton = page.getByRole("button", { name: "Settings", exact: true });
   const takeOver = page.getByRole("link", { name: "Take over", exact: true });
-  const closeGuide = page.locator(".components-guide").getByRole("button", { name: /^Close$/i });
   for (let attempt = 0; attempt < 4; attempt += 1) {
     try {
-      await settingsButton.or(takeOver).or(closeGuide).first().waitFor({ state: "visible", timeout: 60_000 });
+      await settingsButton.or(takeOver).first().waitFor({ state: "visible", timeout: 60_000 });
     } catch (error) {
       const dialogs = await page.locator('[role="dialog"]').allTextContents().catch(() => []);
       const buttons = await page.getByRole("button").allTextContents().catch(() => []);
@@ -105,10 +101,6 @@ async function openEditor(page, path, tab) {
     if (await takeOver.isVisible()) {
       await takeOver.click();
       await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
-      continue;
-    }
-    if (await closeGuide.isVisible()) {
-      await closeGuide.click();
       continue;
     }
     break;

@@ -43,6 +43,7 @@ services:
     volumes:
       - wordpress-mysql-data:/var/www/html
       - ./install.php:/opt/wordpresshx/install.php:ro
+      - ./editor-preferences.php:/opt/wordpresshx/editor-preferences.php:ro
       - ./health.php:/opt/wordpresshx/health.php:ro
 
   mariadb:
@@ -71,6 +72,7 @@ services:
     volumes:
       - wordpress-mariadb-data:/var/www/html
       - ./install.php:/opt/wordpresshx/install.php:ro
+      - ./editor-preferences.php:/opt/wordpresshx/editor-preferences.php:ro
       - ./health.php:/opt/wordpresshx/health.php:ro
 
 volumes:
