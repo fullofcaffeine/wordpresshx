@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Test scripts/lib/upstream_download.py against an HTTP server on 127.0.0.1; nothing here uses the network.
 
-The cases: 503 twice and then the bytes, always 503, 429, 404 (not tried
+The cases: 503 four times and then the bytes, always 503, 429, 404 (not tried
 again), an answer that stops before its last byte, an answer that does not
 come within the timeout, a refused connection, and a certificate that does
-not verify (not tried again). The server counts the requests.
+not verify (not tried again). The server counts the requests. No case waits:
+the waits between the attempts are recorded instead.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ BODY = b"pinned upstream bytes\n"
 AGENT = "wordpresshx-download-test/1"
 # The answers to the requests for one path, in order; the last one repeats.
 ANSWERS: dict[str, list[str]] = {
-    "/recovers": ["503", "503", "200"],
+    "/recovers": ["503", "503", "503", "503", "200"],
     "/busy": ["503"],
     "/limited": ["429", "200"],
     "/missing": ["404"],
@@ -37,6 +38,7 @@ ANSWERS: dict[str, list[str]] = {
 }
 requests: list[tuple[str, str | None]] = []
 release_slow_answers = threading.Event()
+waits: list[float] = []
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -61,31 +63,34 @@ def count(path: str) -> int:
 
 
 def attempt(url: str, timeout: float = 30) -> tuple[bytes | Exception, str]:
-    """The bytes or the error of one download without waits, and what it wrote to stderr."""
+    """The bytes or the error of one download, and what it wrote to stderr."""
+    waits.clear()
     log = io.StringIO()
     with contextlib.redirect_stderr(log):
         try:
-            return upstream_download.download(url, AGENT, timeout=timeout, wait_seconds=0), log.getvalue()
+            return upstream_download.download(url, AGENT, timeout=timeout), log.getvalue()
         except Exception as error:
             return error, log.getvalue()
 
 
 def main() -> None:
+    upstream_download.sleep = waits.append
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_port}"
 
     result, log = attempt(f"{base}/recovers")
     assert result == BODY, result
-    assert count("/recovers") == 3, requests
+    assert count("/recovers") == 5, requests
     assert log.splitlines() == [
-        f"download attempt {number} of 3 failed: {base}/recovers: HTTP Error 503: Service Unavailable" for number in (1, 2)
+        f"download attempt {number} of 5 failed: {base}/recovers: HTTP Error 503: Service Unavailable" for number in (1, 2, 3, 4)
     ], log
+    assert waits == sorted(set(waits)) and len(waits) == 4 and 120 <= sum(waits) <= 180, f"the waits must grow and last about two minutes: {waits}"
 
     result, _ = attempt(f"{base}/busy")
     assert isinstance(result, upstream_download.DownloadError), result
-    assert str(result) == f"download failed after 3 attempts: {base}/busy: HTTP Error 503: Service Unavailable", result
-    assert count("/busy") == 3, requests
+    assert str(result) == f"download failed after 5 attempts: {base}/busy: HTTP Error 503: Service Unavailable", result
+    assert count("/busy") == 5 and len(waits) == 4, (requests, waits)
 
     result, _ = attempt(f"{base}/limited")
     assert result == BODY and count("/limited") == 2, (result, requests)
@@ -93,7 +98,7 @@ def main() -> None:
     # The caller gets the 404 itself: genes_pin.py reads it as "no such file".
     result, log = attempt(f"{base}/missing")
     assert isinstance(result, urllib.error.HTTPError) and result.code == 404, result
-    assert count("/missing") == 1 and log == "", (requests, log)
+    assert count("/missing") == 1 and log == "" and waits == [], (requests, log, waits)
 
     result, _ = attempt(f"{base}/cut")
     assert result == BODY and count("/cut") == 2, (result, requests)
@@ -112,8 +117,8 @@ def main() -> None:
         url = f"http://127.0.0.1:{closed.getsockname()[1]}/refused"
         result, log = attempt(url)
     assert isinstance(result, upstream_download.DownloadError), result
-    assert str(result).startswith(f"download failed after 3 attempts: {url}: ") and "refused" in str(result), result
-    assert len(log.splitlines()) == 3, log
+    assert str(result).startswith(f"download failed after 5 attempts: {url}: ") and "refused" in str(result), result
+    assert len(log.splitlines()) == 5, log
 
     refused_certificate = urllib.error.URLError(ssl.SSLCertVerificationError("certificate verify failed"))
     assert not upstream_download.can_pass(refused_certificate)

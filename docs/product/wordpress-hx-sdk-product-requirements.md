@@ -3814,6 +3814,9 @@ The SDK should not require a central `wordpress-hx-runtime` Composer package on 
 
 ## 24.9 Licensing decision
 
+The owner accepted GPL-2.0-or-later for WordPressHx on 2026-12-25 (ADR-020).
+The rest of this section is the requirement as first written.
+
 Licensing is unresolved and requires a dedicated ADR plus an independent
 Oracle review before public release. The Oracle must adopt a software-licensing
 review perspective and challenge the complete origin, grant, output, and notice

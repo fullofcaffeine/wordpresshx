@@ -67,7 +67,6 @@
     "version": "0.0.0",
     "releaseEligible": false,
     "releaseBlockers": [
-      "wordpresshx-adr-020",
       "wordpresshx-sdk-002"
     ],
     "distributionMaterials": {
@@ -147,7 +146,7 @@
   "review": {
     "architecture": "wordpresshx-adr-004",
     "implementation": "wordpresshx-sdk-020",
-    "licensing": "pending-wordpresshx-adr-020",
+    "licensing": "accepted-wordpresshx-adr-020",
     "publicationAuthorized": false
   }
 }
