@@ -1197,8 +1197,17 @@ endwhile;
 <?php
 get_footer();
 """
-# Its theme folder, written by hand: the shell, setup and comments.php that wphx writes, and the copy.
-HAND_MADE_FILES = ["comments.php", "footer.php", "functions.php", "header.php", "includes/autoload.php", "index.php", "style.css"]
+# Its theme folder, written by hand: the shell, setup, comments.php and licence texts that wphx writes, and the copy.
+HAND_MADE_FILES = [
+    "comments.php",
+    "footer.php",
+    "functions.php",
+    "header.php",
+    "includes/autoload.php",
+    "index.php",
+    "style.css",
+    "third-party-licenses.txt",
+]
 
 
 def check_hand_made(cli: list[str], parent: Path) -> dict[str, object]:
