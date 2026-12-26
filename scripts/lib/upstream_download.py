@@ -2,8 +2,9 @@
 
 A check script that needs a pinned upstream file calls download() and then
 compares the bytes with its pin itself. Only the download is tried again:
-three attempts in all with a short fixed wait, as scripts/ci/fetch.sh does for
-shell commands. An error that another attempt cannot change (a 404, a
+five attempts in all, with waits that grow, about two minutes together.
+raw.githubusercontent.com answered 503 for longer than 20 seconds in two CI
+jobs on 2026-12-25. An error that another attempt cannot change (a 404, a
 certificate that does not verify) is raised at once.
 
 Never request a WordPress that a test runs through this: that is a test, and a
@@ -15,11 +16,13 @@ from __future__ import annotations
 import http.client
 import ssl
 import sys
-import time
 import urllib.error
 import urllib.request
+from time import sleep
 
-ATTEMPTS = 3
+# The seconds before each further attempt.
+WAITS = (10, 20, 40, 60)
+ATTEMPTS = len(WAITS) + 1
 
 
 class DownloadError(Exception):
@@ -38,7 +41,7 @@ def can_pass(error: Exception) -> bool:
     return isinstance(cause, (OSError, http.client.IncompleteRead))
 
 
-def download(url: str, user_agent: str | None = None, *, timeout: float, wait_seconds: float = 10) -> bytes:
+def download(url: str, user_agent: str | None = None, *, timeout: float) -> bytes:
     """The bytes at url. timeout limits each wait for the server, in seconds, not the whole download."""
     request = urllib.request.Request(url, headers={"User-Agent": user_agent} if user_agent else {})
     attempt = 1
@@ -52,5 +55,5 @@ def download(url: str, user_agent: str | None = None, *, timeout: float, wait_se
             print(f"download attempt {attempt} of {ATTEMPTS} failed: {url}: {error}", file=sys.stderr)
             if attempt == ATTEMPTS:
                 raise DownloadError(f"download failed after {ATTEMPTS} attempts: {url}: {error}") from error
+        sleep(WAITS[attempt - 1])
         attempt += 1
-        time.sleep(wait_seconds)
