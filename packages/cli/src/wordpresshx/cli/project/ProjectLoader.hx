@@ -21,6 +21,9 @@ class ProjectLoader {
 		"tool.wordpress-scripts"
 	];
 
+	/** The fix for every damaged or outdated project lock: no wphx command rewrites one. **/
+	static inline final RESTORE_LOCK = "Restore the project lock from version control. Only wphx new and wphx init write it; no wphx command updates it.";
+
 	public static function discover(start:String):ProjectBootstrap {
 		final root = discoverRoot(start);
 		final configBytes = ProjectFiles.read(root, "wordpress-hx.json", "project bootstrap");
@@ -37,7 +40,7 @@ class ProjectLoader {
 		if (profileOverride != null && profileOverride != configuredProfile) {
 			throw new CliFailure("WPHX1101", "requested profile " + profileOverride + " differs from the locked project profile " + configuredProfile, 4,
 				"profile-resolution", "wordpress-hx.json", [
-					"Run the explicit profile/lock workflow before building with a different profile."
+					"Leave out --profile: a project has one profile, and no wphx command changes it."
 				]);
 		}
 		final effective = EffectiveInputs.build(bootstrap, lock, lockBytes);
@@ -263,9 +266,16 @@ class ProjectLoader {
 		final manifest = parseStrict(ProjectFiles.read(root, manifestPath, "consumer npm manifest"), manifestPath, "configuration");
 		final packageManager = ProjectContract.string(manifest, "packageManager", "consumer npm manifest");
 		ProjectContract.expect(packageManager, "npm@10.9.2", "consumer npm packageManager");
-		final dependencies = ProjectContract.fieldObject(manifest, "devDependencies", "consumer npm manifest");
-		final cliVersion = ProjectContract.string(dependencies, "@wordpress-hx/cli", "consumer npm devDependencies");
-		ProjectContract.exactVersion(cliVersion, "@wordpress-hx/cli version", "configuration");
+		// The CLI package is not published, so new projects do not name it. One that does names an exact version.
+		for (group in ["dependencies", "devDependencies"]) {
+			if (ProjectContract.has(manifest, group, "consumer npm manifest")) {
+				final dependencies = ProjectContract.fieldObject(manifest, group, "consumer npm manifest");
+				final cliVersion = ProjectContract.optionalString(dependencies, "@wordpress-hx/cli", "consumer npm " + group);
+				if (cliVersion != null) {
+					ProjectContract.exactVersion(cliVersion, "@wordpress-hx/cli version", "configuration");
+				}
+			}
+		}
 		final scripts = ProjectContract.fieldObject(manifest, "scripts", "consumer npm manifest");
 		ProjectContract.exactFields(scripts, ["build", "check", "dev", "test"], "consumer npm scripts");
 		for (field => expected in [
@@ -306,8 +316,7 @@ class ProjectLoader {
 		final lockDigest = ProjectContract.sha256(ProjectContract.string(lock, "lockDigest", "project lock", "profile-resolution"), "project lock digest");
 		final lockMaterial = OwnershipJson.withoutField(lock, "lockDigest");
 		if (lockDigest != OwnershipJson.digestValue(lockMaterial)) {
-			throw new CliFailure("WPHX1011", "project lock self-digest mismatch", 3, "profile-resolution", bootstrap.lockPath,
-				["Run the explicit lock command and review the resulting lock diff."]);
+			throw new CliFailure("WPHX1011", "project lock self-digest mismatch", 3, "profile-resolution", bootstrap.lockPath, [RESTORE_LOCK]);
 		}
 		final generatedBy = ProjectContract.fieldObject(lock, "generatedBy", "project lock");
 		ProjectContract.exactFields(generatedBy, ["sdkVersion", "cliVersion"], "project lock.generatedBy", "profile-resolution");
@@ -368,21 +377,18 @@ class ProjectLoader {
 			}
 			final identity = ProjectContract.string(component, "identity", "project lock component", "profile-resolution");
 			if (identity.indexOf("../") >= 0 || identity.indexOf("file:") >= 0 || identity.indexOf("link:") >= 0 || identity.indexOf("haxelib dev") >= 0) {
-				throw new CliFailure("WPHX1015", "floating or machine-local component identity is forbidden: " + id, 3, "profile-resolution", null, [
-					"Regenerate the project lock with an immutable public package, commit, tree, or OCI digest."
-				]);
+				throw new CliFailure("WPHX1015", "floating or machine-local component identity is forbidden: " + id, 3, "profile-resolution", null,
+					[RESTORE_LOCK]);
 			}
 			final entryDigest = ProjectContract.sha256(ProjectContract.string(component, "lockEntrySha256", "project lock component", "profile-resolution"),
 				"component lock-entry digest");
 			final material = OwnershipJson.withoutField(component, "lockEntrySha256");
 			if (entryDigest != OwnershipJson.digestValue(material)) {
-				throw new CliFailure("WPHX1016", "component lock-entry digest mismatch: " + id, 3, "profile-resolution", null,
-					["Regenerate the exact project lock and review the component identity."]);
+				throw new CliFailure("WPHX1016", "component lock-entry digest mismatch: " + id, 3, "profile-resolution", null, [RESTORE_LOCK]);
 			}
 		}
 		if (ids.join("\x00") != REQUIRED_COMPONENTS.join("\x00")) {
-			throw new CliFailure("WPHX1014", "project lock does not contain the exact v1 component set", 3, "profile-resolution", null,
-				["Run the explicit lock command with the installed WordPressHx CLI version."]);
+			throw new CliFailure("WPHX1014", "project lock does not contain the exact v1 component set", 3, "profile-resolution", null, [RESTORE_LOCK]);
 		}
 	}
 
@@ -396,20 +402,20 @@ class ProjectLoader {
 			"profile-resolution");
 		if (ProjectContract.boolean(graph, "lifecycleScriptsAllowed", "project package graph", "profile-resolution")) {
 			throw new CliFailure("WPHX1017", "ordinary build/check/dev forbids npm lifecycle scripts in the locked graph", 3, "profile-resolution",
-				bootstrap.lockPath, ["Regenerate the lock with lifecycleScriptsAllowed=false."]);
+				bootstrap.lockPath, [RESTORE_LOCK]);
 		}
 		for (field => expectedPath in [
 			"manifest" => bootstrap.packageManifestPath,
 			"lockfile" => bootstrap.packageLockPath
 		]) {
 			final record = ProjectContract.fieldObject(graph, field, "project package graph");
-			ProjectContract.exactFields(record, ["path", "sha256"], "project package graph." + field, "profile-resolution");
+			// A lock from before wordpresshx-khj.1.193 also has the file's SHA-256. It is not compared, because npm
+			// and the project's author change both files.
+			final fields = ProjectContract.has(record, "sha256", "project package graph." + field) ? ["path", "sha256"] : ["path"];
+			ProjectContract.exactFields(record, fields, "project package graph." + field, "profile-resolution");
 			final path = ProjectContract.relativePath(ProjectContract.string(record, "path", "project package graph", "profile-resolution"),
 				"project package graph path");
 			ProjectContract.expect(path, expectedPath, "project package graph " + field + " path", "profile-resolution");
-			final actual = OwnershipJson.digest(ProjectFiles.read(bootstrap.root, path, "locked package file", "profile-resolution"));
-			ProjectContract.expect(ProjectContract.string(record, "sha256", "project package graph", "profile-resolution"), actual,
-				"project package graph " + field + " digest", "profile-resolution");
 		}
 	}
 
@@ -425,8 +431,7 @@ class ProjectLoader {
 		try {
 			return OwnershipJson.parseCanonical(buffer, label);
 		} catch (failure:OwnershipFailure) {
-			throw new CliFailure("WPHX1011", failure.message, 3, stage, label,
-				["Regenerate the exact lock with the explicit lock command; do not hand-edit it."]);
+			throw new CliFailure("WPHX1011", failure.message, 3, stage, label, [RESTORE_LOCK]);
 		}
 	}
 }

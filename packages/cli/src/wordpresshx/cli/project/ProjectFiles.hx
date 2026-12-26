@@ -77,8 +77,7 @@ class ProjectFiles {
 		for (index in 0...(segments.length - 1)) {
 			current = Path.join(current, segments[index]);
 			if (!Fs.existsSync(current)) {
-				throw new CliFailure("WPHX1007", label + " is missing", 3, stage, relative,
-					["Restore the generated bootstrap or rerun the explicit lock/scaffold command."]);
+				throw new CliFailure("WPHX1007", label + " is missing", 3, stage, relative, ["Restore the file from version control."]);
 			}
 			final stats = Fs.lstatSync(current);
 			if (stats.isSymbolicLink() || !stats.isDirectory()) {
@@ -92,7 +91,7 @@ class ProjectFiles {
 		try {
 			return Fs.lstatSync(absolute);
 		} catch (_:haxe.Exception) {
-			throw new CliFailure("WPHX1007", label + " is missing", 3, stage, relative, ["Restore the file or rerun the explicit lock/scaffold command."]);
+			throw new CliFailure("WPHX1007", label + " is missing", 3, stage, relative, ["Restore the file from version control."]);
 		}
 	}
 

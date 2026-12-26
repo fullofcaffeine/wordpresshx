@@ -545,6 +545,10 @@ To raise the stop was rejected, because a larger plugin would reach it again. A
 warning was rejected, because it asks the author for nothing in particular.
 
 The check ran after the private compile, on finished files, so it did not stop a
-compile that runs away. The ceiling of 400 KiB for all generated PHP of a plugin
-is unchanged and `wphx` still enforces it. The byte count stays in the
-inventory (`privatePhpBytes`).
+compile that runs away. The byte count stays in the inventory
+(`privatePhpBytes`).
+
+The owner removed the stop at 400 KiB for all generated PHP of a plugin for the
+same reason (`wordpresshx-khj.1.192`, 2026-12-25). That number is the product
+ceiling of a server-only starter plugin, and the runtime-support fixtures still
+hold it.

@@ -90,9 +90,6 @@ def refresh_lock(project: Path) -> dict[str, object]:
     lock_path = project / ".wphx/project.lock.json"
     lock = json.loads(lock_path.read_text())
     lock["project"]["configSemanticSha256"] = hashlib.sha256(canonical(config)).hexdigest()
-    for field in ("manifest", "lockfile"):
-        record = lock["packageGraph"][field]
-        record["sha256"] = hashlib.sha256((project / record["path"]).read_bytes()).hexdigest()
     for component in lock["components"]:
         component["lockEntrySha256"] = digest(component, "lockEntrySha256")
     lock["lockDigest"] = digest(lock, "lockDigest")
@@ -465,11 +462,11 @@ def run(runtime_root: Path) -> dict[str, object]:
 
         negative("lock-digest", lock_tamper)
 
-        def package_tamper(candidate: Path) -> None:
+        def older_npm_lock(candidate: Path) -> None:
             path = candidate / "npm-lock.json"
-            path.write_bytes(path.read_bytes() + b" ")
+            path.write_text(path.read_text().replace('"lockfileVersion": 3', '"lockfileVersion": 2'))
 
-        negative("package-digest", package_tamper)
+        negative("npm-lock-version", older_npm_lock)
 
         def local_identity(candidate: Path) -> None:
             lock_path = candidate / ".wphx/project.lock.json"

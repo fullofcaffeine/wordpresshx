@@ -72,8 +72,7 @@ class EffectiveInputSnapshot {
 	}
 
 	static function invalid<T>(message:String):T {
-		throw new CliFailure("WPHX2301", "could not create a typed effective-input snapshot: " + message, 7, "watching", null, [
-			"Run wphx doctor and regenerate the project lock before restarting the development loop."
-		]);
+		throw new CliFailure("WPHX2301", "could not create a typed effective-input snapshot: " + message, 7, "watching", null,
+			["Run wphx doctor, then start wphx dev again."]);
 	}
 }

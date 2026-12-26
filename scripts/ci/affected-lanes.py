@@ -101,7 +101,10 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # scripts/scaffold/test-production.sh runs the scaffold lanes, and each
     # lane runs its own scripts.
     (("scripts/scaffold/test-production.sh",), SCAFFOLD),
-    (("scripts/scaffold/test-production.py", "scripts/generated-output-vcs/**"), ("scaffold-core",)),
+    (
+        ("scripts/scaffold/test-production.py", "scripts/scaffold/test-npm-install.py", "scripts/generated-output-vcs/**"),
+        ("scaffold-core",),
+    ),
     (("scripts/scaffold/test-plugin-rest.py", "scripts/scaffold/plugin-rest-*"), ("plugins-rest-settings",)),
     (("scripts/scaffold/test-plugin-admin-page.py", "scripts/scaffold/plugin-admin-page-*"), ("plugins-rest-settings",)),
     # The accessibility checks that these lanes load in the browser.

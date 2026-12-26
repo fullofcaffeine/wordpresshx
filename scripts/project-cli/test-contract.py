@@ -398,12 +398,13 @@ def validate_config(
     package_lock = read_json(project_root / lockfile_path, "consumer npm lock")
     if package.get("packageManager") != "npm@10.9.2":
         raise ContractError("consumer package manager must be exactly npm@10.9.2")
-    dependencies = package.get("devDependencies")
-    if not isinstance(dependencies, dict):
-        raise ContractError("consumer package lacks exact CLI devDependency")
-    cli_version = dependencies.get("@wordpress-hx/cli")
-    if not isinstance(cli_version, str) or EXACT_VERSION_RE.fullmatch(cli_version) is None:
-        raise ContractError("@wordpress-hx/cli must use an exact version")
+    for group in ("dependencies", "devDependencies"):
+        dependencies = package.get(group, {})
+        if not isinstance(dependencies, dict):
+            raise ContractError(f"consumer package {group} must be an object")
+        cli_version = dependencies.get("@wordpress-hx/cli", "0.0.0")
+        if not isinstance(cli_version, str) or EXACT_VERSION_RE.fullmatch(cli_version) is None:
+            raise ContractError("@wordpress-hx/cli must use an exact version")
     scripts = package.get("scripts")
     expected_scripts = {
         "build": "wphx build",
@@ -423,7 +424,6 @@ def validate_lock(
     lock: dict[str, object],
     validator: ClosedSchemaValidator,
     config: dict[str, object],
-    project_root: Path,
 ) -> None:
     validator.validate(lock)
     if lock["lockDigest"] != digest_without(lock, "lockDigest"):
@@ -468,14 +468,14 @@ def validate_lock(
     for field in ("manifest", "lockfile"):
         record = package_graph[field]
         assert isinstance(record, dict)
-        path = validate_path(str(record["path"]), f"project lock {field}")
-        if record["sha256"] != sha256((project_root / path).read_bytes()):
-            raise ContractError(f"project lock {field} digest mismatch")
+        # A lock from before wordpresshx-khj.1.193 also has the file's sha256, which nothing compares.
+        if validate_path(str(record["path"]), f"project lock {field}") != package_manager[field]:
+            raise ContractError(f"project lock {field} path mismatch")
     if package_graph["lifecycleScriptsAllowed"] is not False:
         raise ContractError("fixture package lifecycle scripts must remain disabled")
 
 
-def update_lock(config: dict[str, object], lock: dict[str, object], project_root: Path) -> None:
+def update_lock(config: dict[str, object], lock: dict[str, object]) -> None:
     project = lock["project"]
     package_graph = lock["packageGraph"]
     components = lock["components"]
@@ -487,12 +487,8 @@ def update_lock(config: dict[str, object], lock: dict[str, object], project_root
     package_manager = toolchain["packageManager"]
     assert isinstance(package_manager, dict)
     project["configSemanticSha256"] = sha256(canonical(config))
-    package_graph["manifest"]["path"] = package_manager["manifest"]
-    package_graph["lockfile"]["path"] = package_manager["lockfile"]
     for field in ("manifest", "lockfile"):
-        record = package_graph[field]
-        assert isinstance(record, dict)
-        record["sha256"] = sha256((project_root / str(record["path"])).read_bytes())
+        package_graph[field] = {"path": package_manager[field]}
     for component in components:
         assert isinstance(component, dict)
         component["lockEntrySha256"] = component_digest(component)
@@ -1785,7 +1781,7 @@ def run_negative_matrix(
     )
 
     def lock_check(document: dict[str, object]) -> None:
-        validate_lock(document, validators["lock"], config, PROJECT_ROOT)
+        validate_lock(document, validators["lock"], config)
 
     checks.extend(
         [
@@ -1854,13 +1850,13 @@ def run_negative_matrix(
                 ),
             ),
             (
-                "package hash mismatch",
+                "package lock path mismatch",
                 lambda: lock_check(
                     reseal_lock_document(
                         clone_and_mutate(
                             lock,
                             lambda value: value["packageGraph"]["lockfile"].update(
-                                {"sha256": "f" * 64}
+                                {"path": "other-lock.json"}
                             ),
                         )
                     )
@@ -2378,7 +2374,7 @@ def main() -> None:
     config = read_json(CONFIG_PATH, "project configuration")
     lock = read_json(LOCK_PATH, "project lock")
     if options.update:
-        update_lock(config, lock, PROJECT_ROOT)
+        update_lock(config, lock)
         lock = read_canonical(LOCK_PATH, "project lock")
         effective = build_effective(PROJECT_ROOT, config, lock)
         EFFECTIVE_PATH.write_bytes(canonical(effective, newline=True))
@@ -2392,7 +2388,13 @@ def main() -> None:
     dev_events = read_jsonl(DEV_EVENTS_PATH, "dev events")
 
     validate_config(config, validators["project"], PROJECT_ROOT)
-    validate_lock(lock, validators["lock"], config, PROJECT_ROOT)
+    validate_lock(lock, validators["lock"], config)
+    # A lock from before wordpresshx-khj.1.193, whose files have changed since.
+    older = clone_and_mutate(
+        lock,
+        lambda value: [value["packageGraph"][field].update({"sha256": "f" * 64}) for field in ("manifest", "lockfile")],
+    )
+    validate_lock(reseal_lock_document(older), validators["lock"], config)
     validate_effective(effective, validators["effective"], config, lock, PROJECT_ROOT)
     validate_events(dry_events, validators["event"])
     validate_events(dev_events, validators["event"])
