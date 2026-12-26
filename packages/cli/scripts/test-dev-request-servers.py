@@ -29,9 +29,12 @@ must publish what a cold `wphx build` of the same source publishes:
 4. The private PHP server is killed and its next start takes 5 s. That save
    must compile directly, with one warning (`WPHX2100`); the save after it
    must use the server that has started meanwhile.
-5. The private PHP server is killed, its next start takes 60 s, and Ctrl-C
-   reaches the process group during that start: `wphx dev` must report
-   `WPHX2105`, publish nothing and exit 130 within 10 s.
+5. The private PHP server is killed, its next start takes 60 s, and SIGINT
+   reaches only the `wphx dev` process during that start. It ends no step, so
+   the build goes on, but it must not publish: `wphx dev` must report
+   `WPHX2105` and exit 130.
+6. A new session, whose request servers take 60 s to start. Ctrl-C reaches the
+   process group while its first build waits for one: the same, within 10 s.
 """
 
 from __future__ import annotations
@@ -226,26 +229,50 @@ class RequestServerChecks:
         self.save("the slow server is used once it has started", self.edit)
 
         self.delay.write_text("60\n")
+        # A signal to wphx dev alone stands for a Ctrl-C between two steps: it ends no step, so the build goes on to its publication.
         start = len(self.session.events)
-        self.kill_and_edit("private PHP")
         known = self.before["private PHP"][0]
+        self.kill_and_edit("private PHP")
         wait_until(lambda: self.servers().get("private PHP", (known, 0))[0] != known, "the slow server was started")
+        self.interrupt("a signal to wphx dev alone stops the build before it publishes", start, os.kill, 60, "the build was stopped by SIGINT")
+
+        # A terminal's Ctrl-C reaches the process group, so it ends the running step: here the wait for the server, in a first build.
+        # The delay begins once the server of the typing compile runs: without that one, a session starts no others.
+        self.delay.unlink()
+        self.session = warm.Session(self.checks.executable, self.checks.dev, self.checks.environment)
+        self.session.wait_for(lambda value: value.get("event") == "compiler-server-ready", 0)
+        self.delay.write_text("60\n")
+        wait_until(lambda: self.lease_of(self.session.process.pid), "the first build started a request server")
+        self.interrupt("Ctrl-C while a request server starts stops the build", 0, os.killpg, 10, "the start of a compile server was stopped by SIGINT")
+
+    def lease_of(self, pid: int) -> bool:
+        """Whether the lease is of this session, and names a request server."""
+        try:
+            lease = json.loads((self.checks.dev / LEASE).read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return False
+        return lease["ownerPid"] == pid and bool(lease.get("requestServers"))
+
+    def interrupt(self, name: str, start: int, send, limit: float, message: str) -> None:
+        """Send SIGINT during the build whose events begin at `start`: it must say `message`, publish nothing and exit 130 within `limit` seconds."""
         time.sleep(0.5)
         began = time.monotonic()
-        os.killpg(self.session.process.pid, signal.SIGINT)
+        send(self.session.process.pid, signal.SIGINT)
         try:
-            status: int | None = self.session.process.wait(timeout=60)
+            status: int | None = self.session.process.wait(timeout=90)
         except subprocess.TimeoutExpired:
             status = None
         elapsed = time.monotonic() - began
         self.session.read_to_end()
         events = self.session.events[start:]
-        problems = [] if status == 130 and elapsed < 10 else [f"wphx dev exited {status} after {elapsed:.1f} s, expected 130 within 10 s"]
+        problems = [] if status == 130 and elapsed < limit else [f"wphx dev exited {status} after {elapsed:.1f} s, expected 130 within {limit} s"]
         if any(value.get("event") == "build-published" for value in events):
-            problems.append("wphx dev published after Ctrl-C")
-        if not any(value.get("event") == "diagnostic" and value["payload"]["diagnostic"]["code"] == "WPHX2105" for value in events):
-            problems.append("no WPHX2105 diagnostic said that the build was stopped")
-        self.checks.check("Ctrl-C while a request server starts stops the build", problems)
+            problems.append("wphx dev published after the signal")
+        stopped = [value["payload"]["diagnostic"] for value in events if value.get("event") == "diagnostic"]
+        stopped = [found["message"] for found in stopped if found["code"] == "WPHX2105"]
+        if len(stopped) != 1 or not stopped[0].startswith(message):
+            problems.append(f"expected one WPHX2105 diagnostic that starts with {message!r}, found {stopped}")
+        self.checks.check(name, problems)
 
 
 def main() -> None:

@@ -338,8 +338,14 @@ All notable project changes will be recorded here once versioning policy is acce
 - `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
   libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
   with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin is gone too.
+- A call such as `Posts.find`, `Terms.forPost` or `apply` of the plugin's own filter works inside an object, such as
+  `{first: Posts.find(Post, id), title: "Shelf"}`, also when the editor calls a route of the same class. Before, the
+  build stopped with `Invalid_argument("List.map2")` and no position. Haxe itself still stops so at a `throw` that you
+  write as a value in an object; the error now names the function and what to write.
 - The commit hook no longer commits Haxe that Haxe Formatter 1.18.0 broke. A file whose markup the formatter would
   take apart stays as its author wrote it, and the commit stops and names the form to write.
+- Ctrl-C in `wphx dev` stops a running build in every case. Before, a Ctrl-C that came between two steps of a build
+  let it publish once more first.
 
 ### Release status
 

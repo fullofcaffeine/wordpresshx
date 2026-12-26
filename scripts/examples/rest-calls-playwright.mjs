@@ -24,6 +24,8 @@ const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
 
 await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+// WordPress moves the focus to the name 200 ms after the page has loaded: before that, the password could go into the name's field.
+await page.locator("#user_login:focus").waitFor();
 await page.locator("#user_login").fill("wordpresshx_admin");
 await page.locator("#user_pass").fill("wordpresshx-test-only");
 await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit" }), page.locator("#wp-submit").click()]);
