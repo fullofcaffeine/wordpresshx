@@ -14,22 +14,13 @@ final class CardEditor {
 			case Failed(error): <p>{error.message}</p>;
 			case Loaded(recipes):
 				final options = [for (recipe in recipes) {label: recipe.dish, value: '${recipe.id}'}];
-				< SelectControl __next40pxDefaultSize = {
-					true
-				}
-				label = {
-					tr("Recipe")
-				}
-				onChange = {
-					next -> EditAttributes.set(props, {recipe: Std.parseInt(next) ?? 0})
-				}
-				options = {
-					[{label: tr("Choose a recipe"), value: "0"}].concat(options)
-				}
-				value = {
-					'$id'
-				}
-					/ >;
+				<SelectControl
+					__next40pxDefaultSize={true}
+					label={tr("Recipe")}
+					onChange={next -> EditAttributes.set(props, {recipe: Std.parseInt(next) ?? 0})}
+					options={[{label: tr("Choose a recipe"), value: "0"}].concat(options)}
+					value={'$id'}
+				></SelectControl>;
 		}
 		final facts = switch Rest.use(Kitchen.recipe, id == 0 ? null : {id: id}) {
 			case Loading: <p>{id == 0 ? tr("The card shows the recipe that you choose.") : tr("Loading the recipe.")}</p>;
