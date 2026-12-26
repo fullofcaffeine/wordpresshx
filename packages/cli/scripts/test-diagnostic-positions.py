@@ -722,6 +722,11 @@ PHP_ONLY_ERROR = SITE_HEADER + (
     "\t}\n"
     "}\n"
 )
+# Haxe 4.3.7 crashes at a `throw` that is a value in an object with another value after it, and gives no position.
+CRASH = PHP_ONLY_ERROR.replace(
+    '\t\t#if php\n\t\tfinal count:Int = "three";\n\t\t#end\n',
+    '\t\ttrace({minutes: (throw "later" : Int), servings: 2});\n',
+)
 PRIVATE_FIXES = [
     "  fix: Keep each hook callback and route handler a public static Haxe method with the documented types, then rebuild.",
     "  fix: If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation.",
@@ -861,7 +866,7 @@ class Checks:
         root: Path,
         relative: str,
         source: str,
-        expected_source: dict[str, object],
+        expected_source: dict[str, object] | None,
         expected_stderr: list[str | re.Pattern[str]],
         *,
         expected_notes: list[dict[str, object]] | None = None,
@@ -1339,6 +1344,20 @@ class Checks:
             PHP_ONLY_ERROR,
             {"path": site, "origin": "project", "line": 10, "column": 3, "endLine": 10, "endColumn": 29},
             [f"{site}:10:3: wphx WPHX5200 [private-php-emission]: String should be Int"] + PRIVATE_FIXES,
+            code="WPHX5200",
+            stage="private-php-emission",
+        )
+        self.case(
+            "a throw in an object, at which Haxe crashes",
+            self.plugin,
+            site,
+            CRASH,
+            None,
+            [
+                'wphx WPHX5200 [private-php-emission]: Invalid_argument("List.map2")',
+                "  fix: Haxe's compiler crashed in `pos.check.Site.start`. It does so at a `throw` that is a value in an object with another "
+                'value after it, such as `{minutes: throw "later", servings: 2}`: write the `throw` before the object.',
+            ],
             code="WPHX5200",
             stage="private-php-emission",
         )

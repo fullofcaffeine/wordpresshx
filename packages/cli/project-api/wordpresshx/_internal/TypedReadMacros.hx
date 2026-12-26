@@ -659,7 +659,7 @@ final class TypedReadMacros {
 	}
 
 	static function unavailable(result:ComplexType):Expr {
-		return macro(throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend"):$result);
+		return macro(@:privateAccess wordpresshx.api._internal.TypedReads.unavailable("wordpresshx.api has only a PHP backend") : $result);
 	}
 
 	/**

@@ -211,6 +211,24 @@ def check_view_script(cli: Path, project: Path) -> None:
     ), failure
 
 
+def check_crash(cli: Path, project: Path) -> None:
+    """Haxe 4.3.7 crashes at a `throw` that is a value in an object, without a position: the fix names the function."""
+    handlers = project / "src/recipe/desk/Recipes.hx"
+    source = handlers.read_text()
+    assert source.count('titles: [for (post in Posts.list(Post, {perPage: 3})) post.title].join(", "),') == 1
+    handlers.write_text(source.replace('[for (post in Posts.list(Post, {perPage: 3})) post.title].join(", ")', '(throw "later" : String)'))
+    runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
+    events = runtime.command(project, "build", expected=6)
+    handlers.write_text(source)
+    failure = next(event["payload"]["diagnostic"] for event in events if event.get("event") == "diagnostic")
+    assert failure["remediations"] == [
+        "Haxe's compiler crashed in `recipe.desk.Recipes.shelf`. It does so at a `throw` that is a value in an object with another "
+        'value after it, such as `{minutes: throw "later", servings: 2}`: write the `throw` before the object.'
+    ], failure
+    # Haxe writes notes about the crash: not into the SDK or the project.
+    assert not (ROOT / "packages/gutenberg/dump").exists() and not (project / "dump").exists()
+
+
 def check_mistakes(project: Path, scratch: Path) -> None:
     routes = scratch / "routes.txt"
     routes.write_text(ROUTES)
@@ -275,6 +293,7 @@ def check(cli: Path, scratch: Path) -> Path:
     check_mistakes(project, scratch)
     check_completion(project)
     check_view_script(cli, project)
+    check_crash(cli, project)
     return project / "dist" / f"{SLUG}.zip"
 
 
