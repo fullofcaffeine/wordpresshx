@@ -12,6 +12,11 @@ is worse than none. For each kind, the script makes a project with wphx and
 reads the file that wphx wrote, never the template:
 
 - it has at most MAX_WORDS words, code included, so that it fits beside a task;
+- a plugin's file is a short core that names the pages of the guide, which
+  wphx writes below GUIDE. The core names exactly the pages that are there,
+  and the checks below read the core and the pages as one text. A build
+  writes a page that is missing or changed again, and removes one that this
+  wphx does not have;
 - it has no placeholder left, and every `wphx` command in it is one that wphx
   accepts (run on a directory that does not exist, a known command fails for
   the directory, not for its name or options);
@@ -42,7 +47,11 @@ import time
 import zipfile
 from pathlib import Path
 
-MAX_WORDS = 3000
+# Of AGENTS.md, and of a plugin's AGENTS.md with every page of the guide. A word is about 1.7 model tokens in the core.
+MAX_WORDS = {"plugin": 750, "theme": 3000}
+MAX_WORDS_WITH_GUIDE = 3300
+GUIDE = ".wphx/runtime/ide/guide/plugin"
+PAGE = re.compile(r"^\| `(\w+\.md)` \|", re.MULTILINE)
 SLUG = "agent-card"
 BLOCK = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 FILE_LINE = re.compile(r"(?:<\?php )?// ((?:src|test|assets)/[\w./-]+)\n")
@@ -117,7 +126,16 @@ def check_kind(entry: Path, kind: str, scratch: Path) -> None:
     assert instructions.is_file(), f"wphx new {kind} wrote no AGENTS.md"
     text = instructions.read_text(encoding="utf-8")
     words = len(text.split())
-    assert words <= MAX_WORDS, f"the {kind}'s AGENTS.md has {words} words, more than {MAX_WORDS}"
+    assert words <= MAX_WORDS[kind], f"the {kind}'s AGENTS.md has {words} words, more than {MAX_WORDS[kind]}"
+    core = text
+    guide = project / GUIDE
+    pages = {page.name: page.read_text(encoding="utf-8") for page in sorted(guide.iterdir())}
+    if kind == "plugin":
+        assert GUIDE in core, f"AGENTS.md does not say where {GUIDE} is"
+        assert sorted(PAGE.findall(core)) == list(pages), f"AGENTS.md names {PAGE.findall(core)}, and wphx wrote {list(pages)}"
+        text = "\n".join([core, *pages.values()])
+        words = len(text.split())
+        assert words <= MAX_WORDS_WITH_GUIDE, f"AGENTS.md and the guide have {words} words, more than {MAX_WORDS_WITH_GUIDE}"
     assert "{{" not in text, f"the {kind}'s AGENTS.md has a placeholder left"
     check_commands(entry, text, scratch)
 
@@ -140,10 +158,14 @@ def check_kind(entry: Path, kind: str, scratch: Path) -> None:
         raise SystemExit(f"the {kind}'s JSON sample is not what wphx prints; it prints\n{json.dumps(reported[0], indent=2)}")
     site.write_text(source, encoding="utf-8")
 
-    owned = text + "\nA line that the owner of the project added.\n"
+    owned = core + "\nA line that the owner of the project added.\n"
     instructions.write_text(owned, encoding="utf-8")
+    (guide / "blocks.md").unlink()
+    (guide / "haxe.md").write_text("changed", encoding="utf-8")
+    (guide / "retired.md").write_text("a page of another wphx", encoding="utf-8")
     built = run(entry, ["build", "--json"], project, None)
     assert built.returncode == 0 and not diagnostics(built), json.dumps(diagnostics(built), indent=2) + built.stderr
+    assert {page.name: page.read_text(encoding="utf-8") for page in guide.iterdir()} == pages, "wphx build did not restore the guide"
     tested = run(entry, TESTS[kind], project)
     tests = sum(path.startswith("test/") for path in files)
     targets = 3 if kind == "plugin" else 1

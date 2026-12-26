@@ -1,5 +1,3 @@
-This plugin contains code from the npm packages below.
-
 ================================================================================
 chart-kit 1.2.0
 License: MIT

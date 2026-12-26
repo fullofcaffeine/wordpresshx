@@ -92,6 +92,7 @@ class ThemeEmitter {
 			files.push(new PluginEmittedFile(ThemeExternal, "template-" + external.slot, external.slot.fileName(), readExternal(context, external.path),
 				external.path));
 		}
+		files.push(LicenseNotices.file(plan.name, plan.license, true, false, []));
 		final planBytes = Buffer.from(ThemePlanCodec.write(plan) + "\n", "utf8");
 		final sorted = files.copy();
 		sorted.sort((left, right) -> left.relativePath < right.relativePath ? -1 : left.relativePath > right.relativePath ? 1 : 0);
