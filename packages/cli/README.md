@@ -4070,16 +4070,22 @@ other, and npm installs it with the package that needs it.
 **One React.** `react`, `react-dom`, `react/jsx-runtime` and `@wordpress/...`
 stay the scripts that WordPress loads, also inside a package. npm may install
 its own copy of React because a package asks for one; the bundle does not use
-it. A package that brings a copy in another way, such as under another name
-(`npm install view-lib@npm:react`), is refused (`WPHX3510`). WordPress 7.0 has React 18.3.1. To let npm refuse a package that needs
-another version, install the same one:
+it. An import that leads to such a copy is refused (`WPHX3510`): wphx looks at
+the name in the `package.json` of each package in the bundle, so it also finds
+a copy under another name (`npm install view-lib@npm:react`). It does not see
+React code that a package has inside its own files.
+
+WordPress 7.0 has React 18.3.1. To let npm refuse a package that needs another
+version, install the same one:
 `npm install --save-dev react@18.3.1 react-dom@18.3.1`.
 
 **What goes into the plugin.** The code that the script uses, inside
 `editor/editor.js`, `editor/extensions.js` or `view/view.js`, and
 `third-party-licenses.txt` with the name, version, license and license text of
 each package that is really in those scripts. A plugin without npm packages has
-no such file.
+no such file, with one exception: when Babel translates your own code for older
+browsers, it can add helper functions of `@babel/runtime`, and the file then has
+the license of that package.
 
 **Licenses.** A plugin is distributed under the GPL, so the build accepts a
 bundled package only under a license whose code may be part of a work under
@@ -4114,14 +4120,20 @@ wphx cannot ship:
   own `.tsx` files too;
 - an import through a loader of webpack, such as `!!./loader.js!./data.txt`,
   because a loader is a program that would run during the build;
+- a file outside the project's `node_modules`, or a `data:` or `file:` address;
 - a module of Node, such as `fs`;
 - a part of React that WordPress has no script for, such as `react-dom/client`,
   or a WordPress package without a script.
 
 Other limits: a package that uses `lodash`, `moment` or `jquery` by its bare
 name, or `@babel/runtime/regenerator`, fails as `WPHX3504`, because WordPress has
-scripts for those names and the profile does not admit them yet. A package's JavaScript goes into the script as
-it is, only minified; Babel does not translate it for older browsers.
+scripts for those names and the profile does not admit them yet. A package's
+JavaScript goes into the script as it is, only minified; Babel does not
+translate it for older browsers. A comment for webpack in an import, such as
+`/* webpackMode: "eager" */`, works only with plain values: `true`, `false`,
+`null`, a number, a text without a backslash, a list of such texts or a regular
+expression. wphx ignores any other, because webpack would run it as a program
+during the build.
 
 `wphx dev` builds again after `npm install` or `npm ci`. An edit by hand of a
 file in `node_modules` is in the next build, but does not start one.

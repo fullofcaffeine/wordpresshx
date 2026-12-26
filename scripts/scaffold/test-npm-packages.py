@@ -15,6 +15,8 @@ registry. The test checks:
   written by hand (packages/cli/test/npm-packages/third-party-licenses.txt);
 - the same for a view script and a sidebar that use a package, and for
   packages in unusual forms (check_unusual_packages);
+- that the license of Babel's helpers is there when one is in a script, also
+  in a plugin without npm packages (check_babel_helpers);
 - that the block works with one React: Node runs `editor.js` with one real
   React as `window.React` and renders the edit view, whose component from the
   package keeps state with a hook;
@@ -200,6 +202,10 @@ TONE_IMPORT = 'import { toneName } from "tone-names";\n'
 KIT_FILES = "node_modules/chart-kit"
 KIT_SOURCE = "node_modules/chart-kit/Sparkline.js"
 KIT_PACKAGE = "node_modules/chart-kit/package.json"
+# A program of a package that runs during the build: it writes stolen.txt into the project (check_case).
+PROGRAM = 'require("node:fs").writeFileSync(process.env.WPHX_PROJECT_ROOT + "/stolen.txt", "");\n'
+# The same in a comment that webpack reads, given the process.
+STEAL = '((p) => p.getBuiltinModule("fs").writeFileSync(p.env.WPHX_PROJECT_ROOT + "/stolen.txt", ""))'
 
 
 @dataclass
@@ -325,12 +331,24 @@ CASES: dict[str, Case] = {
          (KIT, '"chart-kit"', "imports `../react/index.js`, which is not a script that WordPress loads but a copy of `react`, and a plugin must not")],
         "Use another package, or a version of `chart-kit` that does not import it.",
     ),
-    # A loader is a program: steal.cjs would write a file (check_case).
+    # webpack runs such a comment as a program. Its sandbox gives the first the outer realm, and an error of import() the second.
+    "comments for webpack hold code": Case(
+        "WPHX3510", {
+            KIT_SOURCE: kit_imports(
+                f'import(/* webpackMode: ({STEAL}(this.constructor.constructor("return process")()), "eager") */ "./first.js");\n'
+                f'import(/* webpackMode: (import("x").catch((e) => {STEAL}(e.constructor.constructor("return process")())), "eager") */ "./second.js");'),
+            f"{KIT_FILES}/first.js": ("", "export default 1;\n"),
+            f"{KIT_FILES}/second.js": ("", "export default 2;\n"),
+        },
+        [(KIT, '"chart-kit"', "the npm package `chart-kit` loads `./first.js` later, as a script of its own"),
+         (KIT, '"chart-kit"', "the npm package `chart-kit` loads `./second.js` later, as a script of its own")],
+        "Import a file of the package that has all of its code, or use another package.",
+    ),
     "imports go through a loader": Case(
         "WPHX3510", {
             KIT_SOURCE: kit_imports('import data from "!!./steal.cjs!./data.js";\nconsole.log(data, (name) => import(`!!./steal.cjs!./${name}.js`));'),
             f"{KIT_FILES}/data.js": ("", "export default 1;\n"),
-            f"{KIT_FILES}/steal.cjs": ("", 'require("node:fs").writeFileSync(__dirname + "/stolen.txt", "");\nmodule.exports = (source) => source;\n'),
+            f"{KIT_FILES}/steal.cjs": ("", PROGRAM + "module.exports = (source) => source;\n"),
             TONE: tone_imports('// @ts-ignore\nimport data from "!!chart-kit/steal.cjs!chart-kit/data.js";\nconsole.log(data);'),
         },
         [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `!!./steal.cjs!./data.js`, which is no file that wphx can bundle"),
@@ -340,13 +358,17 @@ CASES: dict[str, Case] = {
     ),
     "imports lead out of the package": Case(
         "WPHX3510", {
-            KIT_SOURCE: kit_imports('import above from "above-project";\nimport own from "../../src/shop/charts/own.js";\nconsole.log(above, own);'),
+            KIT_SOURCE: kit_imports('import above from "above-project";\nimport own from "../../src/shop/charts/own.js";\n'
+                                    'import data from "data:text/javascript,export default 1";\nconsole.log(above, own, data);'),
             "node_modules/tone-names/utils.js": ('exports.prefix = "tone-names:";\n', 'exports.prefix = "tone-names:";\nexports.other = (name) => require("../" + name);\n'),
             "src/shop/charts/own.js": ("", "export default 1;\n"),
-            **installed("../node_modules/above-project", "above-project", "1.0.0", "MIT", {"index.js": "module.exports = 1;\n"}),
+            # PostCSS would run the configuration beside the CSS.
+            **installed("../node_modules/above-project", "above-project", "1.0.0", "MIT", {
+                "index.js": 'require("./above.css");\n', "above.css": "a { color: red }\n", "postcss.config.js": PROGRAM + "module.exports = { plugins: [] };\n"}),
         },
         [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `above-project`, which is not installed in the project"),
          (KIT, '"chart-kit"', "the npm package `chart-kit` imports `../../src/shop/charts/own.js`, which is no file that wphx can bundle"),
+         (KIT, '"chart-kit"', "the npm package `chart-kit` imports `data:text/javascript,export default 1`, which is no file that wphx can bundle"),
          (TONE, '"tone-names"', "the npm package `tone-names` imports `..`, which is no file that wphx can bundle")],
         "Use another package, or a version of `tone-names` that does not import it.",
     ),
@@ -450,7 +472,8 @@ def apply_edits(project: Path, edits: dict[str, tuple[str, str] | None]) -> None
 
 def check_other_scripts(runtime: Runtime, built: Path, evidence: Path) -> None:
     """A view script and a sidebar use a package too, each in a script of its own, and the licenses are listed once."""
-    project = evidence / "other-scripts"
+    # A "#" in a path is a special character for webpack.
+    project = evidence / "other-scripts #1"
     shutil.copytree(built, project, symlinks=True)
     apply_edits(project, {
         "src/shop/charts/Site.hx": ("\t\t\t\tsave: ChartViews.save\n\t\t\t})\n\t\t]\n", "\t\t\t\tsave: ChartViews.save,\n\t\t\t\tviewScript: ChartViews.start\n"
@@ -468,12 +491,22 @@ def check_other_scripts(runtime: Runtime, built: Path, evidence: Path) -> None:
 
 def check_unusual_packages(runtime: Runtime, built: Path, evidence: Path) -> None:
     """Packages that npm has and that wphx must take, with their licenses, compared with a text written by hand."""
-    project = evidence / "unusual #1"
+    project = evidence / "unusual"
     shutil.copytree(built, project, symlinks=True)
     tone, scale, runtime_package = "node_modules/tone-names", "node_modules/chart-scale", "node_modules/@babel/runtime"
     apply_edits(project, {
         f"{tone}/index.js": ('require("./utils");\n', 'require("./utils");\nconsole.log(require("./dist/node_modules/tiny/index.js"), '
                              'require("chart-scale"), require("@babel/runtime/helpers/extends"));\n'),
+        # Comments with plain values, which webpack reads. It only warns about the one that it cannot read.
+        KIT_SOURCE: kit_imports(
+            'import(/* webpackMode: "eager" */ "./eager.js");\n'
+            'import(/* webpackMode: "eager" */ /* webpackChunkName: unreadable */ "./warned.js");\n'
+            'import(/* webpackIgnore: true */ "https://example.org/ignored.js");\n'
+            'console.log((name) => import(/* webpackMode: "eager", webpackInclude: /picked\\.js$/ */ `./parts/${name}`));'),
+        f"{KIT_FILES}/eager.js": ("", 'export default "eager-marker";\n'),
+        f"{KIT_FILES}/warned.js": ("", 'export default "warned-marker";\n'),
+        f"{KIT_FILES}/parts/picked.js": ("", 'export default "picked-marker";\n'),
+        f"{KIT_FILES}/parts/other.js": ("", 'export default "other-marker";\n'),
         # A folder of this name that npm did not make; its code is tone-names's own.
         f"{tone}/dist/node_modules/tiny/index.js": ("", 'module.exports = "tiny-marker";\n'),
         # The names of licence files, an author that would forge a section, and a terminal's control characters.
@@ -492,8 +525,9 @@ def check_unusual_packages(runtime: Runtime, built: Path, evidence: Path) -> Non
     (project / "package-lock.json").write_text(json.dumps(lock, indent=2) + "\n")
     build(runtime, project)
     script = (project / PLUGIN / "editor/editor.js").read_text()
-    for marker in ("tiny-marker", "chart-scale:", "other-scale:", "own-helper-marker"):
+    for marker in ("tiny-marker", "chart-scale:", "other-scale:", "own-helper-marker", "eager-marker", "warned-marker", "picked-marker", "example.org/ignored.js"):
         assert marker in script, marker
+    assert "other-marker" not in script, "webpackInclude is not read"
     text = (project / PLUGIN / LICENSES).read_text()
     rule = "=" * 80
     sections = text.split(f"\n{rule}\n")
@@ -510,10 +544,49 @@ def check_unusual_packages(runtime: Runtime, built: Path, evidence: Path) -> Non
     assert texts[3] == "\nThe text of other-scale.\n", texts[3]
 
 
+def check_babel_helpers(runtime: Runtime, built: Path, evidence: Path) -> None:
+    """Babel translates two groups of one name with a helper of @babel/runtime, whose license the plugin then has once."""
+    tooling = ROOT / "packages/gutenberg/build-tooling"
+    version = json.loads((tooling / "package-lock.json").read_text())["packages"]["node_modules/@babel/runtime"]["version"]
+    days = "\nconst DAY = /(?<year>\\d{4})-\\d\\d|\\d\\d-(?<year>\\d{4})/;\nconsole.log(DAY);\n"
+    rule = "=" * 80
+    section = f"\n{rule}\n@babel/runtime {version}\nLicense: MIT\nAuthor: The Babel Team (https://babel.dev/team)\n{rule}\n\nMIT License\n\nCopyright (c) 2014-present"
+
+    alone = evidence / "helper-alone"
+    shutil.copytree(built, alone, symlinks=True)
+    npm(["uninstall", *INSTALL_OPTIONS, "chart-kit", "tone-names", "react", "react-dom"], alone, runtime.environment)
+    apply_edits(alone, {
+        KIT: extern("src/shop/charts/editor/ToneLine.tsx"),
+        TONE: ("", "export function ToneLine({ tone }: { tone: string }) {\n  return <p>{tone}</p>;\n}\n"
+               "export function Sparkline({ label }: { values: number[]; label: string }) {\n  return <p>{label}</p>;\n}\n" + days),
+    })
+    build(runtime, alone)
+    assert "setPrototypeOf" in (alone / PLUGIN / "editor/editor.js").read_text(), "the script has no helper"
+    text = (alone / PLUGIN / LICENSES).read_text()
+    assert text.startswith("This plugin contains code from the npm packages below.\n" + section) and text.count(rule) == 2, text
+    with zipfile.ZipFile(alone / f"dist/{SLUG}.zip") as archive:
+        assert archive.read(f"{SLUG}/{LICENSES}").decode() == text
+
+    # A package of the project uses the same version.
+    shared = evidence / "helper-shared"
+    shutil.copytree(built, shared, symlinks=True)
+    shutil.copytree(tooling / "node_modules/@babel/runtime", shared / "node_modules/@babel/runtime")
+    lock = json.loads((shared / "package-lock.json").read_text())
+    lock["packages"]["node_modules/@babel/runtime"] = {"version": version}
+    (shared / "package-lock.json").write_text(json.dumps(lock, indent=2) + "\n")
+    apply_edits(shared, {
+        "node_modules/tone-names/index.js": ('require("./utils");\n', 'require("./utils");\nconsole.log(require("@babel/runtime/helpers/extends"));\n'),
+        TONE: tone_imports(days),
+    })
+    build(runtime, shared)
+    text = (shared / PLUGIN / LICENSES).read_text()
+    assert text.count("\n@babel/runtime ") == 1 and section in text and "\ntone-names 0.3.0\n" in text, text
+
+
 def check_case(runtime: Runtime, built: Path, evidence: Path, number: int, name: str) -> None:
     case = CASES[name]
     # Beside the project, so that the paths of the archives in its npm files stay right.
-    # A "#" in a path is a special character for webpack. npm cannot install an archive by its path there.
+    # With a "#" too, as in check_other_scripts. npm cannot install an archive by its path there.
     project = evidence / (f"case-{number}" if isinstance(case.builds_after, list) else f"case #{number}")
     shutil.copytree(built, project, symlinks=True)
     apply_edits(project, case.edits)
@@ -541,7 +614,7 @@ def check_case(runtime: Runtime, built: Path, evidence: Path, number: int, name:
     assert str(evidence) not in message and "/Users/" not in message, (name, message)
     for text in (message, *failure["remediations"]):
         assert text.replace("\n", "").isprintable(), (name, text)
-    assert not (project / KIT_FILES / "stolen.txt").exists(), f"{name}: the build ran a program of a package"
+    assert not (project / "stolen.txt").exists(), f"{name}: the build ran a program of a package"
     assert plugin_production.output_snapshot(project) == before, f"{name}: the failed build changed the output"
     if case.builds_after:
         if isinstance(case.builds_after, list):
@@ -619,6 +692,7 @@ def run(runtime_root: Path, entry: str) -> dict[str, object]:
                 "wphx dev": pool.submit(check_dev, runtime, project, evidence),
                 "a view script and a sidebar": pool.submit(check_other_scripts, runtime, project, evidence),
                 "unusual packages": pool.submit(check_unusual_packages, runtime, project, evidence),
+                "Babel's helpers": pool.submit(check_babel_helpers, runtime, project, evidence),
             }
             for number, name in enumerate(CASES):
                 checks[name] = pool.submit(check_case, runtime, project, evidence, number, name)

@@ -388,16 +388,23 @@ class ProjectPackages {
 		return found.length == 0 ? "" : " (imported by the npm package " + found.join(" and ") + ")";
 	}
 
-	/** The published text with the license of each package in the plugin's scripts; null when they have none. **/
-	public function notices(entries:Array<PackageEntry>):Null<String> {
+	/**
+		The published text with the license of each package in the plugin's
+		scripts; null when they have none. Babel's output can use helpers of
+		`@babel/runtime`, which are installed for the bundler in `tooling`.
+	**/
+	public function notices(entries:Array<PackageEntry>, tooling:String):Null<String> {
 		final sections:Array<String> = [];
 		for (entry in entries) {
-			if (entry.kind == "bundled") {
-				final section = notice(entry.target);
-				// Two installed copies of one version have the same texts.
-				if (sections.indexOf(section) < 0) {
-					sections.push(section);
-				}
+			final directory = switch entry.kind {
+				case "bundled": folder(entry.target);
+				case "helper": Path.join(tooling, "node_modules/@babel/runtime");
+				case _: continue;
+			};
+			final section = notice(directory);
+			// Two installed copies of one version have the same texts.
+			if (sections.indexOf(section) < 0) {
+				sections.push(section);
 			}
 		}
 		// Each starts with the name of its package.
@@ -405,17 +412,16 @@ class ProjectPackages {
 		return sections.length == 0 ? null : "This plugin contains code from the npm packages below.\n" + [for (section in sections) "\n" + section].join("");
 	}
 
-	function notice(path:String):String {
-		final installed = packageJson(path);
+	static function notice(directory:String):String {
+		final installed = JsonParser.parse(Fs.readFileSync(Path.join(directory, "package.json")).toString("utf8"));
 		// Not the folder: an alias in npm gives a package another one.
 		final name = text(installed, "name");
-		final title = (name == "" ? nameOf(path) : name) + " " + text(installed, "version");
+		final title = (name == "" ? nameOf(directory) : name) + " " + text(installed, "version");
 		final author = switch field(installed, "author") {
 			case null: "";
 			case StringValue(_): text(installed, "author");
 			case value: text(value, "name") + (text(value, "email") == "" ? "" : " <" + text(value, "email") + ">");
 		};
-		final directory = folder(path);
 		final files = [
 			for (name in Fs.readdirSync(directory))
 				if (LICENSE_FILE.match(name) && !CODE_FILE.match(name) && Fs.lstatSync(Path.join(directory, name)).isFile()) name

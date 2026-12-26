@@ -298,9 +298,13 @@ All notable project changes will be recorded here once versioning policy is acce
   Haxe through `@:jsRequire("chart-kit", "Sparkline")` or from a `.tsx` file. The package must be under
   `dependencies` in `package.json`, installed, and in the version of `package-lock.json` (`WPHX3510`), and its license
   must fit the GPL, or `package.json` names an exception (`WPHX3511`). React and WordPress's packages stay
-  WordPress's own copies, and a second copy, also one under another name, is refused. The plugin gets
+  WordPress's own copies, and a second copy that npm installed, also under another name, is refused. The plugin gets
   `third-party-licenses.txt` with the licenses of the packages in its scripts. A script may now depend on WordPress's
   `react-dom`.
+- A plugin whose scripts contain a helper of `@babel/runtime`, which Babel adds for some syntax, now has the license of
+  that package in `third-party-licenses.txt`, also when it uses no npm package.
+- A comment for webpack in an import, such as `/* webpackMode: "eager" */`, is read only when its values are plain.
+  webpack would run any other as a program during the build.
 - A `.tsx` file of a project that uses `import.meta.url` no longer builds (`WPHX3510`): the script contained the path of
   the file on the author's computer.
 - `npm install <package>` works in a project, and an edit of `package.json` or `package-lock.json` no longer makes

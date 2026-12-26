@@ -710,7 +710,7 @@ class PluginEditorBuild {
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-script", VIEW_SCRIPT, built.script));
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-asset", VIEW_ASSET, published));
 		}
-		final notices = npm.notices(packages);
+		final notices = npm.notices(packages, toolingRoot(sdk));
 		if (notices != null) {
 			files.push(new PluginEmittedFile(BlockAsset, "third-party-licenses", ProjectPackages.LICENSES, notices));
 		}
@@ -749,7 +749,7 @@ class PluginEditorBuild {
 	**/
 	static function bundlePart(context:ProjectContext, compilation:PluginEditorCompilation, npm:ProjectPackages, sdk:String, part:PluginEditorScript,
 			reused:Array<String>):EditorBundle {
-		final tooling = Path.join(sdk, "packages/gutenberg/build-tooling");
+		final tooling = toolingRoot(sdk);
 		final wpScripts = Path.join(tooling, "node_modules/@wordpress/scripts/bin/wp-scripts.js");
 		if (!Fs.existsSync(wpScripts)) {
 			throw missingSdk("the browser SDK has no installed @wordpress/scripts build tooling");
@@ -815,6 +815,10 @@ class PluginEditorBuild {
 			session.bundles.keep(part.directory, key, bundle, inputList, startedAt);
 		}
 		return bundle;
+	}
+
+	static function toolingRoot(sdk:String):String {
+		return Path.join(sdk, "packages/gutenberg/build-tooling");
 	}
 
 	/** The editor script's handle: `wphx-` and the plugin slug, then `-editor`. */

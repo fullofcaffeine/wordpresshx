@@ -101,11 +101,12 @@ function fileOf(module) {
 //
 // - kind: "bundled" (a package that is in the bundle), "script" (a package
 //   imports a script of WordPress), or a problem: "missing" (the import leads
-//   to no file, or goes through a loader), "refused" (to a file that is not of
-//   the project or its packages), "unreadable" (a file of a package is not
+//   to no file, or stops as below), "refused" (to a file that is not of the
+//   project or its packages), "unreadable" (a file of a package is not
 //   JavaScript or JSON), "asset" (a file that would be published beside the
 //   script), "chunk" (code that would be loaded later) or "url" (code with
-//   import.meta.url, for which webpack writes the path on this machine);
+//   import.meta.url, for which webpack writes the path on this machine).
+//   "helper" stands for Babel's own code from @babel/runtime in the bundle;
 // - importer: the folder of the package that has the import, from the project
 //   root, or "" for the project's own code; request: what it imports;
 // - target: the folder of the package that the entry is about, or "";
@@ -189,15 +190,29 @@ class ProjectPackageReport {
       };
       const detailOf = (module) => path.relative(path.join(project.root, "node_modules"), fileOf(module)).split(path.sep).join("/");
 
-      // A loader is a program that runs during the build, so an import through
-      // one (`!!./loader.js!./file`) fails before webpack looks for it.
-      const refuseLoader = ({ context, request }) => {
-        if (request.includes("!") && [path.join(project.root, "node_modules"), projectSources].some((folder) => isBelow(folder, context))) {
-          throw new Error(`Can't resolve '${request}'`);
+      // No program of a package runs during the build. A loader is one, so an
+      // import through a loader (`!!./loader.js!./file`) stops before webpack
+      // looks for it. Our own loaders are kept from the files in the project's
+      // node_modules (adaptProjectRules), because PostCSS, for example, runs
+      // the configuration beside a file. So a package's import of anything
+      // else, such as `file:` or `data:`, stops before webpack reads it.
+      const packages = path.join(project.root, "node_modules");
+      const stopAt = (stops) => (data) => {
+        if (stops(data)) {
+          throw new Error(`Can't resolve '${data.request}'`);
         }
       };
-      normalModuleFactory.hooks.beforeResolve.tap(name, refuseLoader);
-      contextModuleFactory.hooks.beforeResolve.tap(name, refuseLoader);
+      const throughLoader = stopAt(({ context, request }) => request.includes("!") && (isBelow(packages, context) || isBelow(projectSources, context)));
+      normalModuleFactory.hooks.beforeResolve.tap(name, throughLoader);
+      contextModuleFactory.hooks.beforeResolve.tap(name, throughLoader);
+      normalModuleFactory.hooks.afterResolve.tap(
+        name,
+        stopAt(({ context, createData }) => isBelow(packages, context) && !isBelow(packages, createData.resourceResolveData?.path))
+      );
+      contextModuleFactory.hooks.afterResolve.tap(
+        name,
+        stopAt(({ context, resource }) => isBelow(packages, context) && ![].concat(resource).every((folder) => isBelow(packages, folder)))
+      );
 
       // Before webpack drops unused modules and joins the others.
       compilation.hooks.finishModules.tap(name, (modules) => {
@@ -272,6 +287,9 @@ class ProjectPackageReport {
               if (place && (!importer || checked.has(importer))) {
                 add("bundled", importer, request, module, "");
               }
+              if (isBelow(project.helpers, fileOf(module))) {
+                add("helper", undefined, "", undefined, "");
+              }
               if (place && !/^(?:javascript|json)/.test(module.type)) {
                 add("asset", importer, request, module, detailOf(module));
               }
@@ -290,6 +308,42 @@ class ProjectPackageReport {
     });
     compiler.hooks.done.tap(name, () => {
       fs.writeFileSync(project.report, JSON.stringify([...entries.values()]));
+    });
+  }
+}
+
+// A comment such as /* webpackMode: "eager" */ tells webpack how to bundle an
+// import. webpack reads the comment by running it as a program, in a sandbox
+// of node:vm that code can leave. So webpack gets only the comments that are
+// lists of plain values: true, false, null, a number, a text without escapes,
+// a list of texts, or one regular expression. For any other it gets the error
+// that it makes itself for a comment that it cannot read, which is a warning.
+const plainComment = (() => {
+  const text = /(?:"[^"\\]*"|'[^'\\]*'|`[^`\\$]*`)/.source;
+  const texts = `\\[\\s*(?:${text}\\s*(?:,\\s*${text}\\s*)*(?:,\\s*)?)?\\]`;
+  const pattern = /\/(?!\*)(?:[^\\/[\r\n]|\\.|\[(?:[^\\\]\r\n]|\\.)*\])+\/[a-z]*/.source;
+  const option = `webpack[A-Z][A-Za-z]+\\s*:\\s*(?:true|false|null|-?\\d+(?:\\.\\d+)?|${text}|${texts}|${pattern})\\s*`;
+  return new RegExp(`^\\s*${option}(?:,\\s*${option})*(?:,\\s*)?$`);
+})();
+
+class PlainMagicComments {
+  apply(compiler) {
+    const name = "WordPressHxPlainMagicComments";
+    compiler.hooks.normalModuleFactory.tap(name, ({ hooks }) => {
+      for (const type of ["javascript/auto", "javascript/dynamic", "javascript/esm"]) {
+        hooks.parser.for(type).tap(name, (parser) => {
+          const read = parser.parseCommentOptions;
+          parser.parseCommentOptions = (range) => {
+            const comments = parser.getComments(range);
+            const plain = comments.filter(({ value }) => plainComment.test(value));
+            const { options, errors } = read.call(Object.create(parser, { getComments: { value: () => plain } }), range);
+            const unread = comments
+              .filter((comment) => !plain.includes(comment) && /\bwebpack[A-Z][A-Za-z]+:/.test(comment.value))
+              .map((comment) => Object.assign(new Error("wphx reads only plain values"), { comment }));
+            return unread.length === 0 ? { options, errors } : { options: options ?? {}, errors: [...(errors ?? []), ...unread] };
+          };
+        });
+      }
     });
   }
 }
@@ -527,6 +581,7 @@ function enableExternalizedReport(configuration, inputList) {
           ? new DependencyExtractionWebpackPlugin({ externalizedReport: true })
           : plugin
       ),
+      new PlainMagicComments(),
       project ? new ProjectPackageReport() : new MissingBuildPackageReport(),
       ...(inputList ? [new WordPressHxBundleInputs(inputList)] : []),
     ],
