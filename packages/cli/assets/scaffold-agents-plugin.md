@@ -1,6 +1,6 @@
 # Working on {{NAME}}
 
-This WordPress plugin is written in Haxe with WordPressHx. `wphx` ({{VERSION}}, WordPress profile `{{PROFILE}}`) checks the Haxe and generates the PHP, the JavaScript, `block.json` and the plugin ZIP. Edit only the Haxe: a build replaces everything in `build/` and `dist/`. `wphx new plugin {{SLUG}}` wrote this file for coding agents. It is yours: no command changes it.
+This WordPress plugin is written in Haxe with WordPressHx. `wphx` ({{VERSION}}, WordPress profile `{{PROFILE}}`) checks the Haxe and generates the PHP, the JavaScript, `block.json` and the plugin ZIP. Edit only the Haxe: a build replaces everything in `build/` and `dist/`. This file is yours: no command changes it.
 
 ## The loop
 
@@ -10,7 +10,7 @@ This WordPress plugin is written in Haxe with WordPressHx. `wphx` ({{VERSION}}, 
 4. Run `wphx test` when you changed plain logic. It runs `test/**/*Test.hx` without WordPress.
 5. Run `wphx build` when the task is done. It writes `dist/{{SLUG}}.zip`.
 6. Run `wphx dev` to try the plugin in a local WordPress. It needs Docker, prints the address and the admin password, and rebuilds on each save until you stop it, so start it in the background.
-7. A JavaScript error in the browser names a place in the minified script. Save the error with its stack in a file and run `wphx trace <file>`: it shows the Haxe line.
+7. For a JavaScript error, save it with its stack in a file: `wphx trace <file>` shows the Haxe line.
 
 `wphx check --json` prints one JSON object per line. An error has `"event": "diagnostic"`; its `payload.diagnostic` has these fields:
 
@@ -57,7 +57,7 @@ The pages are in `.wphx/runtime/ide/guide/plugin/` and match the installed `wphx
 | `blocks.md` | dynamic and static blocks, edit views |
 | `haxe.md` | null, text, records and closed sets in Haxe, and tests |
 
-Its examples are one plugin, a task board, that the tests of `wphx` compile, so copy their shape. For a name that is not there, run `grep -rn` in `.wphx/runtime/ide/api/wordpresshx/`: it is the source of the API, with a comment on each name. Git ignores both folders, so a search tool that skips ignored files finds nothing there: open the pages by their path.
+Its examples are one plugin, a task board, that the tests of `wphx` compile, so copy their shape. For a name that is not there, run `grep -rn` in `.wphx/runtime/ide/api/wordpresshx/`: it is the source of the API, with a comment on each name. Git ignores both folders, so many search tools skip them: open the pages by their path.
 
 ## Rules
 
