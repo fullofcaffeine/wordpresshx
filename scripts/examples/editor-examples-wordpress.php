@@ -34,6 +34,7 @@ $_SERVER['SERVER_PORT'] = '80';
 $_SERVER['SERVER_PROTOCOL'] = 'HTTP/1.1';
 
 require_once '/var/www/html/wp-load.php';
+require_once '/opt/wordpresshx/editor-preferences.php';
 
 $command = $argv[1];
 if ('prepare' === $command && 4 === $argc) {
@@ -83,6 +84,7 @@ if ('prepare' === $command && 4 === $argc) {
         fwrite(STDERR, "unable to prepare the editor examples' site\n");
         exit(1);
     }
+    wordpresshx_store_editor_preferences($translator);
     echo wp_json_encode(
         array(
             'home' => home_url(),

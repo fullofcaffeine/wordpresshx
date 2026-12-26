@@ -6,8 +6,8 @@ declare(strict_types=1);
 // inside WordPress 7.0 through public APIs only.
 //
 //   prepare                  an editor without manage_options, with the test
-//                            password; both users' editor preferences removed,
-//                            so each opens the block editor as a new user
+//                            password; both users' editor preferences as after
+//                            a first visit (docker/wordpress/editor-preferences.php)
 //   adopt                    a draft task of the administrator whose estimate
 //                            row holds 3000000000, outside the Int range, as a
 //                            key adopted with @:key may hold from before
@@ -46,6 +46,7 @@ $_SERVER['SERVER_PORT'] = '80';
 $_SERVER['SERVER_PROTOCOL'] = 'HTTP/1.1';
 
 require_once '/var/www/html/wp-load.php';
+require_once '/opt/wordpresshx/editor-preferences.php';
 
 $mode = $argv[1];
 $keys = array(
@@ -82,12 +83,11 @@ if ($mode === 'prepare') {
     $users = array();
     foreach (array('wordpresshx_admin', 'wordpresshx_editor') as $login) {
         $user = get_user_by('login', $login);
-        // The block editor keeps each user's preferences, among them the open panels, in this user meta.
-        delete_user_meta($user->ID, $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences');
+        // The block editor keeps each user's preferences, among them the open panels, in user meta: here none but these.
+        wordpresshx_store_editor_preferences($user->ID);
         $users[$login] = array(
             'roles' => array_values($user->roles),
             'manageOptions' => user_can($user, 'manage_options'),
-            'preferences' => get_user_meta($user->ID, $GLOBALS['wpdb']->get_blog_prefix() . 'persisted_preferences', true),
         );
     }
     echo wp_json_encode($users, JSON_UNESCAPED_SLASHES), "\n";

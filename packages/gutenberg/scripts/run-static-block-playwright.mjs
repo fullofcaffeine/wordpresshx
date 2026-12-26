@@ -68,13 +68,6 @@ async function login() {
   ]);
 }
 
-async function dismissWelcomeGuide() {
-  const guide = page.locator(".components-guide").first();
-  if (await guide.isVisible().catch(() => false)) {
-    await guide.getByRole("button", { name: /^Close$/i }).click();
-  }
-}
-
 async function openEditor(postId) {
   await page.goto(`${baseUrl}/wp-admin/post.php?post=${postId}&action=edit`, {
     waitUntil: "domcontentloaded",
@@ -83,7 +76,6 @@ async function openEditor(postId) {
     .locator(".edit-post-layout, .interface-interface-skeleton")
     .first()
     .waitFor({ state: "visible", timeout: 60_000 });
-  await dismissWelcomeGuide();
   await page.waitForFunction(
     () => window.wp?.blocks?.getBlockType("wordpresshx/callout") !== undefined,
     undefined,

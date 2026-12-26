@@ -156,9 +156,6 @@ async function openEditor(path) {
   await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
   await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
   await page.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, row, { timeout: 60_000 });
-  // The first visit opens the editor's welcome guide, which would cover the canvas.
-  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
-  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core", "enableChoosePatternModal", false));
   // The editor's autosave saves a new post as a draft on a timer, and a save asked for while it runs does nothing
   // (AutosaveMonitor); the test saves when it means to, so the timers are a day.
   await page.evaluate(() =>
