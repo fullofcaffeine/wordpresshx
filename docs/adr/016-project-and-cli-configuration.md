@@ -551,11 +551,15 @@ Costs and limits:
 
 The executable corpus contains four closed schemas, a synthetic Haxe-only
 consumer, an exact generated project lock, a nine-file effective-input graph,
-five discovery roots, eight toolchain components, a 22-event bounded dry-run,
-and a 23-event development transcript. The development transcript proves the
-required order: initial publish, service readiness, watch readiness, two-change
-coalescing, source failure, exact last-good retention with no reload, repaired
-publication, WordPress full reload, Next native HMR, and reverse-order shutdown.
+five discovery roots, and eight toolchain components.
+
+Amended 2026-12-26 (`wordpresshx-sdk-plan.6.70`, `6.72`): the corpus also had
+two event transcripts written by hand, of a dry run and of a development
+session with a Next.js service. They described fields that the CLI does not
+send, so they are removed. The event schema now says which payload fields each
+event always has, and lists only commands, fields and values that the CLI can
+send. `validate_cli_run` checks the events of real runs against it, and their
+order. A provider that comes later, such as Next.js, adds its values then.
 
 Run:
 

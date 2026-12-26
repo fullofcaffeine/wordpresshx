@@ -495,8 +495,8 @@ owned report at `build/wordpress/.wphx/php-quality.json`; its policy and file
 hashes are bound to the generated-file manifest. Installed policy tampering
 fails as `WPHX3400` before live bytes change. With `--json`, the
 `stage-completed` event of `format-and-static-check` for a gate that passed
-carries `policySha256`, the report's `policy.sha256` (the digest of the pinned
-policy files), and `reportSha256`, the SHA-256 of the report's bytes; in
+carries `policyDigest`, the report's `policy.sha256` (the digest of the pinned
+policy files), and `reportDigest`, the SHA-256 of the report's bytes; in
 `check` and dry runs, that is the report a build would publish. A `wphx dev`
 build that leaves the gate for after its publish carries neither.
 
@@ -1001,11 +1001,15 @@ and a complete native site producer are not registered.
 Use `--json` for canonical JSONL lifecycle events and closed diagnostics. Each
 event matches [`schemas/cli-event.schema.json`](../../schemas/cli-event.schema.json),
 whose objects are closed: an event has no field that the schema does not list,
-and each value has the listed type. `validate_cli_event` and
+and each value has the listed type. Its `allOf` rules say which payload fields
+an event always has: `build-published`, for example, always has `generation`
+and `manifestDigest`. Other listed fields can be missing. `validate_cli_event` and
 `validate_cli_run` in `scripts/project-cli/test-contract.py` check one event
 against the schema and the path rules of [Diagnostics and source
 positions](#diagnostics-and-source-positions), and one whole run for its order
-and exit status. Every event of a real `wphx check`, `build`, `test` or `dev`
+and exit status: published generations count 1, 2, 3, and so on, a failed
+rebuild keeps the generation that was published last, and a page is reloaded
+only for a service that is ready. Every event of a real `wphx check`, `build`, `test` or `dev`
 run is checked this way where it is read by `Runtime.command` and `DevSession`
 in `scripts/scaffold/test-plugin-production.py` (which the scaffold, plugin,
 Recipe Cards, hook and lifecycle checks share; `dev` with and without the
@@ -1786,6 +1790,10 @@ each note with its own `source`:
   wphx is still 0.0.0 and unpublished. Before, every diagnostic had a
   `source`, with `line` 1 and `column` 0. Now `source` is optional, `column`
   and `endColumn` are 1 or more, `origin` is required, and `notes` is new.
+  Later, also before the first release, `policySha256` and `reportSha256` of
+  the PHP checks became `policyDigest` and `reportDigest`, as the other digests
+  are named, and the schema lost the commands, fields and values that wphx
+  never sends, such as the service kind `nextjs`.
 
 `packages/cli/scripts/test-diagnostic-positions.py` checks this: Haxe output
 written by hand, read by the parser on the Haxe interpreter, messages written
