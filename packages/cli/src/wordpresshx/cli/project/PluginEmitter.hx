@@ -93,12 +93,16 @@ class PluginEmitter {
 	/**
 		Validate the complete plugin file set and render its plan and emission
 		receipts. `blockFiles` is empty for the PHP quality gate, which checks
-		PHP only, and holds every block's files for publication. `externPhp`
-		are the files of the plan's option of that name.
+		PHP only, and holds every block's files for publication; `licenses` are
+		those of the packages in the blocks' scripts. `externPhp` are the files
+		of the plan's option of that name.
 	**/
-	public static function assemble(plan:PluginPlan, php:PluginPhpEmission, externPhp:Array<ExternPhpFile>,
-			blockFiles:Array<PluginEmittedFile>):PluginEmission {
-		final files = php.files.concat(blockFiles);
+	public static function assemble(plan:PluginPlan, php:PluginPhpEmission, externPhp:Array<ExternPhpFile>, blockFiles:Array<PluginEmittedFile>,
+			licenses:Array<String>):PluginEmission {
+		final haxe = php.privateRuntime != null || php.markup != null || blockFiles.length > 0;
+		final files = php.files.concat(blockFiles).concat([
+			LicenseNotices.file(plan.name, plan.license, haxe, blockFiles.length > 0, licenses)
+		]);
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
 		final planBytes = Buffer.from(ScaffoldJson.document(ScaffoldJson.object([
@@ -426,6 +430,20 @@ class PluginEmitter {
 		]);
 	}
 
+	/** The files that the editor build publishes for these blocks and the plan's editor entries. **/
+	public static function blockFiles(plan:PluginPlan, blocks:Array<PluginEditorBlock>):Array<String> {
+		return [
+			for (block in blocks)
+				"blocks/" + block.slug + "/block.json"
+		].concat([
+			for (block in blocks)
+				if (block.style != null) "blocks/" + block.slug + "/" + PluginEditorBuild.BLOCK_STYLE
+		])
+			.concat(blocks.length == 0 ? [] : [PluginEditorBuild.EDITOR_ASSET, PluginEditorBuild.EDITOR_SCRIPT])
+			.concat(plan.editor.length == 0 ? [] : [PluginEditorBuild.EXTENSIONS_ASSET, PluginEditorBuild.EXTENSIONS_SCRIPT])
+			.concat(Lambda.exists(plan.blocks, block -> block.viewScript != null) ? [PluginEditorBuild.VIEW_ASSET, PluginEditorBuild.VIEW_SCRIPT] : []);
+	}
+
 	static function validate(files:Array<PluginEmittedFile>, plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, markup:Null<PluginMarkupCompilation>,
 			blocks:Array<PluginEditorBlock>, withBlockFiles:Bool):Void {
 		final expected = runtime == null
@@ -453,21 +471,7 @@ class PluginEmitter {
 		if (actualMarkupFiles.join("\n") != expectedMarkupFiles.join("\n")) {
 			invalid("markup class file inventory differs from the reflaxe.php compilation");
 		}
-		final expectedBlockFiles = withBlockFiles ? [
-			for (block in blocks)
-				"blocks/" + block.slug + "/block.json"
-		].concat([
-			for (block in blocks)
-				if (block.style != null) "blocks/" + block.slug + "/" + PluginEditorBuild.BLOCK_STYLE
-		])
-			.concat(blocks.length == 0 ? [] : [PluginEditorBuild.EDITOR_ASSET, PluginEditorBuild.EDITOR_SCRIPT])
-			.concat(plan.editor.length == 0 ? [] : [PluginEditorBuild.EXTENSIONS_ASSET, PluginEditorBuild.EXTENSIONS_SCRIPT])
-			.concat(Lambda.exists(plan.blocks, block -> block.viewScript != null) ? [PluginEditorBuild.VIEW_ASSET, PluginEditorBuild.VIEW_SCRIPT] : []) : [];
-		// Beside the scripts that contain npm packages, their licenses.
-		final licenses = withBlockFiles && Lambda.exists(files, file -> file.relativePath == ProjectPackages.LICENSES);
-		if (licenses) {
-			expectedBlockFiles.push(ProjectPackages.LICENSES);
-		}
+		final expectedBlockFiles = withBlockFiles ? blockFiles(plan, blocks) : [];
 		final actualBlockFiles = [for (file in files) if (file.lane == BlockAsset) file.relativePath];
 		actualBlockFiles.sort(compareText);
 		expectedBlockFiles.sort(compareText);
@@ -481,7 +485,7 @@ class PluginEmitter {
 			}
 			paths.set(file.relativePath, true);
 			// The editor build validated the official bundle and asset file; only their paths are checked here.
-			if (file.lane != BlockAsset) {
+			if (file.lane != BlockAsset && file.lane != Notices) {
 				if (StringTools.endsWith(file.relativePath, ".php")) {
 					if (!StringTools.startsWith(file.bytes.toString("utf8"), "<?php\n")) {
 						invalid("generated plugin file is not ordinary PHP: " + file.relativePath);
@@ -504,8 +508,11 @@ class PluginEmitter {
 				}
 			}
 		}
-		if (runtime == null && files.length != expected.length + actualBlockFiles.length + actualMarkupFiles.length) {
-			invalid("plugin without private behavior must contain only its public PHP and block files");
+		if (countLane(files, Notices) != 1) {
+			invalid("a plugin must contain exactly one license file");
+		}
+		if (runtime == null && files.length != expected.length + actualBlockFiles.length + actualMarkupFiles.length + 1) {
+			invalid("plugin without private behavior must contain only its public PHP, block files and license file");
 		}
 		if (runtime != null
 			&& (countLane(files, PrivateClassmap) != 1

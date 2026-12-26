@@ -2,6 +2,7 @@ package wordpresshx.cli.project.development;
 
 import js.node.Buffer;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.project.LicenseNotices;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.project.PluginCompilationRegistry;
 import wordpresshx.cli.project.PluginEmitter;
@@ -28,22 +29,17 @@ class DevelopmentPlugin {
 		}
 		final relativeDirectory = wordpressRoot + "/" + plan.slug;
 		ProjectFiles.requireDirectory(context.bootstrap.root, relativeDirectory, "generated development plugin", "service-start");
-		// PHP and block.json are re-derived and compared byte for byte; the bundle files were validated when they were built.
+		// PHP and block.json are re-derived and compared byte for byte; the other files were validated when they were built.
 		final blocks = PluginCompilationRegistry.blocks(context.bootstrap.root);
 		final expected = new Map<String, Null<Buffer>>();
 		for (file in PluginEmitter.emitPhp(context, plan, blocks).files) {
 			expected.set(relativeDirectory + "/" + file.relativePath, file.bytes);
 		}
+		for (path in PluginEmitter.blockFiles(plan, blocks).concat([LicenseNotices.PATH])) {
+			expected.set(relativeDirectory + "/" + path, null);
+		}
 		for (block in blocks) {
 			expected.set(relativeDirectory + "/blocks/" + block.slug + "/block.json", Buffer.from(block.metadata, "utf8"));
-		}
-		if (blocks.length > 0) {
-			expected.set(relativeDirectory + "/" + PluginEditorBuild.EDITOR_SCRIPT, null);
-			expected.set(relativeDirectory + "/" + PluginEditorBuild.EDITOR_ASSET, null);
-		}
-		if (plan.editor.length > 0) {
-			expected.set(relativeDirectory + "/" + PluginEditorBuild.EXTENSIONS_SCRIPT, null);
-			expected.set(relativeDirectory + "/" + PluginEditorBuild.EXTENSIONS_ASSET, null);
 		}
 		final expectedFiles = [for (path in expected.keys()) path];
 		expectedFiles.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);

@@ -506,6 +506,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             "includes/register-adapters.php",
             "blocks/note/block.json",
             *EDITOR_FILES,
+            "third-party-licenses.txt",
         ]
         assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
         assert_public_plugin_permissions(plugin)

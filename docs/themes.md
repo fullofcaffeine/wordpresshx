@@ -11,7 +11,7 @@ wphx build                   # writes the theme and its ZIP, dist/quiet-notes.zi
 npm test                     # runs the theme's Haxe tests with wphx test
 ```
 
-Upload `dist/quiet-notes.zip` in Appearance > Themes > Add New Theme > Upload Theme, and activate it. The ZIP holds an ordinary classic theme: `style.css`, `functions.php`, `header.php`, `footer.php`, `comments.php`, `index.php`, `single.php`, `page.php` and the PHP classes of its markup. The server needs no Haxe or Node. `wphx dev` builds a theme, but does not activate it in its WordPress site yet.
+Upload `dist/quiet-notes.zip` in Appearance > Themes > Add New Theme > Upload Theme, and activate it. The ZIP holds an ordinary classic theme: `style.css`, `functions.php`, `header.php`, `footer.php`, `comments.php`, `index.php`, `single.php`, `page.php`, the PHP classes of its markup and `third-party-licenses.txt`. The server needs no Haxe or Node. `wphx dev` builds a theme, but does not activate it in its WordPress site yet.
 
 **What you write.** `src/quiet/notes/Site.hx` declares the theme. Each function that it names is in the markup package, `src/quiet/notes/markup/`:
 

@@ -10,8 +10,9 @@ set -euo pipefail
 #   api-content
 #             the content part of the project API test: blocks, the editor,
 #             markup, themes, post types, reads and translations
-#   agents    the AGENTS.md of a new plugin and a new theme: its code examples
-#             built as projects, its commands, its word limit
+#   agents    the AGENTS.md of a new plugin and a new theme, and the guide's
+#             pages: their code examples built as projects, their commands,
+#             their word limits
 #   editor    the editor entry test, the editor half of WordPress.plugin
 #   core      site and plugin production checks, npm packages in a project,
 #             generated-output integration

@@ -26,7 +26,17 @@ licence is compatible with the GPL.
    `private/wordpresshx/runtime/`, with its `_polyfills.php`. They are under the
    MIT licence
    ([text](evidence/licenses/haxe-4.3.7-LICENSE.txt)).
-4. **Work of others that you add.** It keeps its own licence and notices.
+4. **Parts of Genes and webpack**, in a plugin with a script for the browser:
+   Genes compiles the Haxe code to TypeScript, and webpack adds the code that
+   loads the script's modules. Both are under the MIT licence.
+5. **Work of others that you add**, such as npm packages. It keeps its own
+   licence and notices.
+
+`wphx` writes `third-party-licenses.txt` into the plugin or theme and its ZIP.
+The file names your licence and has the licence text of each project in groups 2
+to 4 whose code is in the files, and of each npm package in the scripts. The
+licence of an image, a stylesheet or a hand-written template that you add is not
+in it.
 
 HXX is syntax that the compiler removes. No HXX parser is in the built files.
 
@@ -38,8 +48,8 @@ WordPressHx gives no exception for that group today.
 
 ## What is missing
 
-- A plugin ZIP (`dist/<slug>.zip`) has no licence text and no notice for the
-  third group (`wordpresshx-sdk-101`).
+- If your licence is not the GPL and asks for its text or a copyright line in
+  each copy, the ZIP does not have it: the file names only the licence.
 - `private/wordpresshx/runtime-manifest.v2.json` lists the files of the private
   runtime with their licences. Nothing lists the other generated files by
   origin.
