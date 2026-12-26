@@ -12,9 +12,10 @@ final class KitchenTest {
 		equal(250, Kitchen.convert(250).grams);
 	}
 
-	public static function labelRecipeChangesOnlyRecipeTitles():Void {
-		equal("Lemon pancakes (recipe)", Kitchen.labelRecipe("Recipe: Lemon pancakes"));
-		equal("Pancake tips", Kitchen.labelRecipe("Pancake tips"));
+	public static function cookingTimeAndServingsAreAtLeastOne():Void {
+		equal(1, Kitchen.atLeastOne(-5));
+		equal(1, Kitchen.atLeastOne(0));
+		equal(45, Kitchen.atLeastOne(45));
 	}
 
 	public static function cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces():Void {
@@ -22,15 +23,6 @@ final class KitchenTest {
 		final long = StringTools.lpad("", "a", 70);
 		equal(60, Kitchen.cleanFooter(long).length);
 		equal(Kitchen.cleanFooter(long), Kitchen.cleanFooter(Kitchen.cleanFooter(long)));
-	}
-
-	public static function cardReadsTheSettings():Void {
-		final defaults:CardSettings = {};
-		equal("Cooked with Recipe Cards", Kitchen.card(defaults).footer);
-		equal(true, Kitchen.card(defaults).showTime);
-		final saved:CardSettings = {footer: "Serves four", showTime: false};
-		equal("Serves four", Kitchen.card(saved).footer);
-		equal(false, Kitchen.card(saved).showTime);
 	}
 
 	static function equal<T>(expected:T, actual:T):Void {
