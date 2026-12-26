@@ -15,7 +15,7 @@ builds again (unless only the text of line comments changed), but the
 generated plugin is usually the same bytes. After each
 rebuild, `wphx dev` compares what it built with the live generation:
 
-- the same plugin files, ZIP, plan and emission record: it writes nothing,
+- the same plugin files, ZIP, plan, emission record and source maps: it writes nothing,
   reports `build-published` with the reason `unchanged` and the live manifest
   digest, and asks for no reload;
 - the same plugin files, but another plan (an added comment line moves the

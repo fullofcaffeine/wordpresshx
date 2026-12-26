@@ -38,10 +38,11 @@ import wordpresshx.cli.project.development.HaxeLineComments.HaxeCommentScan;
 	  every file it compiles, and records byte ranges, but only in its range
 	  maps and artifact manifest, which wphx does not publish; the PHP it
 	  prints holds no position;
-	- Genes (the editor compile) reads raw text only for source maps,
-	  incremental module requests and its compile-server guards, none of
-	  which the editor compile uses or publishes; `@wordpress/scripts`
-	  writes the bundle's source map apart, and wphx does not publish it;
+	- Genes (the editor compile) reads raw text only for the source text in
+	  source maps, incremental module requests and its compile-server
+	  guards, none of which the editor compile uses. The source maps that
+	  wphx publishes (EditorSourceMap) have the lines and columns of tokens
+	  and no text;
 	- a project macro could read anything, so a project with one gives no
 	  identity: a Haxe file with the `macro` keyword, a build-macro metadata
 	  entry or `MacroType` (in the raw text of a file the scan refuses), a string that the

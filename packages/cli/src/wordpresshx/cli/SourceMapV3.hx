@@ -213,7 +213,8 @@ class SourceMapV3 {
 		Contract.require([for (_ in referencedSources.keys()) true].length == sourceFileIds.length, "Source Map silently inventories an unreferenced source");
 	}
 
-	function decodeVlqSegment(value:String):Array<Int> {
+	/** The numbers of one segment of a map's `mappings`, each relative to the one before it. */
+	public static function decodeVlqSegment(value:String):Array<Int> {
 		final result:Array<Int> = [];
 		var offset = 0;
 		while (offset < value.length) {

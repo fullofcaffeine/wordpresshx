@@ -808,12 +808,13 @@ the save was built.
 After each rebuild, `wphx dev` compares what it built with the live
 generation (whose bytes it first checks against the manifest):
 
-- **Same plugin files, ZIP, plan and emission record.** This is the usual
-  result of a comment or whitespace change. `wphx dev` writes nothing and
+- **Same plugin files, ZIP, plan, emission record and source maps.** This is
+  the usual result of a comment or whitespace change. `wphx dev` writes nothing and
   asks for no reload. It still reports `build-published`, with the reason
   `unchanged` and the live manifest digest.
-- **Same plugin files, but another plan or emission record.** For example, an
-  added comment line moves the source positions that the plan records.
+- **Same plugin files, but another plan, emission record or source map.** For
+  example, an added comment line moves the source positions that the plan and
+  the source maps record.
   `wphx dev` publishes, so diagnostics and source correlation keep the right
   positions, but it asks for no reload, because WordPress would load the
   same files.
@@ -10921,8 +10922,8 @@ Everything that the plugin does not need at run time stays out:
 - the [typed client](#calling-the-routes-from-typescript) of the REST routes,
   in `dist/<slug>-client/`;
 - Haxe source and tests;
-- source maps and the source index, which ADR-014 keeps in a separate debug
-  companion (not built yet); and
+- the source maps of the scripts, in `dist/<slug>-source-maps/`, which
+  [`wphx trace`](#the-haxe-line-of-an-error-in-the-browser) reads; and
 - any file that wphx does not own.
 
 The ZIP is made from the same in-memory generation that the build publishes,
@@ -11084,6 +11085,72 @@ asks the `update_plugins_<host>` filter for update data, so a self-hosted
 plugin must answer that filter; WordPressHx does not generate an updater. A
 plugin published in the WordPress.org directory would set
 `https://wordpress.org/plugins/<slug>/`.
+
+## The Haxe line of an error in the browser
+
+The browser runs one minified script, so an error in the editor names a place
+such as `editor.js?ver=1c0643854b431aa80cf1:1:3689`. Copy the complete error from
+the browser's console into a file, and run this in the project:
+
+```console
+wphx trace error.txt
+```
+
+It prints the error as it is, and under each line that is in a script of the
+plugin the place that it comes from:
+
+```text
+TypeError: Cannot read properties of undefined (reading 'label')
+    at edit (http://localhost:8080/wp-content/plugins/shop-charts/editor/editor.js?ver=1c0643854b431aa80cf1:1:3689)
+    => src/shop/charts/editor/ChartViews.hx:8:38
+
+First place in your code: src/shop/charts/editor/ChartViews.hx:8:38
+```
+
+- `wphx trace -` reads the error from standard input. The command reads the
+  stacks of Chrome, Firefox and Safari, needs no network, and changes no file.
+- A place can also be in a TypeScript file of the project, in an npm package
+  (`chart-kit/Sparkline.js:9:76 (npm package)`), or in WordPressHx, Genes or
+  Haxe itself. The last line names the first place in your own code.
+- Lines of WordPress and of other plugins stay without a place. A few places in
+  your scripts have no known source line, such as code that the bundler made;
+  the command says so.
+
+The places come from the source maps that every `wphx build`, and every save in
+`wphx dev`, writes to `dist/<slug>-source-maps/`. They are not in the plugin or
+its ZIP, and nothing in the script points to them, so a visitor cannot read
+them. They hold the paths and line numbers of your Haxe files and the names of
+your variables, but not the source text, and no path of your computer.
+
+The version in a script's address (`?ver=`) is made from the script's bytes. So
+`wphx trace` knows when the site runs another build than the last one here:
+
+- Another version: the command shows no place for that script, because it would
+  be a wrong one, and ends with `WPHX1301` (exit code 3). For a plugin that you
+  released, keep the folder with the maps of each release beside its ZIP, and
+  run `wphx trace error.txt --maps <that folder>`. This also works outside a
+  project. The lines are those of the source of that release.
+- No version, for example because a cache plugin removes it: the command shows
+  the places and says that it could not compare. A plugin that joins scripts
+  into one file changes the places, and the command cannot read them.
+- A Haxe file that changed since the build: the command says so, as the line can
+  be another one now. With `--maps` it does not compare.
+
+Without maps, before the first build, it ends with `WPHX1300`; `WPHX1302` is an
+empty or missing file, and `WPHX1303` a map that wphx did not write.
+
+The maps are ordinary Source Map v3 files. A browser's developer tools can load
+one by hand; that they do so by themselves in `wphx dev` is planned. Errors in PHP
+are not covered: the generated PHP is readable and names its functions after
+yours.
+
+`packages/cli/scripts/test-warm-editor.py` requires the same maps from
+`wphx dev` as from `wphx build`. `scripts/scaffold/test-npm-packages.py` makes
+real errors in the minified script of a plugin, in its Haxe, its TypeScript and
+an npm package, and compares each place with the text of the source file.
+
+The next two commands are older ones, for a stack and a source index that this
+repository's own fixtures write; `wphx build` writes no such index.
 
 ## PHP trace command
 
