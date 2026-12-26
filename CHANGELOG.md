@@ -297,6 +297,8 @@ All notable project changes will be recorded here once versioning policy is acce
   `(postId:Int, post:HookPost, update:Bool) -> Void` and was `(postId:Int) -> Void`. A callback takes the first ones, so
   registrations compile as before. Code that writes the type of such a field, as in
   `final saved:ActionHook<(postId:Int) -> Void> = CoreHooks.savePost;`, does not: leave the type out.
+- The build tools of `wphx build` and `wphx dev` have serialize-javascript 7.1.5 and domutils 4.1.2, which fix three
+  known high advisories. The bundles they make did not change. The next `wphx` build installs them.
 - `Posts.find` in a callback on a filter that WordPress runs while it makes the address of the same post, such as
   `CoreHooks.postTypeLink`, no longer runs until PHP has no memory: the post's `link` is `""` there.
 - `wphx dev` no longer fails with "WPX6111: duplicate block registration" from the second or third save on. Plugins
@@ -311,6 +313,8 @@ All notable project changes will be recorded here once versioning policy is acce
 - `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
   libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
   with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin is gone too.
+- The commit hook no longer commits Haxe that Haxe Formatter 1.18.0 broke. A file whose markup the formatter would
+  take apart stays as its author wrote it, and the commit stops and names the form to write.
 
 ### Release status
 

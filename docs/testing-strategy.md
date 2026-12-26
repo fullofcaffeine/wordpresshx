@@ -639,7 +639,7 @@ attempt has a time limit (120 s by default), and the helper makes at most three
 attempts, 10 s apart. When all three fail, its last line is
 `network fetch failed after 3 attempts: <command>`. `scripts/ci/test-fetch.sh`
 tests the helper. A Python check that downloads pinned upstream files calls
-`scripts/lib/upstream_download.py`, which also makes three attempts, 10 s apart,
+`scripts/lib/upstream_download.py`, which makes five attempts in about two minutes,
 but only after an error that can pass (HTTP 429 or 5xx, a timeout, a connection
 or DNS error); the check then compares the bytes with its pin once.
 `scripts/ci/test-upstream-download.py` tests it. A command that checks behavior never goes through the helper,
