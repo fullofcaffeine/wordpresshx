@@ -175,12 +175,12 @@ PY
 )"
 
 # Same-priority order. Each plugin registers two callbacks on its own filter,
-# <slug with underscores>_order, at one priority, and each appends its mark to
+# which the expected order names, at one priority, and each appends its mark to
 # the value. WordPress runs the callbacks of one priority in the order
 # add_filter added them. Apply both filters; then replace the first plugin
 # with its build whose hooks list names the two callbacks in the other order,
 # and apply them again.
-order_hooks=("${first_slug//-/_}_order" "${second_slug//-/_}_order")
+read -r -a order_hooks <<<"$(python3 -c 'import json, sys; print(*json.loads(sys.argv[1])["declared"])' "${expected_order}")"
 "${compose[@]}" cp "${repository_root}/scripts/scaffold/plugin-hook-order-wordpress.php" \
   wordpress-mariadb:/opt/wordpresshx/plugin-hook-order-wordpress.php >&2
 declared_order_json="$("${compose[@]}" exec --no-TTY wordpress-mariadb php \
