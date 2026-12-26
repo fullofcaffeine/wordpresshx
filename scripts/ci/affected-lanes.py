@@ -343,7 +343,9 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (
         (
             "scripts/profiles/test-profile-haxe.sh",
+            "scripts/lint/format-haxe-files.sh",
             "scripts/lint/hx-format-guard.sh",
+            "scripts/lint/test-format-haxe-files.sh",
             "scripts/php-quality/test-production.sh",
             "scripts/runtime-support/test.sh",
             "scripts/runtime-support/test-php-matrix.sh",
