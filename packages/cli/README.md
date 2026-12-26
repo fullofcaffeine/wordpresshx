@@ -4024,9 +4024,10 @@ it.
 The editor compile types the views with every browser HXX catalog of the
 `wp70-release` profile in `packages/gutenberg` (each
 `wp70-release.<id>.browser-hxx.json` beside the base catalog): today the base
-catalog (`Button`, `Notice`), `static-block` (`PlainText`, `ToggleControl`),
-`editor-plugin` and `data-store` (`PanelBody`, `ToggleControl`,
-`PluginSidebar`, `PluginSidebarMoreMenuItem`). So a block's `edit` view may
+catalog (`Button`, `Notice`), `static-block` (`PlainText`, `ServerSideRender`,
+`ToggleControl`), `editor-plugin` and `data-store` (`PanelBody`,
+`PluginDocumentSettingPanel`, `PluginSidebar`, `PluginSidebarMoreMenuItem`,
+`SelectControl`, `TextControl`, `ToggleControl`). So a block's `edit` view may
 use a `ToggleControl`, and `__`
 from `wordpress.hx.gutenberg.i18n.I18n`, as the dynamic block of the blocks
 lane does. Catalogs that admit the same component agree on its Haxe type,
@@ -6444,8 +6445,8 @@ shape, and server HXX writes it by its own type, so `{post.link}` in
 `href` goes through `esc_url` and `{post.content}` is written as it is
 (`fixtures/server-hxx`: `TodoCard.linked` and `linkedList` for records,
 `linkedCard` for a record class). A [loader's result](#links-in-a-loaders-result) may hold a
-`ValidatedUrl`; settings and attributes hold no such field. `wphx dev` with a markup package
-is untested. `scripts/scaffold/test-plugin-markup.py` checks
+`ValidatedUrl`; settings and attributes hold no such field.
+`scripts/scaffold/test-plugin-markup.py` checks
 byte-identical builds, the hand-reviewed goldens in `test/plugin-markup`, the
 compile-negative cases (unsupported markup code, stock code that uses the
 package, a callback signature that differs between the two compiles, and a
@@ -6675,8 +6676,7 @@ The plan reader rechecks a rewritten plan, and the reflaxe.php compile
 of the markup package checks the function again, so an `#if` that makes it
 return a `String` there fails as [`WPHX7005`](#wphx7005) at the function. Limits: the
 intro is the only server HXX on the page; the fields still render through the
-Settings API, so a page whose whole body is HXX is not available; and `wphx
-dev` with an intro is untested.
+Settings API.
 
 With `load` beside `intro`, the intro also takes the result of a loader, a
 function of the private runtime that may read WordPress, after the settings
@@ -6803,7 +6803,7 @@ Limits: only these entry points, and an admin notice's message function
 initializers have no adapter and cannot read them. Only text and checkbox
 settings exist, with no description, sections, custom slug, menu title, or
 capability. Settings cannot be written from Haxe, and markup code reads them
-only as a parameter. `wphx dev` with settings is untested.
+only as a parameter.
 `packages/cli/scripts/test-project-api.py` checks the recorded plan, the
 positioned compile errors about settings (also the private compile's and
 the plan check's), and, against stand-ins for the WordPress functions, the generated
@@ -8787,7 +8787,7 @@ which WordPress treats as a visitor. `benchmarks/measure-costs.py` compares
 routes that read blog posts, pages and the site's name with hand-written PHP
 there.
 
-Limits: two site options; no users or comments; and `wphx dev` with the API is untested.
+Limits: two site options, and no users or comments.
 The plugin's own post types, their post meta and their terms have the reads
 of the next section.
 
@@ -9130,8 +9130,7 @@ other WP_Query argument, and no way to pass one: any raw argument could
 change what the typed result reads, so each waits for a typed option or a
 reviewed boundary (`wordpresshx-g4.4`); a post type class is not a REST answer
 or a loader result yet (`wordpresshx-khj.1.88`), so a route or a loader
-copies the fields it needs into a record of its own, as the examples do;
-and `wphx dev` with these reads is untested.
+copies the fields it needs into a record of its own, as the examples do.
 
 ### The author, excerpt and image: `with`
 
@@ -11109,8 +11108,10 @@ TypeError: Cannot read properties of undefined (reading 'label')
 First place in your code: src/shop/charts/editor/ChartViews.hx:8:38
 ```
 
-- `wphx trace -` reads the error from standard input. The command reads the
-  stacks of Chrome, Firefox and Safari, needs no network, and changes no file.
+- `wphx trace -` reads the error from standard input. The command needs no
+  network, and changes no file. It reads stacks as Chrome and Node write them,
+  and the form `name@address:line:column` of Firefox and Safari. The tests have
+  no error from a real Firefox or Safari.
 - A place can also be in a TypeScript file of the project, in an npm package
   (`chart-kit/Sparkline.js:9:76 (npm package)`), or in WordPressHx, Genes or
   Haxe itself. The last line names the first place in your own code.
@@ -11144,10 +11145,10 @@ empty or missing file, and `WPHX1303` a map that wphx did not write.
 **In `wphx dev` you need no command.** The site's copy of the plugin tells the
 browser's developer tools where the map is, and there the map has the text of
 your Haxe and TypeScript files. So the console shows `ChartViews.hx:8:10` where it
-showed `editor.js:1:3590`, a click opens the Haxe file, and you can set a
-breakpoint in it. Code of npm packages and of WordPressHx is marked as code that
-is not yours, so the tools fold it. `build/` and the ZIP have no part of this.
-The browser reads the map only while its developer tools are open.
+showed `editor.js:1:3590`. Code of npm packages and of WordPressHx is marked as
+code that is not yours. `build/` and the ZIP have no part of this. We looked at
+the console in Chromium; the tests check the script and the map that the site
+serves, not a browser's tools.
 
 The maps are ordinary Source Map v3 files. Errors in PHP are not covered: the
 generated PHP is readable and names its functions after yours.
