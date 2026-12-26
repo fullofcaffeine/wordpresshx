@@ -380,7 +380,11 @@ that do not depend on each other run through `run_checks` in
 `scripts/lib/parallel_checks.py`, which reports every check that fails. A check
 that measures time or memory runs alone. `haxe (examples)` builds the example plugins with
 `wphx`, those that do not depend on each other at the same time, and checks
-them in WordPress. `haxe (editor-dev)`,
+them in WordPress. `haxe (current-wordpress)` runs the Recipe Cards check in
+the current WordPress release, 7.2 (`test-first-vertical.sh --current-wordpress`);
+all other lanes use 7.0. For a new release, change the image
+`wordpressCurrentPhp84` in `docker/images.lock.json` and
+`docker/wordpress/compose.current.yml`. `haxe (editor-dev)`,
 `haxe (dev-warm)`, `haxe (dev-saves)`, `haxe (dev-bundle-1)`,
 `haxe (dev-bundle-2)` and `haxe (dev-php)` build `wphx` once each and run the checks of `wphx dev` that need no Docker.
 `haxe (dev-bundle-1)` and `haxe (dev-bundle-2)` each run one part of

@@ -116,6 +116,7 @@ if [[ "${floor_lane}" == "true" ]]; then
     --env WORDPRESS_DEBUG=1 \
     --mount "type=volume,src=${floor_volume},dst=/var/www/html" \
     --mount "type=bind,src=${repository_root}/docker/wordpress/install.php,dst=/opt/wordpresshx/install.php,readonly" \
+    --mount "type=bind,src=${repository_root}/docker/wordpress/editor-preferences.php,dst=/opt/wordpresshx/editor-preferences.php,readonly" \
     "${floor_image}" >/dev/null
   # The floor WordPress is replaced below; only its complete wp-config.php is kept.
   wait_for_wordpress 120 runtime_exec
