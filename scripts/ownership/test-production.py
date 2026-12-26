@@ -311,6 +311,7 @@ def run(runtime_root: Path) -> dict[str, object]:
                 ),
             )
             assert_current(project)
+            assert not (project / LOCK_RELATIVE.parent).exists(), f"{point} left a work folder"
         # A write that fails leaves everything as it was, without a lock.
         root, project = case_root(evidence, "caught-forget-deleted")
         materialize_current(project)
@@ -631,6 +632,20 @@ def run(runtime_root: Path) -> dict[str, object]:
         before = snapshot(project)
         runtime.invoke(project, "recover", expected=3)
         assert snapshot(project) == before
+
+        # What a wphx leaves that was stopped before its journal, once its lock is deleted: the next publish removes it.
+        root, project = case_root(evidence, "leftover-work-folder")
+        materialize_current(project)
+        write_file(project, LOCK_RELATIVE.parent / ("a" * 64) / "stage/plugin.php", b"half written")
+        runtime.invoke(
+            project,
+            "publish",
+            publish_args(
+                "fixtures/ownership/valid/next.generated-files.json", make_stage(root, "next"), evidence
+            ),
+        )
+        assert_next(project)
+        assert not (project / LOCK_RELATIVE.parent).exists()
 
         def mutated_manifest(mutator) -> bytes:
             document = copy.deepcopy(json.loads(CURRENT_MANIFEST.read_text()))

@@ -30,10 +30,7 @@ class OwnershipPreflight {
 		for (relative in [lockPath, journalPath, temporaryPath]) {
 			if (ProjectFiles.exists(bootstrap.root, relative)) {
 				if (ProjectFiles.exists(bootstrap.root, journalPath)) {
-					throw new CliFailure("WPHX1030", "another wphx writes the built files now, or was stopped while it did", 3, "ownership-publish", relative,
-						[
-							"Wait for the other wphx. If none runs in this project, run `wphx build`: it repairs the built files first."
-						]);
+					throw writing("WPHX1030", relative);
 				}
 				throw locked("WPHX1030", relative);
 			}
@@ -75,32 +72,65 @@ class OwnershipPreflight {
 		}
 	}
 
-	/** An error of `ArtifactOwner`, with a fix that works when its reader follows it to the letter. */
+	/**
+		An error of `ArtifactOwner`, with a fix that works when its reader
+		follows it to the letter. The status is 3, a file that needs a repair,
+		except for a fault of the computer (6) and a failed build check (5).
+	**/
 	public static function failure(context:ProjectContext, code:String, failure:OwnershipFailure):CliFailure {
+		final root = context.bootstrap.root;
+		final layout = OwnershipPaths.resolve(context.bootstrap).layout;
 		final path = failure.relativePath;
-		if (path != null) {
-			switch failure.code {
-				case "modified-owned-file":
-					return changed(code, path);
-				case "orphan-lock" | "ownership-locked":
-					return locked(code, path);
-				case "unowned-collision" | "concurrent-collision":
-					// The file is in the way of the build: a hand-made ZIP at dist/<slug>.zip, or a built file whose record was deleted.
-					final record = OwnershipPaths.resolve(context.bootstrap).layout.manifestPath;
-					return new CliFailure(code, failure.message, 3, "ownership-publish", path,
-						["Move or delete the file that wphx does not own at this path, then rerun; nothing was published.",
-						"If an earlier build made it, the record of that build, "
-						+ record
-						+ ", was deleted. Then delete everything that it built in "
-						+ builtFolders(context)
-						+ "."], failure);
-				case _:
-			}
+		final interrupted = ProjectFiles.exists(root, layout.transactionRoot + "/journal.json");
+		final built = builtFolders(context);
+		final general = "Run `wphx doctor`: it checks the built files. If it finds nothing, delete everything that wphx built in "
+			+ built
+			+ ", and build again.";
+		function error(status:Int, fixes:Array<String>):CliFailure {
+			return new CliFailure(code, failure.message, status, "ownership-publish", path, fixes, failure);
 		}
-		return new CliFailure(code, failure.message, 3, "ownership-publish", path, [
-			"Run `wphx doctor`: it checks the built files. If it finds nothing, delete everything that wphx built in " + builtFolders(context) +
-			", and build again."
-		], failure);
+		switch failure.code {
+			case "unsupported-platform" | "unsupported-filesystem" | "cross-device-root" | "cross-device-rename" | "publication-failed" | "filesystem-write" |
+				"filesystem-inspection":
+				return error(6, [
+					"Check that the disk is not full, that you may write in " + built + ", and that both are on one local disk. Then run the command again."
+				]);
+			case "ownership-locked" | "orphan-lock" if (path != null):
+				return interrupted ? writing(code, path) : locked(code, path);
+			case _ if (interrupted):
+				// The repair of an interrupted write failed itself, so no command can finish it.
+				return error(3, ["wphx cannot finish this interrupted write. Delete everything that wphx built in "
+					+ built
+					+ ", with the folder "
+					+ layout.transactionRoot
+					+ ", and build again."]);
+			case "validator-failed" | "staged-mismatch":
+				return error(5, [general]);
+			case "modified-owned-file" if (path != null):
+				return absent(Path.resolve(root, path)) ? error(3, ["The file was deleted while the command ran: run it again."]) : changed(code, path);
+			case "unowned-collision" | "concurrent-collision":
+				// The file is in the way of the build: a hand-made ZIP at dist/<slug>.zip, or a built file whose record was deleted.
+				final fixes = [
+					"Move or delete the file that wphx does not own at this path, then rerun; nothing was published."
+				];
+				if (!ProjectFiles.exists(root, layout.manifestPath)) {
+					fixes.push("If an earlier build made it, the record of that build, "
+						+ layout.manifestPath
+						+ ", was deleted. Then delete everything that it built in "
+						+ built
+						+ ".");
+				}
+				return error(3, fixes);
+			case _:
+				return error(3, [general]);
+		}
+	}
+
+	/** A lock and a journal: a wphx is in the middle of a write, or was stopped there. The next build finishes or undoes it. */
+	static function writing(code:String, path:String):CliFailure {
+		return new CliFailure(code, "another wphx writes the built files now, or was stopped while it did", 3, "ownership-publish", path, [
+			"Wait for the other wphx. If none runs in this project, run `wphx build`: it repairs the built files first."
+		]);
 	}
 
 	/** wphx never overwrites or deletes a built file that was changed by hand. */
