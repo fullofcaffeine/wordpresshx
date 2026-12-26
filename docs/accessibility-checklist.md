@@ -12,7 +12,7 @@ the focus shows. The steps below ask whether a person can do the work.
 
 Build a plugin with an admin page, such as the one in
 [Admin pages](../packages/cli/README.md#admin-pages), and the Recipe Cards
-example (`examples/first-vertical`), which has a settings page and two blocks.
+example (`examples/first-vertical`), which has a settings page and three blocks.
 Start the site with `wphx dev`, or install the ZIPs in WordPress 7.0. Judge the
 plugin's own part of each screen, not WordPress's menu and toolbar.
 
@@ -31,8 +31,11 @@ Do not look at the screen.
 - [ ] Settings page: change a field and save. Write down whether "Settings
   saved." is read. WordPress prints that notice without a role on every
   settings page.
-- [ ] Block editor: insert a Recipe card, change its dish and its time, and
-  turn its switch on. Each control is named, and you know the new value.
+- [ ] Block editor: write a recipe, and set its cooking time and its switch in
+  the Recipe details panel. In a post, insert a Recipe card and choose the recipe.
+  Correct its cooking time there and save: the new time is read without a search
+  for it.
+  Each control is named, and you know the new value.
 - [ ] Public page: the card's headings and texts make sense in the order in
   which they are read.
 
