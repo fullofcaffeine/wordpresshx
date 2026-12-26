@@ -1237,8 +1237,8 @@ class PluginEditorBuild {
 		WordPress package request to (its `mappings`). The mappings are
 		written by hand; the profile checks only that each handle exists in
 		WordPress 7.0. For wp70-release these are react, react-dom, react-jsx-runtime,
-		wp-api-fetch, wp-block-editor, wp-blocks, wp-components, wp-data, wp-editor,
-		wp-element, wp-i18n, wp-plugins and wp-server-side-render, all
+		wp-api-fetch, wp-block-editor, wp-blocks, wp-components, wp-core-data, wp-data,
+		wp-editor, wp-element, wp-i18n, wp-plugins and wp-server-side-render, all
 		registered by WordPress 7.0.
 	**/
 	static function admittedHandles(sdk:String):Array<String> {

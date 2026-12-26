@@ -108,7 +108,8 @@ range or a `file:` path (`WPHX1013`).
 ### Install `wphx` from its npm package
 
 The package is not on any registry yet. This makes it from the `wphx` that the
-build above wrote, and installs it:
+build above wrote, and installs it. `pack.sh` needs a Git checkout, because it
+packs only files that Git tracks:
 
 ```bash
 bash packages/cli/scripts/pack.sh "$HOME"      # prints the path of the .tgz file
@@ -338,8 +339,8 @@ WordPress/PHP requirements, version, author, license, and `Update URI: false`
 (see [Updates and the Update URI header](#updates-and-the-update-uri-header))
 from the authenticated project identity and exact profile. An inline typed
 options object overrides only metadata that differs from convention. `check`
-validates the complete private generation without writing; `build` atomically
-publishes three readable PHP files plus an installable plugin ZIP,
+validates the complete private generation without writing; `build` publishes
+three readable PHP files plus an installable plugin ZIP,
 `dist/<slug>.zip` (see
 [Installable plugin ZIP](#installable-plugin-zip)); and plain `dev` reuses the
 same transaction through the managed Haxe compile server, starts an exact
@@ -874,8 +875,8 @@ than its output still describe the generation `wphx dev` last published:
 - `build/wordpress/.wphx/php-quality.json`, the PHP quality report;
 - the ownership manifest `build/wordpress/_GeneratedFiles.json`.
 
-The next publish rewrites them, and so does `wphx build`. `wphx build`,
-`check` and the first build of `wphx dev` always publish.
+The next publish rewrites them, and so does `wphx build`. `wphx build` and the
+first build of `wphx dev` always publish; `wphx check` never does.
 `packages/cli/scripts/test-dev-unchanged-publish.py` checks the three cases.
 
 A save that changes only the text of `//` comments, and adds or removes no
@@ -1043,9 +1044,10 @@ it waits for the background check, which must keep the server.
 servers of the other compiles, and checks a slow start of one, Ctrl-C
 during it, and a signal that ends no step of the build.
 
-Before every build, wphx runs the checks of `wphx doctor`: `haxe`, `npm` and
-`lix` on PATH must report the versions of the project lock, and the published
-files must still be the bytes wphx owns. Each of those three tools is a Node
+Before every build, wphx runs the checks of `wphx doctor`: `haxe` and `lix` on
+PATH must report the versions of the project lock, `npm` must be there (outside
+the [supported range](#node-and-npm-versions) it only gives a warning), and the
+published files must still be the bytes wphx owns. Each of those three tools is a Node
 program when installed with npm, so starting them costs 0.6 to 1.1 s on a
 busy machine. `wphx dev` checks the tool versions for its first build and
 keeps a passing result for the session. It checks them again only after a
@@ -1063,9 +1065,11 @@ build. `wphx build`, `check` and `doctor` check once per command, as before.
 `packages/cli/scripts/test-dev-doctor.py` counts the `--version` calls.
 
 External service trees are owned as one unit: POSIX
-uses an SDK sentinel and process group, while Windows uses a packaged native
+uses an SDK sentinel and process group, while Windows uses a native
 adapter with a private hidden console that assigns the still-suspended service
-to a kill-on-close Job Object before user code starts. Graceful shutdown is
+to a kill-on-close Job Object before user code starts. Only the CI test for
+Windows builds that adapter: `wphx` does not contain it, because it does not
+build projects on Windows outside WSL 2 yet. Graceful shutdown is
 bounded and the forced path never uses `taskkill` or a stored service PID.
 The focused hosted Windows corpus passes normal shutdown, forced cleanup of an
 ignoring descendant, rapid root replacement, abrupt supervisor loss, port and
@@ -1948,7 +1952,7 @@ sometimes, as in `minutes: found ?? throw "none"`, compiles.
 `WordPress.plugin`, `tr`, `trn` and the other compile-time parts of the
 project API report each mistake as a Haxe error at the place in your source
 to change. Each of these errors has a stable code from `WPHX7000` to
-`WPHX7999`, a problem that names what you wrote, and one fix with your own
+`WPHX8999`, a problem that names what you wrote, and one fix with your own
 names in it:
 
 ```text
@@ -2004,7 +2008,9 @@ is long, this paragraph. `WordPress.plugin` takes `name`, `description`, `versio
 | `WPHX77nn` | the markup package |
 | `WPHX7800`-`WPHX7849` | activation, deactivation and uninstall |
 | `WPHX7850`-`WPHX7899` | translations: `tr` and `trn` |
-| `WPHX79nn` | the program that `wphx test` runs |
+| `WPHX7900`-`WPHX7919` | the program that `wphx test` runs |
+| `WPHX7920`-`WPHX7999` | posts, post types, post meta and taxonomies |
+| `WPHX80nn` | themes |
 
 The plugin plan in `WPHX7005` is what `WordPress.plugin` records while Haxe
 types the project; wphx generates the plugin's PHP from it and compiles the
@@ -2020,8 +2026,8 @@ expected message uses a word for WordPressHx internals, or when code in
 `project-api` reports an error through Haxe's `Context` itself instead of
 through an entry of `PluginErrors`.
 
-Three fixes name two actions, because either one is right depending on what
-the code is for. [`WPHX7209`](#wphx7209): remove the route if it repeats the
+Some fixes name two actions, because either one is right depending on what
+the code is for. Examples: [`WPHX7209`](#wphx7209): remove the route if it repeats the
 one above it, or give it another path if it should answer other requests.
 [`WPHX7218`](#wphx7218): add the value to the path if the handler reads it from
 the URL, or remove the parameter if it does not need it.
@@ -2769,8 +2775,8 @@ Checks: `packages/cli/scripts/test-project-api.py` registers every
 `CoreHooks` field with the same checks as a declared contract, compares
 hand-picked contracts with rows written by hand from the docblocks, checks
 the compile errors above, and compiles two re-declared core hooks with their
-warnings. `scripts/wordpress-hooks/test.sh`, its own step of the compiler
-lane with a six-minute limit, does three things:
+warnings. `scripts/wordpress-hooks/test.sh <wphx.js>`, its own step of the CI
+job `haxe (examples)` with a six-minute limit, does three things:
 
 - It checks the generator's rules on a small hand-written source tree and
   runs `generate.sh --check`.
@@ -3054,7 +3060,8 @@ Limits:
   `easy-digital-downloads`, cannot fire them (`wordpresshx-khj.1.138`). Nor can a plugin run a filter of
   WordPress, such as `the_content`; `Posts.renderedContent` does that for a post.
 - The arguments and names have the limits of every
-  [declared contract](#declared-hooks): no objects, no arrays, and no `/`, `-` or `.`.
+  [declared contract](#declared-hooks): no objects and no arrays, and a name has lowercase letters, digits
+  and `_`, with a single `/`, `-` or `.` only between two of them.
 
 ## REST routes
 
@@ -4083,7 +4090,7 @@ base catalog's packages and JSX runtime, React and ReactDOM, and every handle a
 catalog maps a WordPress package to. For `wp70-release` these are `react`,
 `react-dom`, `react-jsx-runtime`,
 `wp-api-fetch` (for `Rest.use` and `Rest.call`), `wp-block-editor`,
-`wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
+`wp-blocks`, `wp-components`, `wp-core-data`, `wp-data`, `wp-editor`,
 `wp-element`, `wp-i18n`, `wp-plugins` and `wp-server-side-render` (for
 `ServerPreview`); any other fails as `WPHX3504`.
 
@@ -4597,11 +4604,10 @@ title that is not a literal or has spaces at either end, an unknown option, a
 empty, repeated or invalid post type, and one store or onLoad function listed
 twice.
 
-Limits: `PluginSidebar` and `PluginSidebarMoreMenuItem` are the only editor
-SlotFills, and the sidebar has no icon option (the catalogs admit no other
-SlotFill and no icon prop yet); body strings are translated with `__` and the
-text domain written by hand (the editor half of `tr` is part of
-`wordpresshx-khj.1.9`); stores are checked for their type, not for their key;
+Limits: `PluginSidebar`, `PluginSidebarMoreMenuItem` and
+`PluginDocumentSettingPanel` are the only editor SlotFills, and the sidebar has
+no icon option (the catalogs admit no other SlotFill and no icon prop yet);
+stores are checked for their type, not for their key;
 editor stylesheets are not published (`WPHX3505`); and the store caveat
 above.
 
@@ -4613,7 +4619,7 @@ compile registers only the blocks and the editor extensions compile runs only
 the three entries, in order, with the sidebar's derived name, its translated
 title and its post types, and refuses the wrong types at the member;
 `scripts/scaffold/test-plugin-blocks.py` refuses a `PluginSidebar` in a block
-view and a block view that imports `@wordpress/core-data` (`WPHX3504`);
+view and a block view that imports `@wordpress/notices` (`WPHX3504`);
 `scripts/scaffold/test-plugin-dynamic-block.py` gives the blocks lane's plugin
 an `Editor.onLoad` entry and a sidebar beside its two blocks and checks, in
 WordPress 7.0, that the post editor loads the block script and the editor
@@ -4936,7 +4942,7 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   WordPress registers it once, deferred, and loads it on a page that shows one
   of those blocks. The compile keeps only what the functions use. A view
   script that depends on a block editor handle (`wp-block-editor`,
-  `wp-blocks`, `wp-components`, `wp-editor`, `wp-plugins` or
+  `wp-blocks`, `wp-components`, `wp-core-data`, `wp-editor`, `wp-plugins` or
   `wp-server-side-render`) fails the build as `WPHX3504`. **The view script
   is shared: on any page that shows one block with a view script, every
   view script function of the plugin runs**, also those of blocks the page
@@ -4961,8 +4967,9 @@ or `viewScript` in its `block.json`, no file, and the one-parameter adapter.
 
 Limits: `String`, `Int`, `Bool` and enum abstract attributes, and `String`,
 `Int` and `Bool` context values only; the
-limits of each part above; and no test covers `wphx dev` with blocks or
-editor entries.
+limits of each part above; and what `wphx dev` publishes for blocks and editor
+entries is checked (`packages/cli/scripts/test-dev-block-saves.py`), but not in a
+browser.
 
 What checks it:
 
@@ -6540,8 +6547,8 @@ site's language when a translation of the plugin has them, with the plugin
 slug as the text domain
 ([Translations](#translations-tr-and-trn)).
 
-The page's options object is optional; its fields are `title`, `sanitize`
-and `intro`.
+The page's options object is optional; its fields are `title`, `sanitize`,
+`intro` and `load`.
 
 - **`sanitize`** maps fields to public static methods `(value:T) -> T`, with
   `T` the field's type. WordPress calls the method before it stores a value
@@ -6947,14 +6954,10 @@ It is also the notice's condition: an empty message shows no notice.
   public static function connected(settings:SyncSettings):ServerMarkup {
       if (settings.account == "") {
           return Markup.empty();
-      } else {
-          return <span>Connected as <strong>{settings.account}</strong>. <a href="https://example.com/docs/sync">Setup guide</a></span>;
       }
+      return <span>Connected as <strong>{settings.account}</strong>. <a href="https://example.com/docs/sync">Setup guide</a></span>;
   }
   ```
-
-  Write both branches with `if`/`else`; the markup package does not compile
-  an `if` without `else` yet.
 
 A string is never printed as HTML: text is escaped, and only server HXX,
 which escaped every value it holds, is printed as markup. A message can be
@@ -7056,9 +7059,8 @@ Limits:
 - A link to one of the plugin's admin screens comes from
   `SettingsPage.url`, `PostTypes.listUrl` or `PostTypes.newUrl`, not from a
   literal (see [Links to the plugin's admin screens](#links-to-the-plugins-admin-screens)).
-  A literal link in server HXX starts with `https://`, `http://`, `/` or
-  `#`, so a hand-typed one is written from the site's root and breaks on a
-  site served from a subdirectory:
+  A hand-typed `/wp-admin/...` starts at the root of the domain, so it breaks
+  on a site served from a subdirectory:
 
   ```haxe
   // Before: the path and the page slug typed by hand.
@@ -7072,8 +7074,6 @@ Limits:
   save: it shows whenever its function returns a message. The result of an
   [admin page's action](#admin-pages) does, and WordPress already prints
   "Settings saved." on a settings page.
-- In the markup package, an `if` without `else` in the message function
-  fails with an unclear compile error (`wordpresshx-e3c.4`).
 - Notices in the block editor and with `wphx dev` are not checked.
 
 `packages/cli/scripts/test-project-api.py` checks the recorded plan, the
@@ -7471,8 +7471,8 @@ Limits:
   as `%20`.
 - `esc_url`'s own `clean_url` filter runs after the check, in every
   `esc_url` call of the site, and is outside it.
-- A loader cannot return a link, and a text notice outside the markup
-  package cannot hold one.
+- A loader cannot call these functions, and a text notice outside the markup
+  package cannot hold a link.
 
 `packages/cli/scripts/test-project-api.py` checks the compile errors (also
 for project code outside the package that markup calls, and a compile
@@ -8830,7 +8830,8 @@ which WordPress treats as a visitor. `benchmarks/measure-costs.py` compares
 routes that read blog posts, pages and the site's name with hand-written PHP
 there.
 
-Limits: two site options, and no users or comments.
+Limits: two site options, no comments, and of users only a post's author
+(`with: [Author]`).
 The plugin's own post types, their post meta and their terms have the reads
 of the next section.
 
@@ -9970,9 +9971,9 @@ site that is six hours behind UTC, and restores posts; it checks each refusal of
 in the same way, on a copy without its check.
 
 Limits: `NotAllowed` does not say which right is missing; no password, sticky post,
-comment status, menu order or page template; no read of a post's excerpt, author,
-parent or featured image, nor of the trash, nor of when a post was last
-changed (`wordpresshx-gpzp`); no writing of terms themselves, so a tag
+comment status, menu order or page template; no read of the excerpt as the author
+wrote it (`with: [RenderedExcerpt]` reads the one that WordPress shows) nor of the
+trash; no writing of terms themselves, so a tag
 that does not exist is refused and not created, of users or of
 options; `terms` only by slug; no write that puts a meta
 field back to having no stored value; the last write wins when two requests
@@ -10608,8 +10609,7 @@ Limits:
   specific archive files, `attachment.php`, a page template, or a post type's
   or term's own file: WordPress falls back to the slots above for them
   (`wordpresshx-5uw` adds a plugin's post types and taxonomies);
-- post fields are only those above: no excerpt, author, featured image or
-  terms, and no request values but the three above;
+- post fields are only those above: no excerpt, author or terms, and no request values but the three above;
 - `comments.php` is generated and writes core's comment list and form as they
   are: its markup is not the author's, and `wp_list_comments()` takes no
   arguments from the theme;
@@ -10942,9 +10942,11 @@ folder name. It holds exactly the files of the published plugin folder:
 - `private/wordpresshx/`, the compiled Haxe classes of the private runtime, its
   class map, and `runtime-manifest.v2.json`, the inventory that ADR-018 puts in
   every plugin;
-- `blocks/<name>/block.json` for each block, and `editor/editor.js` with
-  `editor/editor.asset.php`, the one editor script of all the plugin's blocks,
-  when the plugin declares blocks; and
+- `blocks/<name>/block.json` for each block, with its `style.css` when it has
+  one, and `editor/editor.js` with `editor/editor.asset.php`, the one editor
+  script of all the plugin's blocks, when the plugin declares blocks;
+- `editor/extensions.js` for editor entries and `view/view.js` for view
+  scripts, each with its asset file, when the plugin declares them; and
 - `third-party-licenses.txt`: the license that your declaration names, and the
   license text of each project whose code is in the plugin. WordPressHx is
   always there (GPL-2.0-or-later), because `wphx` writes a part of the PHP. A
