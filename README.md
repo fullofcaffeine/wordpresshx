@@ -13,7 +13,7 @@ In the plugin that we wrote both ways, the code is [1,771 model tokens instead o
 
 You or your agent write a plugin, a block or a classic theme once, in [Haxe](https://haxe.org): a typed language with a syntax close to TypeScript, and with HTML-like markup built in. `wphx build` turns it into an ordinary plugin ZIP: plain PHP, JavaScript and `block.json` that installs like any other. The server needs no Haxe and no Node. WordPress itself is not forked, patched or replaced.
 
-> **Pre-release, to evaluate only.** Checked end to end in WordPress 7.0, the only version tested. No package is published, so do not ship with it.
+> **Pre-release, to evaluate only.** The example plugin is checked end to end in WordPress 7.0 and in 7.2, the current release; all other checks run in 7.0 only. No package is published, so do not ship with it.
 
 <p align="center">
   <img src="docs/assets/recipe-card-demo.gif" width="800" alt="In the WordPress block editor, somebody types /recipe, inserts the Recipe card block, and chooses the recipe Lemon ricotta pancakes from its list. The card says: Ready in 35 minutes. They change the cooking time to 40 and press Save in the recipe, and the card says: Ready in 40 minutes.">
