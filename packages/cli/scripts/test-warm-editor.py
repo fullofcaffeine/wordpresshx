@@ -145,12 +145,13 @@ class Example:
     steps: list[Step]
 
 
-RECIPE_EDITOR = "src/recipe/cards/editor/RecipeEditor.hx"
+CARD_EDITOR = "src/recipe/cards/editor/CardEditor.hx"
+CARD = "src/recipe/cards/Card.hx"
 RECIPE_SITE = "src/recipe/cards/Site.hx"
 SIDEBAR_SITE = "src/todo/readiness/Site.hx"
 LAB_SITE = "src/todo/lab/Site.hx"
 
-VIEW_START = "final attributes = props.attributes;"
+VIEW_START = "final id = props.attributes.recipe;"
 # Haxe's own check finds the last one; for the other two it reads a copy of the function (NullCopies).
 NULLS = """
 \t\tfinal words = wordpress.hx.gutenberg.react.Hooks.useState((null : Null<Array<String>>));
@@ -168,32 +169,32 @@ EXAMPLES = [
         [
             Step("first request"),
             Step("the same source again"),
-            Step("a text in a block view", [Edit(RECIPE_EDITOR, 'tr("Dish name")', 'tr("Name of the dish")')]),
+            Step("a text in a block view", [Edit(CARD_EDITOR, 'tr("Choose a recipe")', 'tr("Choose one recipe")')]),
             Step(
                 "another text in the block view, within the same second",
-                [Edit(RECIPE_EDITOR, 'tr("Add 5 minutes")', 'tr("Add ten minutes")')],
+                [Edit(CARD_EDITOR, 'tr("Loading the recipes.")', 'tr("Loading every recipe")')],
                 same_second=True,
             ),
             Step("a block's title in the entry point", [Edit(RECIPE_SITE, 'title: "Recipe card",', 'title: "Recipe card, warm",')]),
             Step(
                 "a default in the attributes class",
-                [Edit("src/recipe/cards/Recipe.hx", 'public final dish = "Untitled dish";', 'public final dish = "A new dish";')],
+                [Edit(CARD, "public final recipe = 0;", "public final recipe = 1;")],
             ),
             Step(
                 "a type error in a block view",
-                [Edit(RECIPE_EDITOR, "value={attributes.dish}", "value={attributes.dishName}")],
+                [Edit(CARD_EDITOR, "value={'$id'}", "value={id}")],
                 fails=True,
             ),
-            Step("its fix", [Edit(RECIPE_EDITOR, "value={attributes.dishName}", "value={attributes.dish}")]),
-            Step("values that can be null in a block view", [Edit(RECIPE_EDITOR, VIEW_START, VIEW_START + NULLS)], fails=True, errors=3),
+            Step("its fix", [Edit(CARD_EDITOR, "value={id}", "value={'$id'}")]),
+            Step("values that can be null in a block view", [Edit(CARD_EDITOR, VIEW_START, VIEW_START + NULLS)], fails=True, errors=3),
             Step("the same nulls again", fails=True, errors=3),
             Step(
                 "another module while the nulls are there",
-                [Edit("src/recipe/cards/Recipe.hx", 'public final dish = "A new dish";', 'public final dish = "Another dish";')],
+                [Edit(CARD, "public final recipe = 1;", "public final recipe = 2;")],
                 fails=True,
                 errors=3,
             ),
-            Step("the fix of the nulls", [Edit(RECIPE_EDITOR, NULLS, NULLS_HANDLED)]),
+            Step("the fix of the nulls", [Edit(CARD_EDITOR, NULLS, NULLS_HANDLED)]),
             Step("the same source without nulls again"),
         ],
     ),
@@ -239,6 +240,11 @@ if "-main" in arguments and arguments[arguments.index("-main") + 1] == os.enviro
     root = api.parent
     capture = Path(os.environ["WARM_EDITOR_CAPTURE"])
     shutil.copytree(api, capture / "api")
+    # What the compile reads beside the API: the routes that editor code can call.
+    (capture / "files").mkdir()
+    for path in root.iterdir():
+        if path.is_file():
+            shutil.copyfile(path, capture / "files" / path.name)
     directories = sorted(
         path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_dir() and not path.is_relative_to(api)
     )
@@ -321,6 +327,8 @@ class Compile:
         self.root = work / "editor"
         self.root.mkdir()
         shutil.copytree(capture / "api", self.root / "api")
+        for path in (capture / "files").iterdir():
+            shutil.copyfile(path, self.root / path.name)
         previous = recorded["root"]
         self.arguments = [argument.replace(previous, str(self.root)) for argument in recorded["arguments"]]
         if any(previous in argument for argument in self.arguments):
@@ -448,12 +456,12 @@ final class Pantry {
 # Comments in files without markup or type parameters end with " 0", comments in files with markup with " 0b", and a `//` in
 # markup with "// note 0"; steps rewrite each kind.
 COMMENTS = (
-    ("editor/RecipeEditor.hx", "final attributes = props.attributes;", "final attributes = props.attributes; // view 0b"),
+    ("editor/CardEditor.hx", "final id = props.attributes.recipe;", "final id = props.attributes.recipe; // view 0b"),
     ("editor/import.hx", "// A type imported here", "// imports 0. A type imported here"),
-    ("editor/LatestRecipesEditor.hx", "<p ariaAtomic={true} ariaLive=\"polite\">Latest recipes: {attributes.count}</p>", "<p ariaAtomic={true} ariaLive=\"polite\">Latest recipes: {attributes.count} // note 0</p>"),
+    ("editor/LatestRecipesEditor.hx", "{tr('Latest recipes: ${attributes.count}')}</p>", "{tr('Latest recipes: ${attributes.count}')} // note 0</p>"),
     ("markup/RecipeCard.hx", "settings:CardSettings):ServerMarkup {", "settings:CardSettings):ServerMarkup { // render 0b"),
     ("markup/RecipeCard.hx", "\t\t</article>;", "\t\t</article>; // after the markup 0b"),
-    ("markup/RecipeCard.hx", "{recipe.dish}</h2>", "{recipe.dish} // note 0</h2>"),
+    ("markup/RecipeCard.hx", "{recipe.dish}</a></h2>", "{recipe.dish} // note 0</a></h2>"),
     ("markup/import.hx", "// A type imported here", "// imports 0. A type imported here"),
     ("Recipe.hx", "public final minutes = 30;", "public final minutes = 30; // minutes 0"),
     ("Site.hx", 'icon: "carrot",', 'icon: "carrot", // icon 0'),
@@ -472,6 +480,12 @@ ESCAPED_IMPORT = """
 \tstatic function note():BrowserNode {
 \t\treturn @:markup "<span>{\\x69mport '../snippets/Note.hx'}</span>";
 \t}
+"""
+
+# The panel of a recipe's fields, the example's own editor entry: the test takes it out before the first build, so that the
+# sidebar that a step adds is the first one.
+PANEL_ENTRY = """,
+\t\teditor: [Editor.metaPanel(Recipe, {title: "Recipe details"})]
 """
 
 SIDEBAR_ENTRY = """\t\teditor: [
@@ -734,8 +748,8 @@ class DevChecks:
 
     def run(self) -> None:
         source = self.dev / "src/recipe/cards"
-        # The line comments, and the `//` texts in markup, that steps below rewrite, in place before the first build.
-        for relative, old, new in COMMENTS:
+        # The line comments, and the `//` texts in markup, that steps below rewrite, in place before the first build, and no panel.
+        for relative, old, new in (*COMMENTS, ("Site.hx", PANEL_ENTRY, "\n")):
             path = source / relative
             text = path.read_text(encoding="utf-8")
             if text.count(old) != 1:
@@ -784,16 +798,16 @@ class DevChecks:
 
             def stop_then_edit() -> None:
                 self.stop_server()
-                edit(source / "editor/RecipeEditor.hx", "final class RecipeEditor {", "// after the server stopped\nfinal class RecipeEditor {")()
+                edit(source / "editor/CardEditor.hx", "final class CardEditor {", "// after the server stopped\nfinal class CardEditor {")()
 
             blocks = ("blocks",)
             both = ("blocks", "extensions")
-            view = source / "editor/RecipeEditor.hx"
+            view = source / "editor/CardEditor.hx"
             self.step(session, "an asset added (no Haxe file changes)", add_asset, blocks)
-            self.step(session, "a comment in a block view", edit(view, "final class RecipeEditor {", "// a comment\nfinal class RecipeEditor {"), blocks)
-            self.step(session, "a text in a block view", edit(view, 'tr("Dish name")', 'tr("Name of the dish")'), blocks)
+            self.step(session, "a comment in a block view", edit(view, "final class CardEditor {", "// a comment\nfinal class CardEditor {"), blocks)
+            self.step(session, "a text in a block view", edit(view, 'tr("Choose a recipe")', 'tr("Choose one recipe")'), blocks)
             self.step(session, "another text in the block view, within the same second",
-                      edit(view, 'tr("Add 5 minutes")', 'tr("Add ten minutes")', same_second=True), blocks)
+                      edit(view, 'tr("Loading the recipes.")', 'tr("Loading every recipe")', same_second=True), blocks)
             self.step(session, "a block's title in the entry point", edit(source / "Site.hx", 'title: "Recipe card",', 'title: "Recipe card, warm",'), blocks)
 
             def rewrite_comments(ending: str) -> None:
@@ -818,8 +832,8 @@ class DevChecks:
             )
 
             def markup_texts() -> None:
-                edit(source / "markup/RecipeCard.hx", "{recipe.dish} // note 0</h2>", "{recipe.dish} // note 1</h2>")()
-                edit(source / "editor/LatestRecipesEditor.hx", "{attributes.count} // note 0</p>", "{attributes.count} // note 1</p>")()
+                edit(source / "markup/RecipeCard.hx", "{recipe.dish} // note 0</a></h2>", "{recipe.dish} // note 1</a></h2>")()
+                edit(source / "editor/LatestRecipesEditor.hx", " // note 0</p>", " // note 1</p>")()
 
             self.step(
                 session,
@@ -860,8 +874,8 @@ class DevChecks:
             self.step(session, "the sidebar's title in the editor entry", edit(source / "Site.hx", 'title: "Pantry"', 'title: "Pantry shelf"'), both)
             self.step(session, "a text in the sidebar view, within the same second",
                       edit(source / "editor/Pantry.hx", 'tr("Flour and salt")', 'tr("Flour, salt and yeast")', same_second=True), both)
-            self.step(session, "a type error in a block view", edit(view, "value={attributes.dish}", "value={attributes.dishName}"), both, fails=True)
-            self.step(session, "its fix", edit(view, "value={attributes.dishName}", "value={attributes.dish}"), both)
+            self.step(session, "a type error in a block view", edit(view, "value={'$id'}", "value={id}"), both, fails=True)
+            self.step(session, "its fix", edit(view, "value={id}", "value={'$id'}"), both)
             self.step(session, "the compile server stopped, then a comment", stop_then_edit, both, new_server=True)
         finally:
             code = session.stop()

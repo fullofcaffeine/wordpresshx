@@ -3,4 +3,6 @@
 import wordpress.hx.gutenberg.block.*;
 import wordpress.hx.gutenberg.browser.*;
 import wordpress.hx.gutenberg.components.*;
+import wordpress.hx.gutenberg.react.Hooks;
 import wordpresshx.I18n.*;
+import wordpresshx.WordPress.Rest;

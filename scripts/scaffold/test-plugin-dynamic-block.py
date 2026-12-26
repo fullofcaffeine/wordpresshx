@@ -59,6 +59,9 @@ test checks:
   the extern lacks, an extern and a component that disagree, imports in the
   component that wphx does not bundle, and `@:jsRequire` paths that name no
   file of the project each fail at the authored line and change no output;
+- the card's edit view also shows a component of an npm package, which the
+  test writes and installs: it is in the editor script, and its license is in
+  `third-party-licenses.txt` (test-npm-packages.py has the mistakes);
 - a server class that Site.hx imports for a hook, with an unguarded
   `Sys.time()`, fails the editor compile with an error at its import in
   Site.hx before Haxe's own error, and changes no output;
@@ -79,6 +82,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -248,6 +252,34 @@ def install(project: Path) -> None:
     for source in sorted(NOTE_FIXTURE.glob("*.hx")):
         text = source.read_text().replace("package typed.news.editor;", "package typed.cards.editor;")
         (package / "editor" / source.name).write_text(text)
+
+
+# A React component with state of its own in an npm package, which CardEditor.hx uses.
+METER_PACKAGE = {
+    "package.json": '{"name": "title-meter", "version": "2.1.0", "license": "MIT", "type": "module", "main": "index.js", "types": "index.d.ts"}\n',
+    "LICENSE": "MIT License\n\nCopyright (c) 2026 title-meter authors\n",
+    "index.d.ts": 'import type { ReactElement } from "react";\n'
+    "export declare function TitleMeter(props: { title: string }): ReactElement;\n",
+    "index.js": 'import { useState } from "react";\nimport { jsx } from "react/jsx-runtime";\n'
+    "export function TitleMeter({ title }) {\n  const [shown, setShown] = useState(false);\n"
+    '  return jsx("button", {\n    type: "button",\n    className: "title-meter",\n    onClick: () => setShown(!shown),\n'
+    '    children: shown ? `${title.length} characters` : "Title length",\n  });\n}\n',
+}
+
+
+def install_package(project: Path, environment: dict[str, str]) -> None:
+    """Pack title-meter and install it as an author would; npm needs no registry for it."""
+    source = project.parent / "title-meter"
+    source.mkdir()
+    for name, text in METER_PACKAGE.items():
+        (source / name).write_text(text)
+    quiet = {**environment, "npm_config_cache": str(project.parent / "npm-cache"), "npm_config_update_notifier": "false"}
+    for arguments, directory in (
+        (["pack", "--pack-destination", str(project.parent)], source),
+        (["install", str(project.parent / "title-meter-2.1.0.tgz"), "--offline", "--ignore-scripts", "--no-audit", "--no-fund"], project),
+    ):
+        result = subprocess.run(["npm", *arguments], cwd=directory, env=quiet, text=True, capture_output=True, check=False)
+        assert result.returncode == 0, f"npm {' '.join(arguments)} exited {result.returncode}\n{result.stdout}\n{result.stderr}"
 
 
 def diagnostic(documents: list[dict[str, object]]) -> dict[str, object]:
@@ -484,7 +516,8 @@ COMPONENT_CASES: dict[str, tuple[str, tuple[tuple[str, str, str], ...], tuple[tu
         ),
         (
             ("CardEditor.hx", "<CountStars", "Property 'size' is missing in type"),
-            ("CountStars.tsx", 'from "clsx"', "Cannot find module 'clsx'"),
+            ("CountStars.tsx", 'from "clsx"', "Cannot find module 'clsx' or its corresponding type declarations. "
+             "`clsx` is not under `dependencies` in `package.json`."),
             ("CountStars.tsx", '"./stars.css"', "Cannot find module './stars.css'"),
         ),
     ),
@@ -515,7 +548,7 @@ COMPONENT_CASES: dict[str, tuple[str, tuple[tuple[str, str, str], ...], tuple[tu
     ),
     # What TypeScript does not refuse, the bundler does, also in a file that only the component imports.
     "the component gets an npm package past TypeScript": (
-        "WPHX3509",
+        "WPHX3510",
         (
             ("CountStars.tsx", 'import { useState } from "react";\n',
              'import { useState } from "react";\n// @ts-ignore\nimport deepmerge from "deepmerge";\nimport { parts } from "./parts";\n'
@@ -525,10 +558,10 @@ COMPONENT_CASES: dict[str, tuple[str, tuple[tuple[str, str, str], ...], tuple[tu
              'export const parts = [\n  check,\n  require("clsx"),\n  // @ts-ignore\n  import("colord"),\n  require("!!babel-loader!./parts"),\n];\n'),
         ),
         (
-            ("CountStars.tsx", 'from "deepmerge"', "`deepmerge` is not a script that WordPress loads"),
+            ("CountStars.tsx", 'from "deepmerge"', "`deepmerge` is not under `dependencies` in `package.json`"),
             ("parts.ts", 'from "@wordpress/icons"', "`@wordpress/icons` is not a script that WordPress loads"),
-            ("parts.ts", '"clsx"', "`clsx` is not a script that WordPress loads"),
-            ("parts.ts", '"colord"', "`colord` is not a script that WordPress loads"),
+            ("parts.ts", '"clsx"', "`clsx` is not under `dependencies` in `package.json`"),
+            ("parts.ts", '"colord"', "`colord` is not under `dependencies` in `package.json`"),
             ("parts.ts", '"!!babel-loader', "`!!babel-loader!./parts` is not a script that WordPress loads"),
         ),
     ),
@@ -542,7 +575,7 @@ COMPONENT_CASES: dict[str, tuple[str, tuple[tuple[str, str, str], ...], tuple[tu
                 '@:jsRequire("./CountStars", "CountStars") extern function Relative(props:CountStarsProps):BrowserNode;\n'
                 '@:jsRequire("src/typed/cards/editor/CountStar.tsx") extern function Missing(props:CountStarsProps):BrowserNode;\n'
                 '@:jsRequire("src/typed/cards/editor/countStars.tsx") extern function Lower(props:CountStarsProps):BrowserNode;\n'
-                '@:jsRequire("chart-kit", "Sparkline") extern function Package(props:CountStarsProps):BrowserNode;\n',
+                '@:jsRequire("raw-loader!chart-kit", "Sparkline") extern function Package(props:CountStarsProps):BrowserNode;\n',
             ),
         ),
         (
@@ -552,7 +585,7 @@ COMPONENT_CASES: dict[str, tuple[str, tuple[tuple[str, str, str], ...], tuple[tu
             ("CountStars.hx", "function Missing", "WPHX7621: `@:jsRequire` names `src/typed/cards/editor/CountStar.tsx`, which is not a file."),
             ("CountStars.hx", "function Lower", "WPHX7064: `@:jsRequire` names `src/typed/cards/editor/countStars.tsx`, which is named "
              "`src/typed/cards/editor/CountStars.tsx` on disk."),
-            ("CountStars.hx", "function Package", "WPHX7622: `@:jsRequire` names `chart-kit`, a package or loader that wphx does not bundle."),
+            ("CountStars.hx", "function Package", "WPHX7622: `@:jsRequire` names `raw-loader!chart-kit`, which is neither a file nor an npm package."),
         ),
     ),
 }
@@ -723,6 +756,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     runtime.scaffold(["new", "plugin", SLUG, "--project", str(parent)])
     project = parent / SLUG
     install(project)
+    install_package(project, runtime.environment)
 
     documents = runtime.command(project, "build")
     assert any(value.get("event") == "build-published" for value in documents)
@@ -751,6 +785,8 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         # The view script, which the card's block.json names; the note's names none.
         "view/view.js",
         "view/view.asset.php",
+        # The license of title-meter, which is in editor.js.
+        "third-party-licenses.txt",
     ]
     assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
     assert_public_plugin_permissions(plugin)
@@ -773,6 +809,9 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         assert server_name not in script, f"server code reached editor.js: {server_name}"
     # The TypeScript component is in the bundle, and React is not: the component uses WordPress's copy.
     assert "count-stars is-" in script and "window.React" in script, "editor.js lacks the TypeScript component"
+    # So is the component of the npm package, whose license is beside it.
+    assert "title-meter" in script and "title-meter" not in (plugin / "view/view.js").read_text(), "title-meter is not in editor.js alone"
+    assert "\ntitle-meter 2.1.0\nLicense: MIT\n" in (plugin / "third-party-licenses.txt").read_text()
     # The preview is WordPress's own component, through the wp.serverSideRender global.
     assert "window.wp.serverSideRender" in script, "editor.js does not use ServerSideRender from the WordPress global"
     # The block script registers the views; only the view script runs the card's viewScript function.

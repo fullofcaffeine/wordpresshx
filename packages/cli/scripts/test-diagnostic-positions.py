@@ -42,7 +42,7 @@ Then twelve real compiles, each a `wphx check` that fails, run once with
 
 The first nine change files of a plugin that `wphx new plugin` creates; the
 last three add a module the test owns to a copy of the files Git tracks in
-examples/first-vertical (the editor cases also import it in RecipeEditor.hx,
+examples/first-vertical (the editor cases also import it in CardEditor.hx,
 after the package line), so edits to the example cannot move them.
 Each expected position is written here by hand from the source line the case
 writes (Haxe counts columns from 1, in code points, a tab as one column, and
@@ -403,7 +403,7 @@ import wordpress.hx.gutenberg.react.Hooks;
 import wordpress.hx.gutenberg.react.ReactTypes;
 
 final class EditorNulls {
-	public static function edit(props:EditProps<Recipe>):BrowserNode {
+	public static function edit(props:EditProps<Dish>):BrowserNode {
 		final title = props.className;
 		final pressed = useState((null : Null<Int>));
 		return <div {...BlockProps.edit({})}>
@@ -481,6 +481,16 @@ final class Labels {
 }
 """
 
+# The attributes of the two views, a class of the test's own.
+EDITOR_NULLS_ATTRIBUTES = """package recipe.cards;
+
+@:structInit final class Dish {
+	public final dish = "Untitled dish";
+	public final minutes = 30;
+	public final vegetarian = false;
+}
+"""
+
 # Ordinary editor code with values that can be null, which must give no error.
 EDITOR_NULLS_HANDLED = """package recipe.cards.editor;
 
@@ -509,7 +519,7 @@ final class EditorFine {
 	static var timer:Null<Int> = null;
 	static final names:Map<String, String> = ["a" => "A"];
 
-	public static function edit(props:EditProps<Recipe>):BrowserNode {
+	public static function edit(props:EditProps<Dish>):BrowserNode {
 		final attributes = props.attributes;
 		return <div {...BlockProps.edit({className: props.className})}>
 			<PlainText onChange={next -> EditAttributes.set(props, {dish: next, minutes: attributes.minutes + 1})} value={attributes.dish}/>
@@ -722,6 +732,11 @@ PHP_ONLY_ERROR = SITE_HEADER + (
     "\t}\n"
     "}\n"
 )
+# Haxe 4.3.7 crashes at a `throw` that is a value in an object with another value after it, and gives no position.
+CRASH = PHP_ONLY_ERROR.replace(
+    '\t\t#if php\n\t\tfinal count:Int = "three";\n\t\t#end\n',
+    '\t\ttrace({minutes: (throw "later" : Int), servings: 2});\n',
+)
 PRIVATE_FIXES = [
     "  fix: Keep each hook callback and route handler a public static Haxe method with the documented types, then rebuild.",
     "  fix: If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation.",
@@ -861,7 +876,7 @@ class Checks:
         root: Path,
         relative: str,
         source: str,
-        expected_source: dict[str, object],
+        expected_source: dict[str, object] | None,
         expected_stderr: list[str | re.Pattern[str]],
         *,
         expected_notes: list[dict[str, object]] | None = None,
@@ -1342,12 +1357,26 @@ class Checks:
             code="WPHX5200",
             stage="private-php-emission",
         )
+        self.case(
+            "a throw in an object, at which Haxe crashes",
+            self.plugin,
+            site,
+            CRASH,
+            None,
+            [
+                'wphx WPHX5200 [private-php-emission]: Invalid_argument("List.map2")',
+                "  fix: Haxe's compiler crashed in `pos.check.Site.start`. It does so at a `throw` that is a value in an object with another "
+                'value after it, such as `{minutes: throw "later", servings: 2}`: write the `throw` before the object.',
+            ],
+            code="WPHX5200",
+            stage="private-php-emission",
+        )
         # PositionProbe.hx line 6 is "\t\tfinal minutes:String = 25;": Haxe positions
         # the whole declaration with its semicolon, columns 3 to 28. The editor
         # compile types the modules that the block views reach, so the case also
-        # imports the probe in RecipeEditor.hx, right after its package line.
+        # imports the probe in CardEditor.hx, right after its package line.
         editor = "src/recipe/cards/editor/PositionProbe.hx"
-        views = "src/recipe/cards/editor/RecipeEditor.hx"
+        views = "src/recipe/cards/editor/CardEditor.hx"
         views_source = (self.example / views).read_text(encoding="utf-8")
         package_line = "package recipe.cards.editor;\n"
         assert views_source.startswith(package_line)
@@ -1424,6 +1453,7 @@ class Checks:
                 views: package_line + "\nimport recipe.cards.editor.EditorFine;\nimport recipe.cards.editor.EditorNulls;\n" + views_source[len(package_line):],
                 "src/recipe/cards/editor/EditorFine.hx": EDITOR_NULLS_HANDLED,
                 "src/recipe/cards/Labels.hx": EDITOR_NULLS_HELPER,
+                "src/recipe/cards/Dish.hx": EDITOR_NULLS_ATTRIBUTES,
             },
         )
         # PositionProbe.hx line 5 is "\toverride public function toString():Int {":

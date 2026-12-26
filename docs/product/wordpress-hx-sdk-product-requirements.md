@@ -4043,6 +4043,8 @@ Milestones are gates, not calendar promises. A gate closes only with executable 
 
 **Required fixture:** Haxe-first “Books” plugin with lifecycle, hooks, custom post type/meta/taxonomy, capabilities, nonce-protected admin action, typed REST endpoint/client, i18n, and ordinary PHP export.
 
+> **Decision, 2026-12-25 (`wordpresshx-g8.2`).** The example plugin Recipe Cards (`examples/first-vertical`) is this fixture, in place of a separate Books plugin. It has the post type with typed fields, the taxonomy, hooks, a settings page behind a nonce and a capability, REST routes with one that writes, the typed client, and translations. Its README lists what is checked and what is not.
+
 **Acceptance criteria:**
 
 - compile-time failures for wrong hook arity, duplicate identifiers, missing permission policy, invalid schema/default, and unsafe output;
@@ -4483,7 +4485,7 @@ This plan is intended to answer the riskiest architectural questions and deliver
 
 **Gate:** most of G4.
 
-**Deliverable:** packaged server-only Books plugin vertical with no editor block yet.
+**Deliverable:** packaged server-only Books plugin vertical with no editor block yet. (Recipe Cards took its place; see the note at Gate G4.)
 
 ## Days 56–75 — Browser/block vertical
 

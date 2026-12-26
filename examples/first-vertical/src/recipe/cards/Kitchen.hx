@@ -9,97 +9,88 @@ typedef Conversion = {
 	final ounces:Int;
 }
 
-/** The answer of the editors-only status route. */
-typedef KitchenStatus = {
-	final open:Bool;
+/** The query of the recipes route, such as `?course=dessert`: the slug of a course. */
+typedef RecipeQuery = {
+	final ?course:String;
 }
 
-/** The answer of the public latest-posts route: the site's name and its newest published posts. */
-typedef LatestPosts = {
-	final site:String;
-	final posts:Array<Post>;
-}
-
-/** The answer of the public card route: what the settings show under each card. */
-typedef CardInfo = {
-	final footer:String;
-	final showTime:Bool;
+/** The body of the route that corrects a recipe: a field that is left out keeps its value. */
+typedef Correction = {
+	final ?minutes:Int;
+	final ?servings:Int;
+	final ?vegetarian:Bool;
 }
 
 /**
-	The plugin's hook callbacks, route handlers and setting sanitizer. wphx
-	compiles this class to PHP and calls each method from generated WordPress
-	adapters that check the argument types first.
+	The plugin's hook callbacks, route handlers and sanitizers. wphx compiles
+	this class to PHP and calls each method from generated WordPress adapters
+	that check the argument types first.
 **/
 final class Kitchen {
-	static inline final RECIPE_PREFIX = "Recipe: ";
-	static inline final GRAMS_PER_OUNCE = 28.349523125;
 	static inline final FOOTER_LENGTH = 60;
-	static inline final LATEST_COUNT = 5;
-	static inline final DRAFT_COUNT = 2;
 
-	static var opened = false;
-
-	/** `init`: WordPress has loaded every plugin, so the kitchen opens for this request. */
-	public static function open():Void {
-		opened = true;
+	/** `the_title`: the name of a recipe comes with its cooking time, "Lemon pancakes (35 min)", unless the settings hide it. */
+	public static function labelRecipe(title:String, postId:Int, settings:CardSettings):String {
+		final recipe = settings.showTime ? Posts.find(Recipe, postId) : null;
+		return recipe == null ? title : tr('$title (${recipe.meta.minutes} min)', {context: "post title"});
 	}
 
-	/** `the_title`: "Recipe: Lemon pancakes" reads "Lemon pancakes (recipe)", with the suffix in the site's language; other titles stay as they are. */
-	public static function labelRecipe(title:String):String {
-		final dish = title.substr(RECIPE_PREFIX.length);
-		return StringTools.startsWith(title, RECIPE_PREFIX) ? tr('$dish (recipe)', {context: "post title"}) : title;
+	/** `enter_title_here`: the empty title of a new recipe asks for the dish. */
+	public static function askForDish(text:String, post:HookPost):String {
+		return post.hasType(Recipe) ? tr("Name of the dish") : text;
 	}
 
 	/** `GET /recipe-cards/v1/convert/<grams>`, public: grams to whole ounces. */
 	public static function convert(grams:Int):Conversion {
-		return {grams: grams, ounces: Math.round(grams / GRAMS_PER_OUNCE)};
+		return {grams: grams, ounces: Units.ounces(grams)};
 	}
 
-	/** `GET /recipe-cards/v1/kitchen`, for users who can edit posts: whether `init` ran in this request. */
-	public static function status():KitchenStatus {
-		return {open: opened};
+	/** `GET /recipe-cards/v1/recipes`, public: the first 100 published recipes by name, of one course or of all. */
+	public static function recipes(query:RecipeQuery):Array<RecipeFacts<String>> {
+		final found = Posts.list(Recipe, {
+			perPage: Posts.MAX_PER_PAGE,
+			orderBy: Title,
+			order: Asc,
+			term: {taxonomy: Course, slug: query.course}
+		});
+		return [for (recipe in found) facts(recipe, recipe.link)];
 	}
 
-	/**
-		`GET /recipe-cards/v1/latest`, public: the site title and the five
-		newest published blog posts, newest first. The titles are as stored,
-		without `labelRecipe`, because `Posts` reads the raw title.
-	**/
-	public static function latest():LatestPosts {
-		return {site: SiteInfo.name(), posts: Posts.list(Post, {perPage: LATEST_COUNT})};
-	}
-
-	/**
-		`GET /recipe-cards/v1/drafts`, for users who can edit posts: the two
-		newest drafts that the current user may read. An author gets their
-		own drafts, an editor or administrator everyone's.
-	**/
-	public static function drafts():Array<Post> {
-		return Posts.list(Post, {status: Draft, perPage: DRAFT_COUNT});
+	/** `GET /recipe-cards/v1/recipes/<id>`, public: one recipe that the current user may read. Every other ID answers 404. */
+	public static function recipe(id:Int):Null<RecipeFacts<String>> {
+		final recipe = Posts.find(Recipe, id);
+		return recipe == null ? null : facts(recipe, recipe.link);
 	}
 
 	/**
-		`GET /recipe-cards/v1/posts/<id>`, public: a published post or page,
-		or a draft or private one that the current user may read. Other
-		posts, and ids that are not a post or a page, answer 404.
+		`PATCH /recipe-cards/v1/recipes/<id>`, for users who write posts: corrects
+		the fields of a recipe that the user may edit, and answers the recipe as it
+		is now. Every other ID, and a recipe of somebody else, answers 404.
 	**/
-	public static function post(id:Int):Null<Post> {
-		return Posts.find(Post, id) ?? Posts.find(Page, id);
+	public static function correct(id:Int, body:Correction):Null<RecipeFacts<String>> {
+		final recipe = Posts.find(Recipe, id);
+		return switch Posts.update(recipe, {meta: {minutes: body.minutes, servings: body.servings, vegetarian: body.vegetarian}}) {
+			case Updated(recipe): facts(recipe, recipe.link);
+			case Refused(_) | Failed(_): null;
+		}
 	}
 
-	/** `GET /recipe-cards/v1/card`, public: the footer and whether cards show the cooking time, as the settings say. */
-	public static function card(settings:CardSettings):CardInfo {
-		return {footer: settings.footer, showTime: settings.showTime};
+	public static function facts<Link>(recipe:PostOf<Recipe>, link:Link):RecipeFacts<Link> {
+		final courses = Terms.forPost(Course, recipe) ?? [];
+		return {
+			id: recipe.id,
+			dish: recipe.title,
+			link: link,
+			courses: [for (course in courses) course.name].join(", "),
+			minutes: recipe.meta.minutes,
+			servings: recipe.meta.servings,
+			vegetarian: recipe.meta.vegetarian
+		};
 	}
 
-	/**
-		The latest recipes block's loader: the newest published blog posts,
-		as many as the block shows. `Posts.list` reads at least one and at
-		most 100, and returns only published posts here, for every user.
-	**/
-	public static function newest(block:LatestRecipes):Array<Post> {
-		return Posts.list(Post, {perPage: block.count});
+	/** The cooking time and the servings, wherever they are saved from: at least 1. */
+	public static function atLeastOne(value:Int):Int {
+		return value < 1 ? 1 : value;
 	}
 
 	/** The card footer setting: at most 60 characters, without edge spaces. Applying it twice gives the same text. */

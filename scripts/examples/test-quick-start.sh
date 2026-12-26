@@ -161,11 +161,12 @@ example_test() {
 timed "npm test" example_test
 expect_lines "${test_output}" \
   "✓ recipe.cards.KitchenTest.convertRoundsToWholeOunces" \
-  "✓ recipe.cards.KitchenTest.labelRecipeChangesOnlyRecipeTitles" \
+  "✓ recipe.cards.KitchenTest.cookingTimeAndServingsAreAtLeastOne" \
   "✓ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces" \
-  "✓ recipe.cards.KitchenTest.cardReadsTheSettings" \
   "✓ recipe.cards.SiteTest.targetIsTyped" \
-  "5 passed, 0 failed" \
+  "✓ recipe.cards.UnitsTest.anIngredientHasItsWeightInGramsAndOunces" \
+  "✓ recipe.cards.UnitsTest.anIngredientWithoutAWeightIsItsName" \
+  "6 passed, 0 failed" \
   "✓ test"
 
 # A new plugin's scaffolded test passes, and a test that throws fails the run.

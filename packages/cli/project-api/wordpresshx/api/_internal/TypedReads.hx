@@ -98,6 +98,17 @@ final class TypedReads {
 	/* The default of `perPage`, as in WordPress. */
 	public static inline final DEFAULT_PER_PAGE = 10;
 
+	/*
+		What a macro writes for a call of the API in the browser script's
+		compile, where only its type counts. The macro writes a call, and no
+		`throw`: Haxe 4.3.7 stops with `Invalid_argument("List.map2")`, without a
+		position, at a `throw` that is a value in an object with another value
+		after it.
+	 */
+	static function unavailable<T>(problem:String):T {
+		throw new haxe.exceptions.NotImplementedException(problem);
+	}
+
 	/* The post of `postType` with this id, with its meta read by `meta`, or null. */
 	static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
 		if (id < 1) {

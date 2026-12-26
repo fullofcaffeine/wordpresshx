@@ -22,10 +22,14 @@ import wordpresshx.plan.PluginPlanRules;
 **/
 @:access(wordpresshx.WordPress)
 final class TypeScriptFiles {
+	/** The name of an npm package, and a file of it or not. **/
+	static final PACKAGE = ~/^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*(?:\/[^!]*)?$/i;
+
 	/**
 		Check each `@:jsRequire` in the project's source roots, after typing:
-		it names a `.ts` or `.tsx` file of a source root that exists, React,
-		or a WordPress package. A JavaScript file of this machine, named by
+		it names a `.ts` or `.tsx` file of a source root that exists, or an
+		npm package, which wphx looks up when it bundles the code
+		(ProjectPackages). A JavaScript file of this machine, named by
 		its absolute path, also through a loader named so (`!!/loader!/file`),
 		is left to the bundler: `test-dev-bundle-reuse.py` changes such files
 		while `wphx dev` runs.
@@ -66,15 +70,16 @@ final class TypeScriptFiles {
 			case _: return;
 		};
 		final position = parameter.pos;
-		if (~/^(?:!*(?:\/|[A-Za-z]:[\/\\])[^!]*)+$/.match(request)
-			|| ~/^(?:@wordpress\/[a-z0-9-]+|react|react\/jsx-runtime)$/.match(request)) {
+		if (~/^(?:!*(?:\/|[A-Za-z]:[\/\\])[^!]*)+$/.match(request)) {
 			return;
 		}
 		final problem = "`@:jsRequire` names `" + PluginError.quote(request) + "`, ";
 		final example = suggestion(request, declaringFile, root);
 		if (StringTools.startsWith(request, ".")) {
 			PluginErrors.TypeScriptFile.report(problem + "a path that means another file in each module that uses it", example, position);
-		} else if (PluginPlanRules.inSourceRoot(request, sourceRoots) || ~/\.[jt]sx?$/.match(request)) {
+		} else if (PluginPlanRules.inSourceRoot(request, sourceRoots)
+			|| ~/\.tsx?$/.match(request)
+			|| WordPress.projectFile(request, root)) {
 			if (!PluginPlanRules.inSourceRoot(request, sourceRoots)
 				|| !PluginPlanRules.validSourcePath(request)
 				|| !isTypeScript(request)) {
@@ -90,8 +95,8 @@ final class TypeScriptFiles {
 						position);
 				}
 			}
-		} else {
-			PluginErrors.NpmPackage.report(problem + "a package or loader that wphx does not bundle", position);
+		} else if (!PACKAGE.match(request)) {
+			PluginErrors.NpmPackage.report(problem + "which is neither a file nor an npm package", position);
 		}
 	}
 

@@ -45,8 +45,16 @@ class RequestServers {
 	/** Prints a free loopback port; Node only reports the port of its own socket later, and a build does not wait. */
 	static inline final PORT_SCRIPT = "const s = require('net').createServer(); s.listen(0, '127.0.0.1', () => { console.log(s.address().port); s.close(); });";
 
-	/** The pause between two probes: a process, so that a terminal's Ctrl-C ends it (CompileInterrupted) while the build blocks this one. */
-	static inline final PAUSE_SCRIPT = "setTimeout(() => {}, 50);";
+	/**
+		Asks the server on a port for its version until it answers or the time
+		is over, and prints the answer. It is one process for the whole wait: a
+		terminal's Ctrl-C ends it, and so the build (CompileInterrupted), while
+		one that comes between two short processes would end neither.
+	**/
+	static inline final WAIT_SCRIPT = "const [client, port, wait, each] = process.argv.slice(1); const end = Date.now() + Number(wait); "
+		+ "const ask = () => require('child_process').execFile(client, ['--connect', port, '-version'], {timeout: Number(each)}, (error, out, err) => { "
+		+ "if (!error && /^[0-9]+[.][0-9]+[.]/.test((out + err).trim())) console.log((out + err).trim()); "
+		+ "else if (Date.now() < end) setTimeout(ask, 50); }); ask();";
 
 	final context:ProjectContext;
 
@@ -193,7 +201,7 @@ class RequestServers {
 	}
 
 	function spawn(kind:String):Null<RequestServer> {
-		final reserved = node(PORT_SCRIPT);
+		final reserved = node(PORT_SCRIPT, []);
 		final port = Std.parseInt(StringTools.trim(Std.string(reserved.stdout)));
 		if (port == null) {
 			return null;
@@ -224,17 +232,13 @@ class RequestServers {
 	/** Wait until the server answers with the project's Haxe version and still runs; false after START_TIMEOUT_MS. */
 	function answers(server:RequestServer):Bool {
 		final expected = try LixHaxeBinary.lockedVersion(context) catch (_:haxe.Exception) return false;
-		final startedAt = Date.now().getTime();
-		while (true) {
-			final reply = version(server.port, PROBE_TIMEOUT_MS);
-			if (reply != null) {
-				return reply == expected && runs(server);
-			}
-			if (Date.now().getTime() - startedAt >= START_TIMEOUT_MS) {
-				return false;
-			}
-			node(PAUSE_SCRIPT);
-		}
+		final waited = node(WAIT_SCRIPT, [
+			client,
+			Std.string(server.port),
+			Std.string(START_TIMEOUT_MS),
+			Std.string(PROBE_TIMEOUT_MS)
+		]);
+		return CompilerRunner.versionOf(waited) == expected && runs(server);
 	}
 
 	/**
@@ -260,11 +264,13 @@ class RequestServers {
 		return CompilerRunner.versionOf(result);
 	}
 
-	static function node(script:String):ChildProcessSpawnSyncResult {
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, ["-e", script], {
+	/** Run a script in the project root, where the Lix shim finds the project's Haxe. */
+	function node(script:String, arguments:Array<String>):ChildProcessSpawnSyncResult {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, ["-e", script, "--"].concat(arguments), {
+			cwd: context.bootstrap.root,
 			encoding: "utf8",
 			timeout: FAILURE_PROBE_TIMEOUT_MS,
-			stdio: ["ignore", "pipe", "ignore"]
+			stdio: ["ignore", "pipe", "pipe"]
 		});
 		CompileInterrupted.check(result, "the start of a compile server", "haxe-typing-and-plan");
 		return result;

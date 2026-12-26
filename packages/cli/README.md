@@ -107,12 +107,12 @@ range or a `file:` path (`WPHX1013`).
 
 ### npm packages in a project
 
-`npm install` works in a project, for example for a linter. npm and you may
-change `package.json` and `package-lock.json`, but wphx requires
-`"packageManager": "npm@10.9.2"`, `"lockfileVersion": 3`, and in `scripts` the
-four entries that `wphx new` writes and no others. Both files are inputs of the
-build. The packages do not go into the plugin, and a block cannot use one yet
-(`WPHX7622`).
+`npm install` works in a project: for a package that a block's editor view uses
+([npm packages in the editor](#npm-packages-in-the-editor)), or for a tool such
+as a linter. npm and you may change `package.json` and `package-lock.json`, but
+wphx requires `"packageManager": "npm@10.9.2"`, `"lockfileVersion": 3`, and in
+`scripts` the four entries that `wphx new` writes and no others. Both files are inputs of the
+build. Only the packages that the browser code uses go into the plugin.
 
 A project that `wphx new` or `wphx init` wrote before 2026-12-25 names
 `@wordpress-hx/cli` `0.0.0` as a dev dependency. wphx still builds it, but
@@ -282,9 +282,9 @@ class. The command prints `✓` or `✗` and the test's name for each test, then
 
 ```text
 ✓ recipe.cards.KitchenTest.convertRoundsToWholeOunces
-✗ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces (test/recipe/cards/KitchenTest.hx:23): expected 60, got 61
+✗ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces (test/recipe/cards/KitchenTest.hx:24): expected 60, got 61
 1 passed, 1 failed
-test/recipe/cards/KitchenTest.hx:23: wphx WPHX2003 [test]: recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
+test/recipe/cards/KitchenTest.hx:24: wphx WPHX2003 [test]: recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
   fix: Fix the code or the test so that every test returns without throwing.
 ```
 
@@ -639,7 +639,7 @@ result could pass PHP that fails without it. Measured on the first-vertical
 example, it saved nothing when the gate runs anyway: with a warm cache, a
 changed file took about as long with it as without it.
 
-PHPStan time for the first-vertical example (Recipe Cards: 11 public and 23
+PHPStan time for the first-vertical example (Recipe Cards, then with 11 public and 23
 private PHP files), on a busy macOS host at load average 18 to 30:
 
 | time | cold temporary directory | warm |
@@ -932,8 +932,8 @@ requires each of those builds to publish what a cold `wphx build` publishes
 and the build after it to start a new server; after each real typing error
 it waits for the background check, which must keep the server.
 `packages/cli/scripts/test-dev-request-servers.py` does the same for the
-servers of the other compiles, and checks a slow start of one and Ctrl-C
-during it.
+servers of the other compiles, and checks a slow start of one, Ctrl-C
+during it, and a signal that ends no step of the build.
 
 Before every build, wphx runs the checks of `wphx doctor`: `haxe`, `npm` and
 `lix` on PATH must report the versions of the project lock, and the published
@@ -1254,9 +1254,11 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
   build that runs: a Haxe compile (typing, editor, markup or private PHP), the
   start of a compile server or `php -l`. The build stops at once with `WPHX2105`, which names that step,
   publishes nothing, and the shutdown follows. A build runs synchronously,
-  so a signal sent to the `wphx dev` process alone (`kill -INT <pid>`) takes
-  effect only when the running step ends; each step has a time limit (120 s
-  for the typing compile).
+  so a signal that ends no step, because it comes between two of them or goes
+  to the `wphx dev` process alone (`kill -INT <pid>`), takes effect when the
+  build is ready to publish. The build then stops with `WPHX2105` too, and
+  publishes nothing. Each step has a time limit (120 s for the typing
+  compile).
 - **Ctrl-C during the shutdown** (or SIGTERM, for example a second Ctrl-C)
   stops every process that `wphx dev` started at once with SIGKILL: the
   process group of each compile server, each service's process tree, and a
@@ -1369,7 +1371,7 @@ The React lines import modules, not a package: `ReactNode` and `useState`
 are declared inside `ReactTypes` and `Hooks`, and a package wildcard such as
 `import wordpress.hx.gutenberg.react.*;` finds only a type named like its
 module, so it would not find them. Delete a line that the lane does not use;
-Recipe Cards' block views use no React types, so its `editor/import.hx` has
+The sources in Recipe Cards' editor package use no React types, so its `editor/import.hx` has
 no React lines.
 
 Haxe adds the imports of an `import.hx` to every module in its directory and
@@ -1377,7 +1379,7 @@ below. So the modules of a lane start without import lines, and an import that
 several of them need goes into the lane's `import.hx` once. They need no
 import for the plugin's own classes either: Haxe looks for a type in the
 module's package and then in each parent package, so `markup/RecipeCard.hx`
-uses `Recipe` and `CardSettings` from `recipe.cards` as they are. Haxe finds a
+uses `Card` and `CardSettings` from `recipe.cards` as they are. Haxe finds a
 parent package's module only by its own name, not the other types that the
 module declares; Todo Data-Store Lab's `editor/import.hx` therefore imports
 `todo.lab.TodoDomain` for its `SyncResult` and `TodoState`. `Site.hx` imports
@@ -1798,7 +1800,8 @@ library, a macro exception that quotes absolute paths, code that only the
 private PHP compile sees, an error in the editor package, an override in the
 editor package whose note is in a Haxe library, and code that reflaxe.php
 refuses), each with a hand-written position in `source`, in the notes and on
-the terminal lines. In each run, no string of any JSON event may hold an
+the terminal lines. One more compile has the crash without a position that is
+described below. In each run, no string of any JSON event may hold an
 absolute path, the home folder or the test's temporary folder, and the same
 holds for `wphx doctor --json`, the JSON error of a command outside a project,
 and every `wphx test --json` run of `test-wphx-test.py`
@@ -1808,6 +1811,12 @@ a path).
 `packages/cli/scripts/test-wphx-test.py` checks the `source` of `wphx test`
 failures, including a static initializer that prints a `trace` before it
 throws.
+
+One error of Haxe 4.3.7 has no position: `Invalid_argument("List.map2")`. Haxe
+crashes at a `throw` that is a value in an object with another value after it,
+such as `{minutes: throw "later", servings: 2}`. The fix that wphx prints names
+the function; write the `throw` before the object. A `throw` that only runs
+sometimes, as in `minutes: found ?? throw "none"`, compiles.
 
 ### Codes of the compile-time checks
 
@@ -2151,7 +2160,7 @@ own names; the error message fills it in.
 | <a id="wphx7619"></a>`WPHX7619` | A meta panel's `controls` hides every field, so the panel would show nothing. | Remove this `{entry}` entry. |
 | <a id="wphx7620"></a>`WPHX7620` | A meta panel's `controls` is not an object literal that maps fields to `Hidden` or a control. | Write `controls` as an object literal, such as `{example}`. |
 | <a id="wphx7621"></a>`WPHX7621` | An `@:jsRequire` names a file by a relative path, or a file that is missing, is not TypeScript or is not in a source root. | Write the path of the `.ts` or `.tsx` file from the project root, such as `@:jsRequire("{path}", ...)`. |
-| <a id="wphx7622"></a>`WPHX7622` | An `@:jsRequire` names an npm package other than `react` or one of WordPress's own, `@wordpress/...`, or a webpack loader. | Write the component in a `.tsx` file of the project, and name that file in `@:jsRequire` by its path from the project root. |
+| <a id="wphx7622"></a>`WPHX7622` | An `@:jsRequire` names a webpack loader, a web address or other text that is neither a file of the project nor an npm package. | Name a `.ts` or `.tsx` file of the project by its path from the project root, or an npm package by its name. |
 | <a id="wphx7623"></a>`WPHX7623` | A sidebar or a meta panel names a post type with `hiddenFromVisitors`, whose posts WordPress opens in the classic editor, which shows neither. | Remove {entry}. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead. |
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
@@ -3456,9 +3465,9 @@ types, outside an enum's constants, beyond either end of the `Int` range or
 `1e400`, text that is not UTF-8, `DELETE ?force=true`, `force` sent in a JSON
 or form body instead, and a `PATCH`
 with a path value, query values and a body, and checks the `args` that the
-namespace index shows. `scripts/examples/test-first-vertical.py` checks
-Recipe Cards' routes that return `Post`, `Array<Post>` and a record holding
-them, with hand-written JSON.
+namespace index shows. `benchmarks/measure-costs.py` requires of its plugin's
+routes that return `Post`, `Array<Post>` and a record holding them the same JSON,
+in WordPress 7.0, as of a plugin written by hand in PHP.
 
 Limits: one namespace per plugin; path values, query values and a write
 route's JSON body only; a query value is a `String`, `Int`, `Bool` or enum
@@ -3922,10 +3931,11 @@ allowed; move this to an editor entry". Editor entries have a script of their
 own (see [Editor entries](#editor-entries-sidebars-stores-and-code-that-runs-when-the-editor-loads)).
 
 The bundler gets only `PATH`, `TMPDIR`, `NODE_ENV=production`, and private
-browserslist and Babel cache settings, so variables such as `BROWSERSLIST` or
+browserslist and Babel cache settings, the project folder and the paths of its
+two reports, so variables such as `BROWSERSLIST` or
 `BABEL_ENV`, or a `.browserslistrc` above the temporary directory, cannot change
 `editor.js`. A bundle with any other output file, such as a split chunk from a
-dynamic import or editor CSS, fails as `WPHX3505` instead of shipping without
+dynamic import of your own code, fails as `WPHX3505` instead of shipping without
 it.
 
 ### Components and script handles
@@ -3936,7 +3946,7 @@ The editor compile types the views with every browser HXX catalog of the
 catalog (`Button`, `Notice`), `static-block` (`PlainText`, `ToggleControl`),
 `editor-plugin` and `data-store` (`PanelBody`, `ToggleControl`,
 `PluginSidebar`, `PluginSidebarMoreMenuItem`). So a block's `edit` view may
-use a `ToggleControl`, as Recipe Cards does for its vegetarian flag, and `__`
+use a `ToggleControl`, and `__`
 from `wordpress.hx.gutenberg.i18n.I18n`, as the dynamic block of the blocks
 lane does. Catalogs that admit the same component agree on its Haxe type,
 props, children and import; the Gutenberg profile refuses a compile whose
@@ -3944,8 +3954,9 @@ catalogs disagree (`WPX3202`). A component that no
 catalog admits, or a private one, fails as `WPX3207` at the tag.
 
 The bundle may depend only on the script handles these catalogs admit: the
-base catalog's packages and JSX runtime, React, and every handle a catalog
-maps a WordPress package to. For `wp70-release` these are `react`, `react-jsx-runtime`,
+base catalog's packages and JSX runtime, React and ReactDOM, and every handle a
+catalog maps a WordPress package to. For `wp70-release` these are `react`,
+`react-dom`, `react-jsx-runtime`,
 `wp-api-fetch` (for `Rest.use` and `Rest.call`), `wp-block-editor`,
 `wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
 `wp-element`, `wp-i18n`, `wp-plugins` and `wp-server-side-render` (for
@@ -4002,22 +4013,22 @@ the generated code does not always have the order of your code. A mistake
 inside the `.tsx` file is reported at its own line and column. A
 `@:jsRequire` path that names no TypeScript file of a source root is
 `WPHX7621`, one in the wrong letter case `WPHX7064`. `wphx check` finds the
-same errors. A project without `.ts` and `.tsx` files does not run TypeScript.
+same errors. A project without `.ts` and `.tsx` files and without npm packages
+under `dependencies` does not run TypeScript.
 
 **React is WordPress's own copy.** The component's `import ... from "react"`
 becomes `window.React`, and `editor.asset.php` names the handle `react`, so
 hooks and context work across your component and WordPress's.
 
-**What the file may import:** `react`, WordPress's packages
+**What the file may import:** `react`, `react-dom`, WordPress's packages
 (`@wordpress/...`, whose script handle must be admitted, as above; only
-`@wordpress/element` has types here) and other `.ts` and `.tsx` files of the
+`@wordpress/element` has types here), the project's [npm
+packages](#npm-packages-in-the-editor), and other `.ts` and `.tsx` files of the
 project, by a relative path. The limits:
 
-- npm packages are not bundled yet: `@:jsRequire("chart-kit")` is `WPHX7622`,
-  and an import of one in the `.tsx` file is `WPHX3509`, also with
-  `@ts-ignore`, `require` or `import()`. The same goes for a `@wordpress`
-  package that WordPress has no script for, such as `@wordpress/icons`.
-- A CSS import is `WPHX3509` too. Put the CSS in the block's `style`
+- A `@wordpress` package that WordPress has no script for, such as
+  `@wordpress/icons`, is refused (`WPHX3510`).
+- A CSS import is `WPHX3509`. Put the CSS in the block's `style`
   stylesheet, which WordPress loads in the editor and on the page.
 - A static block's `save` view cannot use the component (`WPX6122`), because
   the compiler cannot see that it only builds markup.
@@ -4039,6 +4050,119 @@ mistakes above, `scripts/scaffold/plugin-dynamic-block-playwright.mjs` uses
 the component in the WordPress 7.0 editor, and
 `packages/cli/scripts/test-dev-bundle-reuse.py` changes a `.tsx` file while
 `wphx dev` runs.
+
+### npm packages in the editor
+
+A view can use a React component, or a function, of an npm package. Install the
+package in the project, and give its type in Haxe:
+
+```console
+npm install chart-kit
+```
+
+```haxe
+// src/typed/news/editor/ChartKit.hx
+@:jsRequire("chart-kit", "Sparkline")
+extern function Sparkline(props:{values:Array<Float>, label:String}):BrowserNode;
+```
+
+```haxe
+// in an edit view, with `import typed.news.editor.ChartKit;`
+<Sparkline values={[3, 5]} label="Sales" />
+```
+
+A `.tsx` or `.ts` file of the project imports it as usual, with
+`import { Sparkline } from "chart-kit"`. When the package has types, its own or
+in an `@types` package, `wphx check` and `build` compare them with the Haxe type
+(`WPHX3509`), as for a `.tsx` file. Without types, the extern's type stands
+alone in Haxe code: nothing compares it with the package, and an extern for an
+export that the package does not have builds without an error and is `undefined`
+in the browser. A `.tsx` file then needs a `.d.ts` file in a source root with
+`declare module "chart-kit";`.
+
+**Where a package comes from.** Only from the project's `node_modules`, where
+npm put it, and only when `package.json` names it under `dependencies`. The
+installed version must be the one in `package-lock.json`. The same is checked
+for the packages that it uses in turn. A build never uses the network, and never
+takes a package that is only installed for wphx itself. That includes
+`@babel/runtime`, which many packages use: it comes from the project like any
+other, and npm installs it with the package that needs it.
+
+**One React.** `react`, `react-dom`, `react/jsx-runtime` and `@wordpress/...`
+stay the scripts that WordPress loads, also inside a package. npm may install
+its own copy of React because a package asks for one; the bundle does not use
+it. An import that leads to such a copy is refused (`WPHX3510`): wphx looks at
+the name in the `package.json` of each package in the bundle, so it also finds
+a copy under another name (`npm install view-lib@npm:react`). It does not see
+React code that a package has inside its own files.
+
+WordPress 7.0 has React 18.3.1. To let npm refuse a package that needs another
+version, install the same one:
+`npm install --save-dev react@18.3.1 react-dom@18.3.1`.
+
+**What goes into the plugin.** The code that the script uses, inside
+`editor/editor.js`, `editor/extensions.js` or `view/view.js`, and
+`third-party-licenses.txt` with the name, version, license and license text of
+each package that is really in those scripts. A plugin without npm packages has
+no such file, with one exception: when Babel translates your own code for older
+browsers, it can add helper functions of `@babel/runtime`, and the file then has
+the license of that package.
+
+**Licenses.** A plugin is distributed under the GPL, so the build accepts a
+bundled package only under a license whose code may be part of a work under
+version 3 of the GPL: `0BSD`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`,
+`CC0-1.0`, `GPL-2.0-or-later`, `GPL-3.0-only`, `GPL-3.0-or-later`, `ISC`,
+`LGPL-2.1-only`, `LGPL-2.1-or-later`, `LGPL-3.0-only`, `LGPL-3.0-or-later`,
+`MIT`, `MIT-0`, `MPL-2.0`, `Unlicense` or `Zlib`. With `A OR B` one of them is
+enough, with `A AND B` both are needed. With `Apache-2.0` or version 3 of the
+GPL or LGPL, the whole plugin can be passed on only under version 3 of the GPL.
+Any other license fails as `WPHX3511`. If you know that your plugin may contain
+the package, name it in `package.json` with exactly the license that it states:
+
+```json
+"wphx": {"licenseExceptions": {"chart-kit": "SEE LICENSE IN EULA.txt"}}
+```
+
+wphx reads what a package states about itself. It does not read the license
+texts, or find other code that a package copied into its own files.
+
+`WPHX3510` reports, at the `@:jsRequire` or the import that leads to it, a
+package that is not under `dependencies`, not installed, a link to another
+folder, or of another version than the lock. When TypeScript finds one of these
+first, the code is `WPHX3509`. `WPHX3510` also reports a package that needs what
+wphx cannot ship:
+
+- CSS, images or other files than JavaScript and JSON. Put a package's CSS in
+  the stylesheet that the block's `style` names, and import a file of the
+  package that does not import the CSS.
+- code that is loaded later (`import()`), because wphx publishes one script;
+- `import.meta.url`, the address of the module's file, because a script has none
+  and the bundler would write the path on your computer. This holds for your
+  own `.tsx` files too;
+- an import through a loader of webpack, such as `!!./loader.js!./data.txt`,
+  because a loader is a program that would run during the build;
+- a file outside the project's `node_modules`, or a `data:` or `file:` address;
+- a module of Node, such as `fs`;
+- a part of React that WordPress has no script for, such as `react-dom/client`,
+  or a WordPress package without a script.
+
+Other limits: a package that uses `lodash`, `moment` or `jquery` by its bare
+name, or `@babel/runtime/regenerator`, fails as `WPHX3504`, because WordPress has
+scripts for those names and the profile does not admit them yet. A package's
+JavaScript goes into the script as it is, only minified; Babel does not
+translate it for older browsers. A comment for webpack in an import, such as
+`/* webpackMode: "eager" */`, works only with plain values: `true`, `false`,
+`null`, a number, a text without a backslash, a list of such texts or a regular
+expression. wphx ignores any other, because webpack would run it as a program
+during the build.
+
+`wphx dev` builds again after `npm install` or `npm ci`. An edit by hand of a
+file in `node_modules` is in the next build, but does not start one.
+
+`scripts/scaffold/test-npm-packages.py` builds such a plugin with packages of its
+own and the mistakes above, runs the script with one React, and changes the
+packages while `wphx dev` runs. `scripts/scaffold/plugin-dynamic-block-playwright.mjs`
+uses a component of a package in the WordPress 7.0 editor.
 
 ### Two compiles, one declaration
 
@@ -5741,13 +5865,13 @@ before it calls the loader, passes the intro the rebuilt list, and on a
 mismatch prints no intro, still prints the form, and reports once.
 `scripts/examples/test-first-vertical-build.py` rewrites the latest recipes
 block's loader in the plan (refused by the plan reader) and gives its render
-function a post title typed `ServerMarkup` in the reflaxe.php compile only
+function a recipe's name typed `ServerMarkup` in the reflaxe.php compile only
 (refused there). In WordPress 7.0, the first-vertical example's
-`recipe-cards/latest-recipes` block lists the newest published posts on
-public pages for a visitor, a subscriber, an author with drafts and an
-administrator, with a password-protected post's title as core REST lists
-it, never a draft, a pending, scheduled, private, trashed or page post, with
-a `<script>` title escaped as text, and in the editor and in German
+`recipe-cards/latest-recipes` block lists the newest published recipes on
+public pages for a visitor, a subscriber, an author with a draft and an
+administrator, with a password-protected recipe's name as core REST lists
+it, never a draft, pending, scheduled, private or trashed recipe, a blog post or
+a page, with a `<script>` name escaped as text, and in the editor and in German
 (`scripts/examples/test-first-vertical.py`). An intro loader that lists the
 post meta of drafts is checked in WordPress 7.0 by
 `scripts/scaffold/test-plugin-content.py`.
@@ -6318,7 +6442,7 @@ outside the markup and editor packages, with only `public final` `String` and
 `Bool` fields that have constant initializers. `@:structInit` gives it the
 constructor that the generated adapter calls, and lets a test build one with
 an object literal, where left-out fields keep their defaults:
-`Kitchen.card({footer: "Fresh"})`.
+`Kitchen.footerOf({footer: "Fresh"})`.
 
 The stock typing compile fails at the class, the field, or the `SettingsPage.of`
 call for:
@@ -8300,10 +8424,10 @@ import wordpresshx.I18n.*; // tr and trn; also in markup/import.hx and editor/im
 <strong><if {settings.showTime}>{tr("yes", {comment: "whether cards show the cooking time"})}<else>{tr("no")}</if></strong>
 
 // Kitchen.hx, compiled by stock Haxe
-return tr('$dish (recipe)', {context: "post title"});
+return tr('$title (${recipe.meta.minutes} min)', {context: "post title"});
 
-// editor/RecipeEditor.hx, the block's edit view, compiled to JavaScript by Genes
-<Button onClick={...}>{tr("Add 5 minutes")}</Button>
+// editor/CardEditor.hx, the block's edit view, compiled to JavaScript by Genes
+<p>{tr("The card shows the recipe that you choose.")}</p>
 ```
 
 The generated PHP is the ordinary WordPress call, with the literal English
@@ -8323,15 +8447,15 @@ string:
 	/* translators: whether cards show the cooking time */
 	\__( 'yes', 'recipe-cards' )
 ) : \esc_html( \__( 'no', 'recipe-cards' ) ) )
-\sprintf(\_x("%1\$s (recipe)", "post title", "recipe-cards"), $dish)
+\sprintf(\_x("%1\$s (%2\$d min)", "post title", "recipe-cards"), $title, Std::string($recipe->meta->minutes))
 ```
 
 In the editor package `tr` and `trn` write `@wordpress/i18n`'s functions, and
 the built editor script keeps them, as webpack writes an imported function:
 
 ```js
-(0,e.__)("Add 5 minutes","recipe-cards")
-(0,e._n)("Ready in %1$d minute","Ready in %1$d minutes",i.minutes,"recipe-cards")
+(0,o.__)("The card shows the recipe that you choose.","recipe-cards")
+(0,o._n)("Ready in %1$d minute","Ready in %1$d minutes",r.minutes,"recipe-cards")
 ```
 
 - **Text.** The text is a string literal. In a single-quoted string, `$name`
@@ -8437,26 +8561,27 @@ call reachable from a hook that fires before `after_setup_theme`, such as
 and `trn` on the Haxe interpreter against a hand-written output, and
 compiles a `tr` call to JavaScript, which writes `__` with the text and the
 slug. `scripts/examples/test-first-vertical.sh` builds Recipe Cards, whose
-card, settings intro, title filter and block edit view use `tr` and `trn`,
+blocks, settings intro, filters and card edit view use `tr` and `trn`,
 and runs `wp i18n make-pot` (WP-CLI 2.12.0, pinned in
 `docker/images.lock.json`) on the plugin: it must find exactly the
-hand-written list of messages, in both PHP lanes, the generated settings
-adapter and the editor script, the expected `translators:` comments, and
-none on "Vegetarian" and "no", which follow a commented text in the same
-template. It then gives a hand-written German translation
+hand-written list of messages, in both PHP lanes, the generated code of the
+settings, the post type and the taxonomy, and both editor scripts, the expected
+`translators:` comments, and none on "Vegetarian" and "no", which follow a
+commented text in the same template. It then gives a hand-written German translation
 (`scripts/examples/recipe-cards-de_DE.po`) the plugin's references with
-`wp i18n update-po`, compiles it with `make-mo` and, for the editor script,
-`make-json`, installs both where language packs go, sets the site language
+`wp i18n update-po`, compiles it with `make-mo` and, for the editor scripts,
+`make-json`, installs them where language packs go, sets the site language
 to German, and checks the card
-(the singular "Fertig in 1 Minute"), the title filter, the settings page's
-title, menu entry, labels and intro, that `<b>` and `&` in the translations
+(the singular "Fertig in 1 Minute"), a recipe's title, the settings page's
+title, menu entry, labels and intro, the names of the post type and the taxonomy
+in the menu, that `<b>` and `&` in the translations
 show as text, and that WordPress reports no translation loaded too early: a
 must-use plugin records each `_doing_it_wrong` report, which WordPress makes
 whether `WP_DEBUG` is on or not, and the check first sees it record a
 too-early load it causes on purpose. In Playwright it then opens a card in
-the block editor: the edit view reads "Fertig in 1 Minute", "Vegetarisch:
-ja" and "Gericht", and its "Add 5 minutes" button shows the translation's
-`<b>5</b> Minuten & mehr` as text. `scripts/examples/test-editor-examples.sh` does the same for the
+the block editor, whose edit view reads "Fertig in 1 Minute" and shows the
+translation `Rezept <b>&</b> Karte wählen` as text in its list, and the recipe
+itself, whose panel of fields is in German. `scripts/examples/test-editor-examples.sh` does the same for the
 editor-sidebar example's script, `editor/extensions.js`: `make-pot` finds
 the sidebar's title and `Runway`'s texts, and a German administrator sees
 the sidebar's panel in German, with `<b>` and `&` shown as text.
@@ -8492,12 +8617,12 @@ typedef LatestPosts = {
     final posts:Array<Post>;
 }
 
-// GET /recipe-cards/v1/latest: the site title and the five newest published blog posts.
+// GET /my-blog/v1/latest: the site title and the five newest published blog posts.
 public static function latest():LatestPosts {
     return {site: SiteInfo.name(), posts: Posts.list(Post, {perPage: 5})}; // published by default, newest first
 }
 
-// GET /recipe-cards/v1/posts/<id>: the blog post or the page, or 404 when it is null.
+// GET /my-blog/v1/posts/<id>: the blog post or the page, or 404 when it is null.
 public static function post(id:Int):Null<Post> {
     return Posts.find(Post, id) ?? Posts.find(Page, id);
 }
@@ -8565,8 +8690,8 @@ What WordPress may return, and what plugin code gets:
   `PostStatus`, and only then applies the read check.
 - **The raw stored title.** `title` is `post_title` as stored, without the
   `the_title` filters. So a `the_title` filter that reads posts cannot call
-  itself, and Recipe Cards' own title filter does not change what its route
-  returns. WordPress treats a stored title as HTML: it filters it with KSES
+  itself, and Recipe Cards' own title filter does not change what its routes
+  return. WordPress treats a stored title as HTML: it filters it with KSES
   when a user without `unfiltered_html` saves it, and themes print the output
   of `the_title` without escaping. So a title that plugin code returns from a
   String-returning filter such as `the_title` is HTML to WordPress. A REST
@@ -8637,11 +8762,13 @@ reflaxe.php compile of a markup package: it is the first and only error.
 `scripts/scaffold/test-plugin-production.py` refuses `wordpresshx/` modules in
 `src/` and in the project root (`WPHX3302`).
 `scripts/examples/test-first-vertical.py` checks the Recipe Cards routes in
-WordPress 7.0. It stores published, draft, private and trashed posts, an
-author's drafts older than two drafts by others, a page, an attachment, a
-revision and a post of a custom type. It then checks the answers for a
-visitor, a subscriber, an author, an administrator, and the administrator's
-cookies without a REST nonce, which WordPress treats as a visitor.
+WordPress 7.0, which read a post type of the plugin. It stores published, draft,
+pending, scheduled, private and trashed recipes, a draft of an author, a blog
+post and a page. It then checks the answers for a visitor, a subscriber, an
+author, an administrator, and the administrator's cookies without a REST nonce,
+which WordPress treats as a visitor. `benchmarks/measure-costs.py` compares
+routes that read blog posts, pages and the site's name with hand-written PHP
+there.
 
 Limits: two site options; no users or comments; and `wphx dev` with the API is untested.
 The plugin's own post types, their post meta and their terms have the reads
