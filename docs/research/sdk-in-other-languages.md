@@ -196,7 +196,30 @@ Open on 2026-12-26. Each has the panel's recommendation; none is decided.
 4. **Research shape and spin-off?** Default: one low-priority research epic; the survival list now-or-later as paper work; one tracer after the release-candidate stage; server bodies in that tracer are hand-written PHP; a spin-off only if the tracer passes. No Rust or Go authoring edition.
 5. **hxhx, Rust, Go, and the template?** Default: no promise of WordPressHx depends on hxhx, and nothing starts there before its milestone F2, as its own stop list says; do not run the "portable half" experiment; write one page of guidance when a port starts.
 
-## 9. What nobody checked
+## 9. A second, independent opinion
+
+After the panel finished, a reviewer that runs on another vendor's AI model answered the same five questions. It had not seen this report. It read the repositories and changed nothing.
+
+**It agrees on the main points:**
+
+- Haxe stays the language in which authors write, and TypeScript stays an output for the people who use a plugin.
+- The body of a function that must become PHP is the hard part of every other language. In TypeScript it means PHP by hand, JavaScript inside WebAssembly, or a new compiler.
+- Only genes-ts has a role now. The Rust and Go compilers come after the first release, and only for small, pure parts. hxhx waits for its own milestones.
+- No spin-off before a real user asks for one.
+- Agents with WordPressHx must be measured against agents with plain PHP.
+
+**It differs on two points:**
+
+| Question | This report | The second reviewer |
+|---|---|---|
+| What to try first | Sort the SDK's coded errors by whether another language could still report them. No code. | A block markup parser from one Haxe source, checked against the parsers of WordPress in PHP and JavaScript. After the first release. |
+| The template for similar projects | One page of guidance; a general tool only after a second project has reused it. | A small file per project that a tool can check, with five fields: the judge of correctness, the plan's boundary, the form of the error messages, the kinds of proof, and who owns what. |
+
+The two experiments answer different questions, so they do not compete. The first tells whether a TypeScript edition is worth a trial. The second tells whether one Haxe source can serve several languages; it is already tracked as `wordpresshx-khj.2.4`. On the template, the difference is only when to make it a checked file: both want proof from a second project before it grows.
+
+The reviewer adds one idea to section 3: publish the hook contracts and the list of error messages in a form that other tools can read, so that a team can use them before it writes any Haxe. That goes further than decision 3 above, which exports the hook contracts when convenient.
+
+## 10. What nobody checked
 
 - Any build, test or compile. Every statement about behavior is from reading.
 - Demand: no user request for a TypeScript or Rust edition was found, and nobody searched for one beyond one web search. No statement from Automattic or core about this kind of tool was found.
