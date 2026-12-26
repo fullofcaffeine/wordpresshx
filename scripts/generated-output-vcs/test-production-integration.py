@@ -454,14 +454,27 @@ def negative_corpus(runtime: Runtime, baseline: Path, parent: Path) -> int:
 
     tool = clone(baseline, parent / "tool")
     rewrite_lock(tool, "tool")
-    commit_mutation(tool, "tool drift without regeneration")
-    expect_failure(runtime, tool, "WPHX3416")
+    commit_mutation(tool, "a lock of another wphx")
+    expect_failure(runtime, tool, "WPHX1019", 3)
     cases += 1
 
     profile = clone(baseline, parent / "profile")
     rewrite_lock(profile, "profile")
-    commit_mutation(profile, "profile drift without regeneration")
-    expect_failure(runtime, profile, "WPHX3416")
+    commit_mutation(profile, "a lock with another profile catalog")
+    expect_failure(runtime, profile, "WPHX1019", 3)
+    cases += 1
+
+    # A project that moved to another lock keeps its generated files out of date until the next build.
+    relocked = clone(baseline, parent / "relocked")
+    (relocked / "shared").mkdir()
+    (relocked / "shared/Unused.hx").write_text("class Unused {}\n")
+    config_path = relocked / "wordpress-hx.json"
+    config = json.loads(config_path.read_bytes())
+    config["paths"]["sourceRoots"] = ["shared", *config["paths"]["sourceRoots"]]
+    config_path.write_text(json.dumps(config, indent=2) + "\n")
+    runtime.invoke(["lock", "--project", str(relocked)], cwd=relocked)
+    commit_mutation(relocked, "wphx lock without regeneration")
+    expect_failure(runtime, relocked, "WPHX3416")
     cases += 1
 
     missing = clone(baseline, parent / "missing")

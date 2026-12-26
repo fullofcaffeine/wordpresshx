@@ -11,8 +11,9 @@ would have to look up in a registry.
 Then the same with a project from before wordpresshx-khj.1.193, whose
 package.json names `@wordpress-hx/cli` 0.0.0, a version that is in no
 registry, and whose project lock holds the SHA-256 of both npm files. wphx
-must load and build it as it is, and also after its author deletes that line
-and installs the package. A project may still name an exact version of the CLI
+refuses that lock until `wphx lock` writes it again, and then builds the
+project as it is, and also after its author deletes that line and installs the
+package. A project may still name an exact version of the CLI
 package, but not a range.
 
   python3 scripts/scaffold/test-npm-install.py <compiled-runtime-root>
@@ -149,6 +150,8 @@ def run(runtime_root: Path) -> dict[str, object]:
 
         def older_project() -> tuple[Snapshot, Snapshot]:
             make_older(older)
+            plugin_production.expect_command_no_write(runtime, older, "check", 3, "WPHX1019")
+            runtime.invoke(["lock", "--project", str(older)])
             before = check_and_build(runtime, older)
             write_cli_version(older, None)
             install(older, package, environment)

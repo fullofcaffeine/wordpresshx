@@ -28,7 +28,7 @@ This WordPress plugin is written in Haxe with WordPressHx. `wphx` ({{VERSION}}, 
 - `WPHX2002` is the Haxe compiler's own message: a type error, a wrong name or a null.
 - An error without `source`, such as `WPHX3400` or `WPHX5200`: the generated PHP failed a check, and your Haxe may be right. Undo your last change, write it differently, and report a defect of WordPressHx.
 
-Do not edit `wordpress-hx.json`, `.wphx/` or the `scripts` of `package.json`; `wphx` owns them.
+Do not edit `.wphx/` or the `scripts` of `package.json`. After changing `wordpress-hx.json`, run `wphx lock`.
 
 ## Where things go
 

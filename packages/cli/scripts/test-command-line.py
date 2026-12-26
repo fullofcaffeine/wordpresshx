@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check what wphx says about its own commands: the help, a mistyped command line, and the output of `wphx new`.
+"""Check what wphx says about its own commands: the help, a mistyped command line, the output of `wphx new`, and `wphx lock`.
 
 Run it after `npm --prefix packages/cli run build`:
 
@@ -13,6 +13,7 @@ shows is one that its command accepts, and `wphx --help` names every command tha
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -20,7 +21,7 @@ import tempfile
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent
-COMMANDS = ("setup", "new", "init", "dev", "check", "test", "build", "doctor", "trace", "inspect", "clean", "generated-output")
+COMMANDS = ("setup", "new", "init", "dev", "check", "test", "build", "doctor", "trace", "lock", "inspect", "clean", "generated-output")
 # A complete command line for each command, so that an error is about the option under test and nothing else.
 WHOLE = {"new": ["plugin", "shop"], "trace": ["error.txt"], "generated-output": ["enable", "--root", "wordpress"]}
 # Parts of a page that are not in `wphx --help`: `init` only makes a site project, which builds nothing yet.
@@ -112,6 +113,69 @@ def check_configuration_error(wphx: Wphx) -> None:
     config.write_text(before)
 
 
+def check_lock(wphx: Wphx) -> None:
+    """A changed wordpress-hx.json, or a lock from another wphx, stops every command until `wphx lock` accepts it."""
+    project = wphx.folder / "quiet-shop"
+    config, lock, hxml = (project / name for name in ("wordpress-hx.json", ".wphx/project.lock.json", ".wphx/bootstrap/project.hxml"))
+    first = lock.read_bytes()
+
+    def refused(message: str, *commands: str) -> None:
+        before = {path: path.read_bytes() for path in project.rglob("*") if path.is_file()}
+        for command in commands or ("check",):
+            error = wphx.run(command, folder=project, status=3)
+            assert "WPHX1019" in error and message in error and "fix: Run `wphx lock`" in error, error
+        assert before == {path: path.read_bytes() for path in project.rglob("*") if path.is_file()}, "a refused command wrote a file"
+
+    def update(*wrote: str) -> str:
+        output = wphx.run("lock", folder=project)
+        assert re.findall(r"^Wrote (.*)$", output, re.MULTILINE) == list(wrote), output
+        state = lock.read_bytes(), hxml.read_bytes()
+        assert wphx.run("lock", "--project", str(project)) == "The project lock is up to date.\n"
+        assert state == (lock.read_bytes(), hxml.read_bytes())
+        return output
+
+    update()
+    (project / "shared").mkdir()
+    (project / "shared/Greeting.hx").write_text('class Greeting {\n\tpublic static inline final TEXT = "Hello";\n}\n')
+    config.write_text(config.read_text().replace('"src"', '"shared",\n      "src"', 1))
+    refused("wordpress-hx.json changed after the project lock was written", "check", "build", "doctor", "test")
+    update(".wphx/project.lock.json", ".wphx/bootstrap/project.hxml")
+    assert "-cp shared\n" in hxml.read_text()
+    second = lock.read_bytes()
+    assert second != first
+    wphx.run("check", folder=project)
+
+    # A project that moves to another wphx: the author sees which tools change.
+    genes = next(tool["version"] for tool in json.loads(second)["components"] if tool["id"] == "compiler.genes")
+    lock.write_bytes(second.replace(f'"version":"{genes}"'.encode(), b'"version":"1.0.0"'))
+    refused(f"the project lock names other tools than this wphx has: compiler.genes 1.0.0, now {genes}")
+    assert f"  compiler.genes 1.0.0, now {genes}\n" in update(".wphx/project.lock.json")
+    lock.write_bytes(second.replace(b'"cliVersion":"', b'"cliVersion":"9.'))
+    refused("wphx 9.")
+    update(".wphx/project.lock.json")
+
+    # A lock with a merge conflict in it, an edited one and a missing one need no copy from version control.
+    for damaged, message in (
+        (b"<<<<<<< ours\n" + second, "the project lock is damaged"),
+        (second.replace(b'"lifecycleScriptsAllowed":false', b'"lifecycleScriptsAllowed":true'), "the project lock is not as wphx writes it"),
+        (None, "the project lock is missing"),
+    ):
+        lock.unlink()
+        if damaged is not None:
+            lock.write_bytes(damaged)
+        refused(message)
+        update(".wphx/project.lock.json")
+        assert lock.read_bytes() == second
+    hxml.write_text(hxml.read_text() + "-D by-hand\n")
+    assert "fix: Run `wphx lock`" in wphx.fails("check", "--project", str(project))
+    update(".wphx/bootstrap/project.hxml")
+
+    config.write_text(config.read_text().replace("wp70-release", "wp99-release"))
+    assert "project profile.id must equal wp70-release" in wphx.run("lock", folder=project, status=3)
+    assert lock.read_bytes() == second
+    assert "Did you mean `--project`?" in wphx.run("lock", "--projet", ".", folder=project, status=2)
+
+
 def main() -> int:
     entry = Path(sys.argv[1] if len(sys.argv) > 1 else PACKAGE / "build/wphx.js").resolve()
     with tempfile.TemporaryDirectory(prefix="wordpresshx-command-line-") as raw:
@@ -120,7 +184,8 @@ def main() -> int:
         check_mistakes(wphx)
         check_new(wphx)
         check_configuration_error(wphx)
-    print("the help, the errors about a command line and the output of wphx new are right")
+        check_lock(wphx)
+    print("the help, the errors about a command line, the output of wphx new and wphx lock are right")
     return 0
 
 
