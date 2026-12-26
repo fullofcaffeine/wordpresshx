@@ -7,6 +7,8 @@ declare(strict_types=1);
 //   permalinks
 //       Give posts an address with their name, as most sites have it. The addresses start with /index.php/, so the
 //       web server needs no rewrite rules of its own.
+//   price <product> <cents>
+//       Change the price of a product, as the shop does.
 //   replace <zip>
 //       What "Replace current with uploaded" on the Upload Plugin screen does: Plugin_Upgrader puts the ZIP's plugin in
 //       the place of the installed one, which stays active. WordPress runs no activation hook. Run it as www-data.
@@ -30,6 +32,14 @@ if ('permalinks' === $command) {
     $wp_rewrite->set_permalink_structure('/index.php/%postname%/');
     flush_rewrite_rules();
     echo wp_json_encode(get_option('permalink_structure'), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ('price' === $command && 4 === $argc) {
+    $prices = get_option('corner_shop_prices');
+    $prices[$argv[2]] = (int) $argv[3];
+    update_option('corner_shop_prices', $prices);
+    echo wp_json_encode($prices), "\n";
     exit(0);
 }
 
@@ -66,5 +76,5 @@ if ('stored' === $command) {
     exit(0);
 }
 
-fwrite(STDERR, "usage: existing-plugin-wordpress.php permalinks | replace <zip> | stored\n");
+fwrite(STDERR, "usage: existing-plugin-wordpress.php permalinks | price <product> <cents> | replace <zip> | stored\n");
 exit(2);

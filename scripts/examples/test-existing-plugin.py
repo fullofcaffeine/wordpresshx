@@ -10,10 +10,10 @@ check, in WordPress 7.0 with MariaDB (docker/wordpress/compose.yml):
    `wphx test`: the ZIP holds the hand-written files as they are and, in
    includes/offers/, the files of the plugin that wphx built;
 2. installs the plugin as it was before, version 3.3.0 without the Haxe part,
-   and reads the price that its shortcode shows;
+   changes a price, and reads the prices that its shortcode shows;
 3. puts version 3.4.0 in its place, as an administrator who uploads it does:
    WordPress finds the plugin's main file, not that of the part inside it,
-   the plugin stays active, and the price is the same;
+   the plugin stays active, and the prices are the same;
 4. publishes an offer (a post type written in Haxe): the shortcode, which is
    PHP, shows the reduced price, because Haxe code filters the hook
    `corner_shop_price`; the block, which is Haxe, writes the price as the
@@ -23,7 +23,9 @@ check, in WordPress 7.0 with MariaDB (docker/wordpress/compose.yml):
 5. saves the Haxe part's setting and sees it in the block;
 6. in the editor, gives the Haxe block a style that the plugin's JavaScript
    registers, and sees its class on the page (existing-plugin-playwright.mjs);
-7. deactivates and deletes the plugin: no option of either part is left.
+7. deactivates and deletes the plugin: no option of either part is left;
+8. installs and activates 3.4.0 as on a new site: it prints nothing, and an
+   offer has its own address.
 """
 
 from __future__ import annotations
@@ -99,10 +101,16 @@ def check(site: vertical.Site, scratch: Path, package: Path, older: Path) -> dic
     for file in (older, package):
         site.copy(file, f"/opt/wordpresshx/{file.name}")
 
-    html, installed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{older.name}", "ziparchive", user="www-data", prints_html=True)
-    require("<p>Plugin installed successfully.</p>" in html and installed["plugin"] == PLUGIN, f"unexpected install: {installed!r}")
-    _, activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, "No\\Bootstrap")
-    require((activation["active"], activation["error"], activation["outputBytes"]) == (True, None, 0), f"version 3.3.0 did not activate: {activation!r}")
+
+    def install(file: Path) -> None:
+        html, installed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{file.name}", "ziparchive", user="www-data", prints_html=True)
+        require("<p>Plugin installed successfully.</p>" in html and installed["plugin"] == PLUGIN, f"unexpected install of {file.name}: {installed!r}")
+        _, activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, "Corner\\Shop\\Bootstrap")
+        require((activation["active"], activation["error"], activation["outputBytes"]) == (True, None, 0), f"{file.name} did not activate: {activation!r}")
+
+    install(older)
+    _, prices = site.php(HELPER, "price", "bread", "500")
+    require(prices == {"bread": 500, "cake": 2400}, f"unexpected prices: {prices!r}")
 
     visitor, admin = (vertical.Session(site.port(), site.php_version) for _ in range(2))
     admin.log_in(vertical.ADMIN)
@@ -123,24 +131,27 @@ def check(site: vertical.Site, scratch: Path, package: Path, older: Path) -> dic
         # Between HTML elements, white space of the page's source does not count.
         require(text in re.sub(r">\s+<", "><", body), f"{when}, the page does not show {text!r}:\n{body[:6000]}")
 
-    shows("Bread 4.50 EUR, cake 24.00 EUR.", "with version 3.3.0")
+    shows("Bread 5.00 EUR, cake 24.00 EUR.", "with version 3.3.0")
 
     _, replaced = site.php(HELPER, "replace", f"/opt/wordpresshx/{package.name}", user="www-data", prints_html=True)
     require(replaced == {"result": True, "plugin": PLUGIN, "version": "3.4.0", "active": True}, f"unexpected update: {replaced!r}")
-    shows("Bread 4.50 EUR, cake 24.00 EUR.", "after the update")
+    shows("Bread 5.00 EUR, cake 24.00 EUR.", "after the update")
     shows(block("This week", []), "after the update")
 
-    links = {}
-    for title, product, percent in (("Rye day", "bread", 10), ("Nothing to sell", "tea", 50), ("Party cake", "cake", 95)):
+    def publish(title: str, product: str, percent: int, slug: str) -> None:
         meta = {"_corner_shop_product": product, "_corner_shop_percent": percent}
         status, offer = admin.rest("POST", "/wp/v2/corner_shop_offer", {"title": title, "status": "publish", "meta": meta})
         require(status == 201, f"creating the offer {title}: {status} {offer!r}")
-        links[title] = offer["link"]
-    # 450 cents less 10 percent; 2400 cents less 90 percent, the most that Offers.sensiblePercent keeps.
-    shows("Bread 4.05 EUR, cake 2.40 EUR.", "with the offers")
-    shows(block("This week", ["Party cake: 2.40 EUR", "Rye day: 4.05 EUR"]), "with the offers")
-    require(links["Rye day"].endswith("/index.php/offers/rye-day/"), f"unexpected address {links['Rye day']!r}")
-    require("Rye day" in vertical.public_page(visitor, links["Rye day"]), "the offer's own page does not show its title")
+        require(offer["link"].endswith(f"/index.php/offers/{slug}/"), f"unexpected address {offer['link']!r}")
+        require(title in vertical.public_page(visitor, offer["link"]), f"the page of the offer {title} does not show its title")
+
+    publish("Rye day", "bread", 10, "rye-day")
+    publish("Nothing to sell", "tea", 50, "nothing-to-sell")
+    publish("Party cake", "cake", 95, "party-cake")
+    # 500 cents less 10 percent; 2400 cents less 90 percent, the most that Offers.sensiblePercent keeps.
+    rows = ["Party cake: 2.40 EUR", "Rye day: 4.50 EUR"]
+    shows("Bread 4.50 EUR, cake 2.40 EUR.", "with the offers")
+    shows(block("This week", rows), "with the offers")
 
     status, _, content = admin.request("GET", SETTINGS_PAGE)
     require(status == 200 and "Heading of the offers" in content, f"the settings page returned {status}")
@@ -156,7 +167,6 @@ def check(site: vertical.Site, scratch: Path, package: Path, older: Path) -> dic
         ],
     )
     require(status == 302 and "settings-updated=true" in location, f"saving the heading: {status} {location!r}")
-    rows = ["Party cake: 2.40 EUR", "Rye day: 4.05 EUR"]
     shows(block("Until Saturday", rows), "with the new heading")
 
     editor = vertical.run_playwright(site, scratch, "existing-plugin-playwright.mjs", "playwright", [str(page["id"])])
@@ -168,6 +178,11 @@ def check(site: vertical.Site, scratch: Path, package: Path, older: Path) -> dic
     require(removed["deleted"] is True and removed["directoryExists"] is False and removed["error"] is None, f"the plugin was not deleted: {removed!r}")
     _, stored = site.php(HELPER, "stored")
     require(stored == {"options": [], "offerAddresses": False}, f"the deleted plugin left {stored!r}")
+
+    install(package)
+    publish("Fresh start", "bread", 20, "fresh-start")
+    # 450 cents, the shop's own first price, less 20 percent.
+    shows("Bread 3.60 EUR", "after a new install")
     return {"check": "wordpresshx-existing-plugin-v1", "editor": editor, "outcome": "passed"}
 
 

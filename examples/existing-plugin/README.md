@@ -48,8 +48,42 @@ see it, so [`corner-shop.php`](corner-shop/corner-shop.php) does three things:
 3. Its [`uninstall.php`](corner-shop/uninstall.php) loads the part's
    `uninstall.php`, which deletes the options of the part.
 
-The part is two folders down, in `includes/offers/`. WordPress looks for plugin
-headers one folder down, and would find a second plugin in `corner-shop/offers/`.
+The part is two folders down, in `includes/offers/`. In `corner-shop/offers/`,
+WordPress could take the part's file for the main file of the plugin after an
+upload.
+
+## Before you do this in your plugin
+
+**Your header speaks for the part too.** WordPress reads only your main file. The
+part needs WordPress 7.0 and PHP 7.4, so `Requires at least` and `Requires PHP`
+in your header must say at least that, and older sites no longer get your
+updates. The part also needs the PHP extension mbstring and a site in UTF-8. On
+a site without them it does not start, tells the administrators why, and leaves
+the rest of your plugin alone.
+
+**The part takes names.** They come from the project id in
+[`wordpress-hx.json`](haxe/wordpress-hx.json), here `corner-shop`:
+
+| What | Name |
+| --- | --- |
+| PHP namespace | `Corner\Shop` |
+| Options, post types and their fields | `corner_shop_…`, `_corner_shop_…` |
+| Settings page and option group | `corner-shop` |
+| Blocks and script handles | `corner-shop/…`, `wphx-corner-shop-…` |
+| Text domain | `corner-shop` |
+
+When your plugin uses one of them already, give the project another id, such as
+`corner-shop-offers`. This matters most for the option group: when two forms
+share one, WordPress empties the options of the other form each time one of them
+is saved. The cost of another id is another text domain: the translations of
+WordPress.org are only for the one that is your plugin's slug.
+
+**Your release job builds the part.** Git ignores it, so a release made from the
+repository alone stops with a PHP error. Run `package.sh` in a clean checkout,
+after `wphx check` and `wphx test`. For the directory of WordPress.org, link the
+Haxe source in your `readme.txt`: its
+[guidelines](https://developer.wordpress.org/plugins/wordpress-org/detailed-plugin-guidelines/)
+want the source of generated code to be public.
 
 ## Build it
 
@@ -74,8 +108,13 @@ Upload Plugin.
 - Do not load the same built part twice on one site, for example from this
   plugin and as a plugin of its own: PHP stops at the second definition of its
   classes.
-- Change the version in `corner-shop.php` in three places for a release: the
-  header, the version of `editor.js`, and the check on `init`.
+- The PHP that is written by hand is for a single site. On a network, do the
+  deactivation and the uninstall for each site, as the `uninstall.php` of the
+  part does.
+- For a release, change the version in `corner-shop.php` twice: in the header and
+  in `CORNER_SHOP_VERSION`. The second one starts the part after the update.
+- `Offers.reduce` asks the database once for each price. That is fine for a few
+  prices on a page, not for a list of hundreds.
 
 ## Check it
 
@@ -87,7 +126,8 @@ python3 scripts/examples/test-existing-plugin.py packages/cli/build/wphx.js
 ~~~
 
 The check builds the ZIP and compares its files with the sources. In WordPress
-7.0 it installs version 3.3.0 without the Haxe part, updates it to 3.4.0, and
-reads the prices from the shortcode and from the block before and after an
-offer is published. It then saves the setting, chooses the block style in the
-editor with Chromium, and deletes the plugin: no option of either part is left.
+7.0 it installs version 3.3.0 without the Haxe part, changes a price, updates to
+3.4.0, and reads the prices from the shortcode and from the block before and
+after an offer is published. It then saves the setting, chooses the block style
+in the editor with Chromium, and deletes the plugin: no option of either part is
+left. At the end it installs and activates 3.4.0 as on a new site.
