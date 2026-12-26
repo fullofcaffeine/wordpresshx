@@ -41,7 +41,11 @@ async function insert(title, search, name) {
   await canvas.getByRole("textbox", { name: "Add title" }).focus();
   await page.keyboard.type(title);
   await page.keyboard.press("Enter");
-  await page.keyboard.type(`/${search}`);
+  // The slash opens the list of blocks, and what follows filters it. In WordPress 7.2, letters that arrive before the
+  // list is there can leave it as it was after the first word, so type them when it is, as a person does.
+  await page.keyboard.type("/");
+  await canvas.getByRole("option").first().waitFor({ state: "attached" });
+  await page.keyboard.type(search);
   // WordPress puts a hidden copy of the list into the canvas, beside the text, for screen readers.
   try {
     await expect(canvas.getByRole("option", { name: search, exact: true })).toHaveAttribute("aria-selected", "true");
