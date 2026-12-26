@@ -40,13 +40,20 @@ register_activation_hook( __FILE__, static function (): void {
 } );
 
 /*
- * The weekly offers, written in Haxe. ../package.sh builds this folder from ../haxe.
- * WordPress tells only this file that the plugin is activated or deactivated, so it passes that on.
+ * The weekly offers, written in Haxe: ../package.sh builds the folder includes/offers/ from ../haxe. It is a complete
+ * plugin, with a header of its own. WordPress looks for headers one folder down, so the part is two folders down.
+ *
+ * WordPress tells only this file that the plugin is activated, and tells no plugin that it is updated. So the first
+ * request after either of them starts the part as an activation does: it adds the addresses of the offers.
  */
-require_once __DIR__ . '/offers/corner-shop.php';
-register_activation_hook( __FILE__, static function ( $network_wide ): void {
-	do_action( 'activate_' . plugin_basename( __DIR__ . '/offers/corner-shop.php' ), $network_wide );
-} );
+require_once __DIR__ . '/includes/offers/corner-shop.php';
+add_action( 'init', static function (): void {
+	if ( '3.4.0' !== get_option( 'corner_shop_version' ) ) {
+		update_option( 'corner_shop_version', '3.4.0' );
+		do_action( 'activate_' . plugin_basename( __DIR__ . '/includes/offers/corner-shop.php' ), false );
+	}
+}, 99 );
 register_deactivation_hook( __FILE__, static function ( $network_wide ): void {
-	do_action( 'deactivate_' . plugin_basename( __DIR__ . '/offers/corner-shop.php' ), $network_wide );
+	delete_option( 'corner_shop_version' );
+	do_action( 'deactivate_' . plugin_basename( __DIR__ . '/includes/offers/corner-shop.php' ), $network_wide );
 } );

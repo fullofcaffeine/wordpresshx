@@ -8123,6 +8123,25 @@ What this check does not do:
 
 `packages/cli/scripts/test-extern-php.py` checks these cases.
 
+### Add Haxe to a plugin that you have
+
+You do not have to rewrite a plugin to write its next feature in Haxe. Keep the
+wphx project in a folder of its own, copy the plugin that `wphx build` writes
+into your plugin, and load it from your main file:
+
+```php
+require_once __DIR__ . '/includes/offers/corner-shop.php';
+```
+
+WordPress activates, updates and deletes only your plugin. So your plugin passes
+the activation and the deactivation on, starts the part once after an update,
+and loads the part's `uninstall.php` from its own. Put the part two folders
+down, as above: one folder down, WordPress would list it as a second plugin.
+
+[Add Haxe to an existing plugin](../../examples/existing-plugin/README.md) is a
+complete example, with the few lines of PHP for each of these.
+`scripts/examples/test-existing-plugin.py` checks it in WordPress 7.0.
+
 ## Activation, deactivation and uninstall
 
 A plugin names what WordPress calls when a site owner activates, deactivates
