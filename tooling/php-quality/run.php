@@ -954,6 +954,9 @@ function release_cache_lock($handle): void
 
 /**
  * The private analysis's configuration with the PHP in `$extern_root` to read, in `$directory`.
+ * PHPStan says nothing about a file that it cannot parse, and then knows none of its functions. So it reads PHP as
+ * new as the PHP that runs it, whose `php -l` the files have passed; that the generated PHP runs on PHP 7.4 is
+ * PHPCompatibility's to check.
  * In the cache it has a fixed path, so PHPStan's compiled configuration stays warm.
  */
 function write_extern_configuration(string $directory, string $base, string $extern_root): string
@@ -962,7 +965,7 @@ function write_extern_configuration(string $directory, string $base, string $ext
 	$flags = JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
 	// In a parameter, `%name%` stands for another parameter, and `%%` for a percent sign.
 	write_private_file($path, "includes:\n\t- " . json_encode($base, $flags)
-		. "\nparameters:\n\tscanDirectories:\n\t\t- " . json_encode(str_replace('%', '%%', $extern_root), $flags) . "\n");
+		. "\nparameters:\n\tphpVersion: " . PHP_VERSION_ID . "\n\tscanDirectories:\n\t\t- " . json_encode(str_replace('%', '%%', $extern_root), $flags) . "\n");
 	return $path;
 }
 

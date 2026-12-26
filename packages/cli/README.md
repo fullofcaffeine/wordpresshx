@@ -8102,7 +8102,8 @@ public static final definition = WordPress.plugin({
   ([`WPHX7064`](#wphx7064)).
 - **wphx only reads the files.** It does not run them, load the files that
   they include, or put them in the plugin's ZIP. Name each file that declares
-  something you use.
+  something you use. They may need a newer PHP than your plugin does, up to the
+  version of the `php` on your computer.
 - **A name that no file declares** stops `wphx build` and `wphx check` with
   `WPHX3404`, which says which Haxe class uses it. That is a misspelt name, or
   a function that a new version of the other plugin no longer has. A file with
