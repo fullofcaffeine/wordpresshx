@@ -24,9 +24,13 @@ class ExternPhpFile {
 		this.sha256 = OwnershipJson.digest(bytes);
 	}
 
-	/** The files of `paths`, which the plan reader has checked. A link is followed: the file is only read. */
+	/**
+		The files of `paths`, which the plan reader has checked. A link is
+		followed: the file is only read. The registry then says which bytes
+		the current build has read, for `wphx dev`.
+	**/
 	public static function read(context:ProjectContext, paths:Array<String>):Array<ExternPhpFile> {
-		return [
+		final files = [
 			for (path in paths) {
 				final absolute = Path.join(context.bootstrap.root, path);
 				if (!Fs.existsSync(absolute) || !Fs.statSync(absolute).isFile()) {
@@ -36,5 +40,12 @@ class ExternPhpFile {
 				new ExternPhpFile(path, Fs.readFileSync(absolute));
 			}
 		];
+		PluginCompilationRegistry.putExternPhp(context.bootstrap.root, [for (file in files) file.path => file.sha256]);
+		return files;
+	}
+
+	/** The SHA-256 of the file `path` as it is now; "" when it cannot be read. */
+	public static function digest(root:String, path:String):String {
+		return try OwnershipJson.digest(Fs.readFileSync(Path.join(root, path))) catch (_:haxe.Exception) "";
 	}
 }

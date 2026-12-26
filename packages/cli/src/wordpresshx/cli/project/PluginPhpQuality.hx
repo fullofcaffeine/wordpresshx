@@ -448,37 +448,20 @@ class PluginPhpQuality {
 
 	/** `php -l` for each `externPhp` file: PHPStan skips a file that does not parse without a word, and would then find no function in it. */
 	static function lintExternPhp(context:ProjectContext, emission:PluginEmission, toolRoot:String):Void {
-		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
-		try {
+		if (emission.externPhp.length == 0) {
+			return;
+		}
+		inPrivateDirectory(context, toolRoot, temporaryRoot -> {
 			for (file in emission.externPhp) {
-				write(temporaryRoot, "extern.php", file.bytes);
-				final copy = Path.join(temporaryRoot, "extern.php");
-				final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", ["-l", copy], {
-					cwd: toolRoot,
-					encoding: "utf8",
-					timeout: 30000,
-					stdio: ["ignore", "pipe", "pipe"]
-				});
-				CompileInterrupted.check(result, "the PHP syntax check (php -l)", "format-and-static-check");
-				if (result.status != 0) {
-					// PHP writes the error to both, unless php.ini sends it to one of them.
-					final stdout = StringTools.trim(Std.string(result.stdout));
-					final transcript = stdout.length == 0 ? StringTools.trim(Std.string(result.stderr)) : stdout;
-					throw new CliFailure("WPHX3400",
-						"php -l found an error in "
-						+ file.path
-						+ ", which `externPhp` names: "
-						+ StringTools.replace(StringTools.replace(transcript, copy, file.path), "\n", " | "),
-						6, "format-and-static-check", file.path, [
+				final found = syntaxError(temporaryRoot, "extern.php", file.bytes, file.path, toolRoot);
+				if (found != null) {
+					throw new CliFailure("WPHX3400", "php -l found an error in " + file.path + ", which `externPhp` names: " + found, 6,
+						"format-and-static-check", file.path, [
 							"Fix the PHP of " + file.path + ", or name another file that declares the functions."
 						]);
 				}
 			}
-			removeTemporary(temporaryRoot);
-		} catch (failure:CliFailure) {
-			removeTemporary(temporaryRoot);
-			throw failure;
-		}
+		});
 	}
 
 	/** `php -l` for each of `files`, written to a private directory first; the first syntax error fails with WPHX3400. */
@@ -486,42 +469,57 @@ class PluginPhpQuality {
 		if (files.length == 0) {
 			return;
 		}
-		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
-		try {
+		inPrivateDirectory(context, toolRoot, temporaryRoot -> {
 			for (file in files) {
-				write(temporaryRoot, file.relativePath, file.bytes);
-				final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", ["-l", Path.join(temporaryRoot, file.relativePath)], {
-					cwd: toolRoot,
-					encoding: "utf8",
-					timeout: 30000,
-					stdio: ["ignore", "pipe", "pipe"]
-				});
-				if (result.error != null) {
-					// No exit status: `php` did not run at all, usually because it is not on PATH.
+				final author = file.authorSource;
+				final found = syntaxError(temporaryRoot, file.relativePath, file.bytes, author == null ? file.relativePath : author, toolRoot);
+				if (found != null && author != null) {
 					throw new CliFailure("WPHX3400",
-						"could not run `php -l` to check the generated PHP before publishing: `php` did not start (" + result.error.message + ")", 6,
-						"format-and-static-check", null, [
-							"Put PHP 8 on PATH as `php` (the PHP that also runs the PHP quality gate), then save again. Nothing was published; the last plugin stays live."
-						]);
+						"php -l found an error in the hand-written template " + author + " (" + file.relativePath + "): " + found, 6,
+						"format-and-static-check", author, ["Fix the PHP of " + author + ", then build again. Nothing was published."]);
 				}
-				CompileInterrupted.check(result, "the PHP syntax check (php -l)", "format-and-static-check");
-				if (result.status != 0) {
-					final transcript = StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr));
-					final author = file.authorSource;
-					final shown = author == null ? file.relativePath : author;
-					final redacted = StringTools.replace(transcript, Path.join(temporaryRoot, file.relativePath), shown);
-					final found = StringTools.replace(StringTools.replace(redacted, "\r", " "), "\n", " | ");
-					if (author != null) {
-						throw new CliFailure("WPHX3400",
-							"php -l found an error in the hand-written template " + author + " (" + file.relativePath + "): " + found, 6,
-							"format-and-static-check", author, ["Fix the PHP of " + author + ", then build again. Nothing was published."]);
-					}
+				if (found != null) {
 					throw new CliFailure("WPHX3400", "php -l found an error in the generated " + file.relativePath + ": " + found, 6,
 						"format-and-static-check", null, [
 							"The generated PHP does not parse, which is a WordPressHx bug: report it with this message. Nothing was published; the last plugin stays live."
 						]);
 				}
 			}
+		});
+	}
+
+	/** What `php -l` says about `bytes`, written as `name` below `temporaryRoot`, with `shown` for its path; null when they parse. */
+	static function syntaxError(temporaryRoot:String, name:String, bytes:Buffer, shown:String, toolRoot:String):Null<String> {
+		write(temporaryRoot, name, bytes);
+		final path = Path.join(temporaryRoot, name);
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", ["-l", path], {
+			cwd: toolRoot,
+			encoding: "utf8",
+			timeout: 30000,
+			stdio: ["ignore", "pipe", "pipe"]
+		});
+		if (result.error != null) {
+			// No exit status: `php` did not run at all, usually because it is not on PATH.
+			throw new CliFailure("WPHX3400",
+				"could not run `php -l` to check the generated PHP before publishing: `php` did not start (" + result.error.message + ")", 6,
+				"format-and-static-check", null, [
+					"Put PHP 8 on PATH as `php` (the PHP that also runs the PHP quality gate), then save again. Nothing was published; the last plugin stays live."
+				]);
+		}
+		CompileInterrupted.check(result, "the PHP syntax check (php -l)", "format-and-static-check");
+		if (result.status == 0) {
+			return null;
+		}
+		// php.ini decides which of the two has the reason.
+		final transcript = StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr));
+		return StringTools.replace(StringTools.replace(StringTools.replace(transcript, path, shown), "\r", " "), "\n", " | ");
+	}
+
+	/** Run `work` with a new private directory, which is removed after it, whatever happens. */
+	static function inPrivateDirectory(context:ProjectContext, toolRoot:String, work:String->Void):Void {
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
+		try {
+			work(temporaryRoot);
 			removeTemporary(temporaryRoot);
 		} catch (failure:CliFailure) {
 			removeTemporary(temporaryRoot);
@@ -1009,13 +1007,14 @@ class PluginPhpQuality {
 		}
 		final start = transcript.indexOf(PRIVATE_FINDINGS);
 		final findings = start < 0 ? [] : redact(transcript.substr(start + PRIVATE_FINDINGS.length), context, toolRoot, temporaryRoot).split(" | ");
-		final unknown = ~/^.*\/wphx_internal\/[a-z0-9]+\/(.+\.php):[0-9]+:(.+)\. \[identifier=[A-Za-z]+\.notFound\]$/;
+		final unknown = ~/^.*[\/\\]wphx_internal[\/\\][a-z0-9]+[\/\\](.+\.php):[0-9]+:(.+)\. \[identifier=(?:function|class|staticMethod)\.notFound\]$/;
 		final names:Array<String> = [];
 		for (finding in findings) {
-			if (!unknown.match(finding)) {
+			// A name in wphx's own namespace is a class that wphx did not generate: its fault, not the author's.
+			if (!unknown.match(finding) || unknown.matched(2).indexOf("wphx_internal") >= 0) {
 				return qualityFailure(transcript, context, toolRoot, temporaryRoot);
 			}
-			final name = unknown.matched(1) + ": " + unknown.matched(2);
+			final name = StringTools.replace(unknown.matched(1), "\\", "/") + ": " + unknown.matched(2);
 			// One class may use the name on several lines, which are lines of the generated PHP.
 			if (names.indexOf(name) < 0) {
 				names.push(name);

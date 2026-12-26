@@ -92,6 +92,13 @@ class DevEngine {
 	**/
 	var liveBlind:Null<String> = null;
 
+	/**
+		The `externPhp` files with their SHA-256, as the last build read them.
+		They are no effective inputs, so the fingerprint does not show that one
+		of them changed (`changedExternPhp`).
+	**/
+	var externPhp:Map<String, String> = [];
+
 	public static function start(context:ProjectContext, invocation:CliInvocation, events:CliEventStream):Void {
 		if (active != null) {
 			throw new CliFailure("WPHX2101", "a development engine is already active in this process", 7, "watching");
@@ -269,16 +276,10 @@ class DevEngine {
 			return;
 		}
 		final effectivePaths = changedPaths(context, attempt, false);
-		// A changed file of `externPhp` is no effective input, but the check of the generated PHP reads it.
-		final followed = observedPaths.filter(path -> watcher.follows(path));
-		final paths = effectivePaths.length == 0 ? observedPaths : effectivePaths.concat(followed.filter(path -> effectivePaths.indexOf(path) < 0));
+		final changedExtern = changedExternPhp();
+		final paths = effectivePaths.length == 0 ? observedPaths : effectivePaths.concat(changedExtern.filter(path -> effectivePaths.indexOf(path) < 0));
 		emitChanges(paths);
-		if (followed.length > 0) {
-			// The live generation's verdict was about the old file, so no build may stand on it.
-			liveBlind = null;
-		}
-
-		if (followed.length == 0 && attempt.fingerprint() == context.fingerprint()) {
+		if (changedExtern.length == 0 && attempt.fingerprint() == context.fingerprint()) {
 			context = attempt;
 			events.stageSkipped("watching", "filesystem event did not change the authenticated effective-input fingerprint", "rebuild");
 			building = false;
@@ -296,6 +297,12 @@ class DevEngine {
 		// leaves the inputs as they were (returned above) lets the check finish.
 		cancelTypingCheck();
 		context = attempt;
+		for (path in changedExtern) {
+			// The live generation's verdict was about the old file, so no build may stand on it.
+			liveBlind = null;
+			// A build that fails before it reads the files has them behind it too: only a later change builds again.
+			externPhp.set(path, ExternPhpFile.digest(attempt.bootstrap.root, path));
+		}
 		compiler.ensure(attempt, (available, started) -> {
 			if (shuttingDown) {
 				return;
@@ -544,10 +551,11 @@ class DevEngine {
 	}
 
 	function finishAttempt(attempt:ProjectContext):Void {
-		final plan = PluginCompilationRegistry.get(attempt.bootstrap.root);
-		if (plan != null) {
-			watcher.follow(plan.externPhp);
+		final read = PluginCompilationRegistry.takeExternPhp(attempt.bootstrap.root);
+		if (read != null) {
+			externPhp = read;
 		}
+		watcher.follow([for (path in externPhp.keys()) path]);
 		try {
 			watcher.inputsRead();
 			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
@@ -573,8 +581,20 @@ class DevEngine {
 				}
 			} catch (_:Exception) {}
 		}
+		for (path in changedExternPhp()) {
+			// Saved after the build read it, perhaps before anything followed it.
+			pending.set(path, true);
+		}
 		building = false;
 		schedulePending();
+	}
+
+	/** The `externPhp` files whose bytes are not those that the last build read. */
+	function changedExternPhp():Array<String> {
+		return [
+			for (path => sha256 in externPhp)
+				if (ExternPhpFile.digest(context.bootstrap.root, path) != sha256) path
+		];
 	}
 
 	/**

@@ -19,9 +19,11 @@ the generated PHP. The expected outcomes, written by hand:
 3. a function or a static method that goes from the other plugin's file fails
    the next build, although the generated PHP, and so the stored result, is
    the same; a misspelt WordPress function still fails too;
-4. a PHP file with a syntax error fails with WPHX3400, which names the file;
+4. a PHP file with a syntax error fails with WPHX3400, which names the file
+   and the reason, whatever php.ini says about errors;
 5. `wphx dev` checks again when the PHP file alone is saved: removing the
-   function gives a WPHX3404 warning, and putting it back ends the warning.
+   function gives a WPHX3404 warning, and putting it back ends the warning;
+   and a save made while the project could not be read is not lost.
 """
 
 from __future__ import annotations
@@ -58,6 +60,11 @@ final class Old_Shop_Basket {
 	public static function currency(): string {
 		return 'EUR';
 	}
+}
+
+// PHP 8.1: the other plugin may need a newer PHP than the generated plugin does.
+enum Old_Shop_Size: string {
+	case Small = 's';
 }
 """
 SITE = """package quality.check;
@@ -118,8 +125,8 @@ def main() -> None:
         prices.write_text(PRICES)
         other.write_text(OTHER_PHP)
 
-        def fails(name: str, code: str, parts: list[str]) -> None:
-            done = subprocess.run(executable + ["build"], cwd=project, text=True, capture_output=True, check=False, timeout=600)
+        def fails(name: str, code: str, parts: list[str], variables: dict[str, str] | None = None) -> None:
+            done = subprocess.run(executable + ["build"], cwd=project, env={**os.environ, **(variables or {})}, text=True, capture_output=True, check=False, timeout=600)
             output = done.stdout + done.stderr
             problems = [] if done.returncode == 6 else [f"exit {done.returncode}, not 6"]
             problems += [f"the output does not say {part!r}" for part in [f"wphx {code} ", *parts] if part not in output]
@@ -157,7 +164,15 @@ def main() -> None:
         fails("a misspelt WordPress function fails too", "WPHX3404", ["Function delete_transiet not found"])
         prices.write_text(PRICES)
         other.write_text(OTHER_PHP + "function (\n")
-        fails("a syntax error in the other plugin's file names that file", "WPHX3400", [f"php -l found an error in {OTHER}, which `externPhp` names"])
+        for ini in ("", "display_errors=0\nlog_errors=1\n"):
+            (scratch / "ini").mkdir(exist_ok=True)
+            (scratch / "ini/errors.ini").write_text(ini)
+            fails(
+                "a syntax error in the other plugin's file names that file and the reason" + (", also when PHP displays no errors" if ini else ""),
+                "WPHX3400",
+                [f"php -l found an error in {OTHER}, which `externPhp` names", "Unclosed '('"],
+                {"PHP_INI_SCAN_DIR": f":{scratch / 'ini'}"},
+            )
         other.write_text(OTHER_PHP)
         check("the failed builds left the published plugin as it was", [] if published() == files else ["the published files changed"])
 
@@ -186,6 +201,19 @@ def main() -> None:
             if quality.diagnostics(session, "WPHX3404", before):
                 problems.append("the warning came again")
             check("wphx dev: the warning ends when the function is back", problems)
+
+            # The save comes while the project cannot be read, so the build that it asks for is not made.
+            configuration = project / "wordpress-hx.json"
+            text = configuration.read_bytes()
+            before = len(session.events)
+            warm.save(configuration, b"{")
+            broken = session.wait_for(lambda value: value.get("event") == "build-retained", before)
+            warm.save(other, OTHER_PHP.replace("function old_shop_price", "function old_shop_cost").encode())
+            session.wait_for(lambda value: value.get("event") == "build-retained", broken + 1)
+            before = len(session.events)
+            warm.save(configuration, text)
+            verdict = quality.gate_verdict(session, before, codes)
+            check("wphx dev checks a file that was saved while wordpress-hx.json was broken", [] if verdict.get("code") == "WPHX3404" else [f"got {verdict}"])
         finally:
             status = session.stop()
             check("Ctrl-C stops wphx dev", [] if status == 130 else [f"wphx dev exited {status}"])

@@ -154,11 +154,6 @@ class WatchGraph {
 		followed = paths.copy();
 	}
 
-	/** Whether `path` is one of the files of `follow`. */
-	public function follows(path:String):Bool {
-		return followed.indexOf(path) != -1;
-	}
-
 	/**
 		A read of the effective inputs starts now: it covers every change made
 		so far, so the file-time check compares with the files as they are now.
@@ -525,7 +520,7 @@ class WatchGraph {
 					|| current.mtime.getTime() != previous.mtime.getTime()
 					|| current.ctime.getTime() != previous.ctime.getTime()
 					|| current.ino != previous.ino;
-				if (!closed && contentIdentityChanged && (follows(relative) || !isIgnored(relative))) {
+				if (!closed && contentIdentityChanged && (followed.indexOf(relative) != -1 || !isIgnored(relative))) {
 					onChange(relative);
 				}
 			};
