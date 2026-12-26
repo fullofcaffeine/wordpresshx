@@ -392,7 +392,9 @@ runs the HXX, browser profile and React checks. The `block.json`, static block
 and i18n scripts of `packages/gutenberg` run once, in the `wordpress-runtime`
 job: their compile checks first, then WordPress 7.0. `--skip-wordpress` leaves
 out only the WordPress part, for a local run (wordpresshx-k7g1).
-That job also has a 15-minute timeout. The static block script compiles its
+That job runs in two parts at the same time, `server` and `editor`, each with a
+15-minute timeout; as one job it once reached that limit on a slow runner
+(wordpresshx-340i). The static block script compiles its
 refused fixtures at the same time, one for each processor; the two scripts of
 `compiler/wordpress` that use several databases start a site for each at the
 same time; and the scripts that bundle in the pinned Node container share one
