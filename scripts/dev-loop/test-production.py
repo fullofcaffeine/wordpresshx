@@ -450,6 +450,15 @@ function stop(signal) {
       process.exit(0);
     });
     setTimeout(() => process.exit(0), 1000).unref();
+  } else if (serviceId === 'process-tree') {
+    // wphx kills what is left of the tree when this process ends. So let the grandchild record the signal first.
+    const end = Date.now() + 2000;
+    const wait = setInterval(() => {
+      if (Date.now() < end && !fs.readFileSync(tracePath, 'utf8').includes('"ignored-term"')) return;
+      clearInterval(wait);
+      record('stopped');
+      process.exit(0);
+    }, 10);
   } else {
     record('stopped');
     process.exit(0);
