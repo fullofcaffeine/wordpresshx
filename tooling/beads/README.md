@@ -5,6 +5,14 @@ decoded historical issue state before it publishes the Dolt data ref. This is
 important because removing a secret from the current issue does not remove it
 from database history.
 
+Reading the history takes one `bd` process for each issue. So each clone keeps
+the records that its last passing scan read, below `.git/wordpresshx-tools/`,
+and the next scan reads the history of the issues whose record changed since.
+It reads all of them the first time, when a rule, `gitleaks` or `bd` changed,
+and with `bash scripts/security/run-beads-gitleaks.sh --full`. When Beads
+changes while a scan runs, the scan fails and nothing is published; run it
+again, which takes only as long as the new changes need.
+
 The original released Beads 1.1.0 reader could not read historical rows whose
 text columns became `NULL` during an earlier schema migration. The failure is tracked by upstream
 [issue 4867](https://github.com/gastownhall/beads/issues/4867) and
@@ -38,6 +46,7 @@ Run the focused checks with:
 ```bash
 bash scripts/security/test-beads-decoded-state.sh
 bash scripts/security/test-beads-history-failure.sh
+bash scripts/security/test-beads-scan-changes.sh
 bash scripts/beads/test-history-reader.sh
 ```
 
