@@ -3465,8 +3465,9 @@ tree of records, is refused for now; a route answers 200 for success, never
 a field left out, so a `PATCH` cannot clear a value with `null`; a route
 whose handler takes `body` needs a JSON object in every request, at least
 `{}`, so `DELETE` options such as `force` belong in `query`; a JSON object with a key twice keeps the last value, as PHP's
-`json_decode` does; Haxe editor code cannot use the typed client of the next
-section yet (`wordpresshx-khj.2.7`).
+`json_decode` does. Haxe code can [call the routes from the block
+editor](#calling-the-routes-from-the-block-editor), but not yet from a block's
+view script on the public pages (`wordpresshx-khj.2.17`).
 
 ### Calling the routes from TypeScript
 
