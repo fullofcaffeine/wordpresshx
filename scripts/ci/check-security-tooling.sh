@@ -17,6 +17,7 @@ required_files=(
   scripts/hooks/pre-commit
   scripts/hooks/pre-push
   scripts/hooks/test.sh
+  scripts/lint/format-haxe-files.sh
   scripts/lint/hx-format-guard.sh
   scripts/lint/local-path-guard-staged.sh
   scripts/lint/whitespace-guard.sh
