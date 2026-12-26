@@ -1,6 +1,5 @@
 package wordpresshx.cli.scaffold;
 
-import haxe.Resource;
 import js.node.Buffer;
 import js.node.Fs;
 import js.node.Path;
@@ -11,6 +10,7 @@ import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldFileAction;
 import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldOwnership;
 import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldKind;
 import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldMode;
+import wordpresshx.cli.project.AgentGuide;
 import wordpresshx.cli.project.IdeConfiguration;
 import wordpresshx.cli.project.SupportedToolchain;
 
@@ -313,25 +313,13 @@ class ScaffoldRenderer {
 		compiles every example of the written file.
 	**/
 	static function agentInstructions(resource:String, projectId:String, profile:String):String {
-		final text = Resource.getString(resource);
-		if (text == null) {
-			throw new CliFailure("WPHX3300", "this wphx build lacks the agent instructions of a new project", 70, "scaffold-plan");
-		}
-		final packageName = ScaffoldIdentity.packageName(projectId);
-		return text.split("{{NAME}}")
+		return AgentGuide.text(resource, projectId, ScaffoldIdentity.packageName(projectId))
+			.split("{{NAME}}")
 			.join(ScaffoldIdentity.displayName(projectId))
 			.split("{{VERSION}}")
 			.join("0.0.0")
 			.split("{{PROFILE}}")
-			.join(profile)
-			.split("{{SLUG}}")
-			.join(projectId)
-			.split("{{OPTION_PREFIX}}")
-			.join(projectId.split("-").join("_") + "_")
-			.split("{{PACKAGE}}")
-			.join(packageName)
-			.split("{{PATH}}")
-			.join(packageName.split(".").join("/"));
+			.join(profile);
 	}
 
 	/** The README's editor setup, which `vscodeSettings` configures. */
