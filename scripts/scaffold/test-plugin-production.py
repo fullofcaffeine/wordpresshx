@@ -629,9 +629,9 @@ def assert_php_quality_event(documents: list[dict[str, object]]) -> tuple[str, s
         "pinned lint, formatter, WPCS, compatibility, PHPStan, symbol, and "
         "autoload gates passed"
     )
-    for name in ("policySha256", "reportSha256"):
+    for name in ("policyDigest", "reportDigest"):
         assert re.fullmatch(r"[0-9a-f]{64}", payload[name])
-    return str(payload["policySha256"]), str(payload["reportSha256"])
+    return str(payload["policyDigest"]), str(payload["reportDigest"])
 
 
 def assert_php_quality_report(

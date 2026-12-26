@@ -121,6 +121,10 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Changed
 
+- **Breaking:** in the JSON events of `wphx --json`, `policySha256` and `reportSha256`
+  of the PHP checks are now `policyDigest` and `reportDigest`. The event schema says
+  which fields each event always has, and no longer lists commands, fields and values
+  that `wphx` never sends.
 - **Breaking:** a type of markup helpers with a `static function __init__` is a compile
   error at that function. Before, it compiled and the function never ran. Call a
   static method from the code that needs it instead.
