@@ -331,7 +331,7 @@ A pull request skips the jobs and lanes that its changed files cannot affect,
 and each push to `main` still runs every one of them. [Which jobs a pull
 request runs](#which-jobs-a-pull-request-runs) states the rule and its cost.
 
-The `haxe` job in `repository.yml` runs nineteen lanes in parallel, each with
+The `haxe` job in `repository.yml` runs twenty lanes in parallel, each with
 a 15-minute timeout; on a slow runner each should still finish in about 11
 minutes. Each check runs once, in one lane. Eleven lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
@@ -394,7 +394,9 @@ runs the HXX, browser profile and React checks. The `block.json`, static block
 and i18n scripts of `packages/gutenberg` run once, in the `wordpress-runtime`
 job: their compile checks first, then WordPress 7.0. `--skip-wordpress` leaves
 out only the WordPress part, for a local run (wordpresshx-k7g1).
-That job also has a 15-minute timeout. The static block script compiles its
+That job runs in two parts at the same time, `server` and `editor`, each with a
+15-minute timeout; as one job it once reached that limit on a slow runner
+(wordpresshx-340i). The static block script compiles its
 refused fixtures at the same time, one for each processor; the two scripts of
 `compiler/wordpress` that use several databases start a site for each at the
 same time; and the scripts that bundle in the pinned Node container share one
@@ -416,7 +418,7 @@ The `cross-platform` jobs build `wphx` and Recipe Cards on ubuntu-24.04
 and on macos-15-intel (both x86_64), the macOS one in another time zone and
 locale, and `cross-platform (compare)` requires every file of `build/` and
 `dist/` to have the same bytes (`scripts/examples/test-cross-platform-build.py`).
-The `haxe (cli)` job checks the ZIP's compressor on hard cases, with zlib and
+The `haxe (cli-foundation)` job checks the ZIP's compressor on hard cases, with zlib and
 Python as the readers (`packages/cli/test/deflate`).
 
 The `plugin-costs` job builds the benchmark's own copy of Recipe Cards

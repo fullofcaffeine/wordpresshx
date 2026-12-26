@@ -383,8 +383,9 @@ class MissingBuildPackageReport {
 //   be at such a path.
 //
 // The bundled folder is the working directory; wphx compares all of it. The
-// folders above it and above the bundler are left out: other programs change
-// their entries all the time.
+// folders above it, above the bundler and above the project, whose packages
+// the bundle may use, are left out: other programs change their entries all
+// the time.
 //
 // It writes nothing, and wphx then keeps no bundle, when the list could not be
 // complete: webpack used the names in another folder, or a loader other than
@@ -409,11 +410,10 @@ class WordPressHxBundleInputs {
       const source = process.cwd() + path.sep;
       const packages = path.join(source, "node_modules") + path.sep;
       const elsewhere = (file) => !file.startsWith(source) || file.startsWith(packages);
+      const roots = [source, __dirname + path.sep, ...(project ? [project.root + path.sep] : [])];
       const outside = (file) =>
         elsewhere(file) &&
-        ![source, __dirname + path.sep].some((folder) =>
-          folder.startsWith(file.endsWith(path.sep) ? file : file + path.sep)
-        );
+        !roots.some((folder) => folder.startsWith(file.endsWith(path.sep) ? file : file + path.sep));
       if (otherLoader || [...compilation.contextDependencies].some(elsewhere)) {
         return;
       }

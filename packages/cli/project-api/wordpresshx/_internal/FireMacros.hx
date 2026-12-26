@@ -70,7 +70,7 @@ final class FireMacros {
 		}
 		if (WordPress.isEditorCompile()) {
 			final result = TypeTools.toComplexType(contract.result);
-			final unavailable = macro(throw new haxe.exceptions.NotImplementedException("a plugin's own hooks have only a PHP backend"):$result);
+			final unavailable = macro(@:privateAccess wordpresshx.api._internal.TypedReads.unavailable("a plugin's own hooks have only a PHP backend") : $result);
 			return {expr: EBlock(arguments.concat([unavailable])), pos: position};
 		}
 		return Context.defined("php") ? phpCall(reference.name, arguments, types, isFilter, position) : unheardCall(arguments, types, isFilter, position);

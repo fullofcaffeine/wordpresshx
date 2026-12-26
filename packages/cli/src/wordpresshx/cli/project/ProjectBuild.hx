@@ -24,12 +24,17 @@ class ProjectBuild {
 	static var toolchainWarned = false;
 
 	/**
+		Everything of a build before its publication. The result publishes it:
+		`wphx build` calls it at once, and `wphx dev` once Node has handled a
+		Ctrl-C that waits (DevEngine.beforePublication). It is null for a check
+		and a dry run, which publish nothing.
+
 		`development`: a `wphx dev` build, which runs only `php -l` on changed PHP
 		before publishing and leaves the full PHP quality gate to run after it
 		(see `PluginPhpQuality.planForDevelopment`).
 	**/
-	public static function run(context:ProjectContext, events:CliEventStream, mode:String, buildId:String, compile:ProjectContext->Void, publish:Bool,
-			dryRun:Bool, generation:Int, development:Bool = false):Null<ProjectBuildResult> {
+	public static function prepare(context:ProjectContext, events:CliEventStream, mode:String, buildId:String, compile:ProjectContext->Void, publish:Bool,
+			dryRun:Bool, generation:Int, development:Bool = false):Null<Void->ProjectBuildResult> {
 		preflight(context, events, buildId, publish);
 		final stagePayload = () -> CliJson.object(["mode" => CliJson.text(mode), "buildId" => CliJson.text(buildId)]);
 		events.stageStarted(STAGES[0], stagePayload());
@@ -72,28 +77,30 @@ class ProjectBuild {
 			events.stageSkipped(STAGES[7], "check validates the complete stage without publication authority", mode);
 			return null;
 		}
-		events.stageStarted(STAGES[7], stagePayload());
-		final publication = BuildPublisher.publish(context);
-		final manifestDigest = ProjectContract.string(publication.manifest, "manifestDigest", "published ownership manifest");
-		events.stageCompleted(STAGES[7], CliJson.object([
-			"mode" => CliJson.text(mode),
-			"buildId" => CliJson.text(buildId),
-			"reason" => CliJson.text(publication.outcome)
-		]));
-		events.emit("build-published", STAGES[7], "passed", CliJson.object([
-			"mode" => CliJson.text(mode),
-			"buildId" => CliJson.text(buildId),
-			"fingerprint" => CliJson.text(context.fingerprint()),
-			"generation" => CliJson.number(generation),
-			"manifestDigest" => CliJson.text(manifestDigest)
-		]));
-		return {
-			manifestDigest: manifestDigest,
-			outcome: publication.outcome,
-			reload: true,
-			deferredQuality: null,
-			phpStage: null,
-			commentBlind: false
+		return () -> {
+			events.stageStarted(STAGES[7], stagePayload());
+			final publication = BuildPublisher.publish(context);
+			final manifestDigest = ProjectContract.string(publication.manifest, "manifestDigest", "published ownership manifest");
+			events.stageCompleted(STAGES[7], CliJson.object([
+				"mode" => CliJson.text(mode),
+				"buildId" => CliJson.text(buildId),
+				"reason" => CliJson.text(publication.outcome)
+			]));
+			events.emit("build-published", STAGES[7], "passed", CliJson.object([
+				"mode" => CliJson.text(mode),
+				"buildId" => CliJson.text(buildId),
+				"fingerprint" => CliJson.text(context.fingerprint()),
+				"generation" => CliJson.number(generation),
+				"manifestDigest" => CliJson.text(manifestDigest)
+			]));
+			return {
+				manifestDigest: manifestDigest,
+				outcome: publication.outcome,
+				reload: true,
+				deferredQuality: null,
+				phpStage: null,
+				commentBlind: false
+			};
 		};
 	}
 
