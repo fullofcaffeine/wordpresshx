@@ -500,6 +500,14 @@ jobs:
       - name: Test deterministic build and unsigned archive replay
         if: matrix.lane == 'scaffold'
         run: bash scripts/determinism/test-production.sh
+      # A plugin in PHP and JavaScript with one part written in Haxe, updated,
+      # used and deleted in WordPress 7.0. It is here because this lane has room.
+      - name: Check the example that adds Haxe to an existing plugin
+        if: matrix.lane == 'scaffold'
+        timeout-minutes: 8
+        run: |
+          npm --prefix packages/cli run build
+          python3 scripts/examples/test-existing-plugin.py packages/cli/build/wphx.js
       - name: Test Haxe-first site and plugin production
         if: matrix.lane == 'scaffold-core'
         run: bash scripts/scaffold/test-production.sh core

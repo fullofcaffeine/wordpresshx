@@ -38,6 +38,8 @@ All notable project changes will be recorded here once versioning policy is acce
 - `externPhp` in `WordPress.plugin` names the PHP files of another plugin whose
   functions and classes the Haxe code uses through externs. The check of the
   generated PHP reads them. Before, a build refused every such call.
+- `examples/existing-plugin`: a plugin in PHP and JavaScript that gets one part
+  written in Haxe, and the check of it in WordPress 7.0.
 - Helper code of markup and themes can use the everyday functions of Haxe's
   standard library for lists (`names[0] ?? ""`, `contains`, `slice`, `map`,
   `filter`, `sort` and others), text (`toUpperCase`, `substr`, `split`, `trim`,

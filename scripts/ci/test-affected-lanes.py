@@ -233,7 +233,9 @@ for path in (
     "benchmarks/recipe-cards-php/includes/block.php",
 ):
     expect(path, lanes(path), {"plugin-costs"})
-expect("first-vertical check", lanes("scripts/examples/test-first-vertical.py"), {"examples", "plugin-costs"})
+# test-existing-plugin.py, in the scaffold lane, imports it.
+expect("first-vertical check", lanes("scripts/examples/test-first-vertical.py"), {"examples", "plugin-costs", "scaffold"})
+expect("existing-plugin example", lanes("examples/existing-plugin/haxe/src/corner/shop/Offers.hx", "scripts/examples/existing-plugin-wordpress.php"), {"scaffold"})
 expect("make-pot helper", lanes("scripts/examples/wp_i18n.py"), {"examples", "scaffold-theme", "plugin-costs"})
 expect("other example check", lanes("scripts/examples/test-editor-examples.py"), {"examples"})
 expect("density benchmark", lanes("benchmarks/README.md", "benchmarks/count-density.py"), set())

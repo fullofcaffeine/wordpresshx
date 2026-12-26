@@ -292,8 +292,10 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
             # test-first-vertical.py imports it.
             "scripts/examples/test-rest-client.py",
         ),
-        ("examples", "plugin-costs"),
+        ("examples", "plugin-costs", "scaffold"),
     ),
+    # The scaffold lane has room for it. It imports test-first-vertical.py.
+    (("scripts/examples/test-existing-plugin.py", "scripts/examples/existing-plugin-*", "examples/existing-plugin/**"), ("scaffold",)),
     (
         (
             "scripts/examples/**",
