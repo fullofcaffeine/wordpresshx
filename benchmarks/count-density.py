@@ -13,6 +13,7 @@ Usage:
     python3 benchmarks/count-density.py --files   # also each file and part
     python3 benchmarks/count-density.py --scope   # code one side has, the other not
     python3 benchmarks/count-density.py --json    # everything as JSON
+    python3 benchmarks/count-density.py --model-tokens   # what a language model reads
     python3 benchmarks/count-density.py --self-test
 
 What counts
@@ -85,6 +86,14 @@ the same files under other rules, to show how much the rule moves the ratio:
   `A::b` and `$a->b` in PHP (where `.` joins strings);
 - no-imports: the default rule without import lines, the lines whose first
   token is `import`, `using`, `use` or `require_once`.
+
+Model tokens
+------------
+--model-tokens counts the same files as a language model reads them, with
+o200k_base, a public tokenizer of OpenAI (`python3 -m pip install tiktoken`; its
+first use downloads the vocabulary). Other models split text in other ways.
+"As written" encodes whole files. "Without comment lines" encodes only the
+lines that have a token of the rules above, for each capability apart.
 
 Even split
 ----------
@@ -738,6 +747,33 @@ def measure(rule: str = "tokens") -> dict[str, object]:
     return {"rule": rule, "sides": sides}
 
 
+def model_tokens() -> dict[str, dict[str, int]]:
+    """The model tokens of each side: code and configuration as written, and each capability without comment lines."""
+    try:
+        import tiktoken
+    except ImportError:
+        raise SystemExit("--model-tokens needs tiktoken: python3 -m pip install tiktoken") from None
+    encoding = tiktoken.get_encoding("o200k_base")
+    counts: dict[str, dict[str, int]] = {}
+    for side, config in SIDES.items():
+        check_files(side)
+        count: Counter[str] = Counter()
+        for path, capability in config["files"].items():
+            text = (ROOT / repository_path(side, path)).read_text(encoding="utf-8")
+            count["written config" if capability == "config" else "written code"] += len(encoding.encode(text))
+            tokens = tokenize(text, language(path), header=(path == config["main"]))
+            owner = owners(side, path, text, tokens)
+            lines = text.split("\n")
+            kept: dict[str, list[str]] = {}
+            for line in sorted({line for line, _ in tokens}):
+                kept.setdefault(owner.get(line, capability), []).append(lines[line - 1])
+            for name, code in kept.items():
+                count[name] += len(encoding.encode("\n".join(code) + "\n"))
+        count["code"] = sum(count[name] for name in CODE)
+        counts[side] = dict(count)
+    return counts
+
+
 def even_split(result: dict[str, object]) -> dict[str, float]:
     """The Haxe tokens of each capability with the SHARED imports divided evenly among the modules they serve."""
     files = SIDES["haxe"]["files"]
@@ -838,6 +874,18 @@ def print_tables(result: dict[str, object], results: dict[str, dict[str, object]
         )
 
 
+def print_model_tokens() -> None:
+    counts = model_tokens()
+    titles = {"written code": "Code as written", "code": "Code without comment lines"}
+    header = f"{'Model tokens (o200k_base)':<28}{'Haxe':>7}{'Files':>8}{'Ratio':>7}{'1 file':>8}{'Ratio':>7}"
+    print(header)
+    print("-" * len(header))
+    for name in ("written code", "code", *CAPABILITIES):
+        haxe, twin, single = (counts[side].get(name, 0) for side in SIDES)
+        title = titles.get(name) or f"  {TITLES[name]}"
+        print(f"{title:<28}{haxe:>7}{twin:>8}{ratio(haxe, twin):>7.2f}{single:>8}{ratio(haxe, single):>7.2f}")
+
+
 def print_files(result: dict[str, object]) -> None:
     for side, data in result["sides"].items():
         print(f"\n{SIDES[side]['title']}: {data['root']}")
@@ -934,10 +982,14 @@ def main() -> None:
     parser.add_argument("--files", action="store_true", help="also print each file and part")
     parser.add_argument("--scope", action="store_true", help="also print code that one side has and the other does not")
     parser.add_argument("--json", action="store_true", help="print everything as JSON")
+    parser.add_argument("--model-tokens", action="store_true", help="print the tokens that a language model reads (needs tiktoken)")
     parser.add_argument("--self-test", action="store_true", help="check the tokenizer on hand-counted inputs")
     arguments = parser.parse_args()
     if arguments.self_test:
         self_test()
+        return
+    if arguments.model_tokens:
+        print_model_tokens()
         return
     results = {rule: measure(rule) for rule in RULES}
     result = results["tokens"]

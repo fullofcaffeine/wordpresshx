@@ -5,9 +5,11 @@
   </picture>
 </h1>
 
-**Write a WordPress plugin, block or theme once, in one typed language. The mistakes that WordPress lets through stop the build, each with its fix, for you and for your AI agent.**
+**WordPressHx is built to be the way to write WordPress with AI agents. Your agent writes less code, the compiler stops mistakes that WordPress lets through and says how to fix each one, and you review one short, typed source instead of PHP, JavaScript and JSON that must agree.**
 
-The language is [Haxe](https://haxe.org): it reads much like TypeScript, has HTML-like markup built in, and compiles to PHP and JavaScript. `wphx build` gives you an ordinary plugin ZIP: plain PHP, JavaScript and `block.json` that installs like any other. The server needs no Haxe and no Node. WordPress itself is not forked, patched or replaced.
+In the plugin that we wrote both ways, the code is [1,771 model tokens instead of 3,979](#fewer-tokens-and-code-that-you-want-to-read).
+
+You or your agent write a plugin, block or theme once, in [Haxe](https://haxe.org): a typed language with a syntax close to TypeScript, and with HTML-like markup built in. `wphx build` turns it into an ordinary plugin ZIP: plain PHP, JavaScript and `block.json` that installs like any other. The server needs no Haxe and no Node. WordPress itself is not forked, patched or replaced.
 
 > **Pre-release, to evaluate only.** Checked end to end in WordPress 7.0, the only version tested. No package is published, so do not ship with it.
 
@@ -37,6 +39,52 @@ routes: [Rest.get("/convert/{grams}", Kitchen.convert)]
 src/recipe/cards/Site.hx:25:4: wphx WPHX7202 [haxe-typing-and-plan]: `Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.
   fix: Pass `Public` or `UserCan` as the second argument, such as `Rest.get("/convert/{grams}", UserCan(EditPosts), Kitchen.convert)`.
 ```
+
+## A loop that your agent can run alone
+
+AI agents write plausible WordPress code fast. The hard part is to know that it still fits together after the tenth change. Plain WordPress answers when the code runs, and for some mistakes it never answers. Here the compiler answers first:
+
+```text
+write Haxe  ->  wphx check --json  ->  code, place, fix  ->  repair  ->  wphx build  ->  plugin ZIP
+```
+
+```json
+{"code": "WPHX7202",
+ "problem": "`Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.",
+ "fix": "Pass `Public` or `UserCan` as the second argument, such as ...",
+ "source": {"path": "src/recipe/cards/Site.hx", "line": 25, "column": 4, "endLine": 25, "endColumn": 49}}
+```
+
+- **Your agent starts with the rules.** A new project has an `AGENTS.md` that teaches it the commands, the API and the limits. Our tests compile every example in it.
+- **Errors made to be acted on.** More than 350 mistakes have [their own code and fix](packages/cli/README.md#codes-of-the-compile-time-checks). No WordPress site has to run to find them.
+- **The unsafe shortcut does not compile.** A route without a permission, a plain string as HTML or as a link, a filter that returns the wrong type. A public route has to say `Public`, a word that a reviewer can search for.
+- **Output you can review.** The generated PHP registers with ordinary `add_filter` and `register_rest_route` calls. Two builds of the same source give the same bytes.
+
+## Fewer tokens, and code that you want to read
+
+This is a settings page with a text field and a checkbox, with labels, defaults, saving, the permission check and the cleanup on uninstall:
+
+```haxe
+@:structInit final class CardSettings {
+	@:label("Card footer") public final footer = "Cooked with Recipe Cards";
+	@:label("Show cooking time") public final showTime = true;
+}
+```
+
+One line in the plugin's declaration adds it: `settings: [SettingsPage.of(CardSettings)]`. A third setting is one more field. In PHP it is four places: `register_setting`, `add_settings_field`, a function that prints the input, and the option's name in `uninstall.php`.
+
+We wrote one plugin both ways and counted what a language model reads:
+
+| Model tokens | WordPressHx | PHP, JavaScript and JSON |
+| --- | ---: | ---: |
+| Settings page, with a cleaning rule and an intro | 232 | 901 |
+| REST routes that read posts | 174 | 862 |
+| Other REST routes | 186 | 551 |
+| Recipe card block | 552 | 882 |
+| **All code of the plugin, without comments** | **1,771** | **3,979** |
+| **All code, with its comments** | **2,947** | **5,035** |
+
+Your agent also reads the `AGENTS.md` of the project, about 6,000 tokens once per session. On a plugin this small, that pays back at the third full read, and the guide does not grow with your plugin. An agent on plain WordPress reads instructions too: WordPress's own [agent skills](https://github.com/WordPress/agent-skills) for the same kind of work are about 4,500 tokens, before their reference files. This is one small plugin and one tokenizer: [how we counted, and how to repeat it](benchmarks/README.md#what-a-language-model-reads).
 
 ## Why not plain WordPress?
 
@@ -78,42 +126,7 @@ public static function render(recipe:Recipe):ServerMarkup {
 
 The card has no style of its own: the font is the default theme's, and the border is a WordPress Group block around it. Its last line comes from the settings page.
 
-A shortened [Recipe Cards](examples/first-vertical/README.md), the example plugin. CI installs its ZIP in a real WordPress 7.0, uses it over HTTP and in the block editor, and deletes it again.
-
-## A loop that an agent can run alone
-
-AI agents write plausible WordPress code fast. The hard part is to know that it still fits together after the tenth change. Plain WordPress answers in a browser, or not at all. Here the compiler answers:
-
-```text
-write Haxe  ->  wphx check --json  ->  code, place, fix  ->  repair  ->  wphx build  ->  plugin ZIP
-```
-
-```json
-{"code": "WPHX7202",
- "problem": "`Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.",
- "fix": "Pass `Public` or `UserCan` as the second argument, such as ...",
- "source": {"path": "src/recipe/cards/Site.hx", "line": 25, "column": 4, "endLine": 25, "endColumn": 49}}
-```
-
-- **Your agent starts with the rules.** A new project has an `AGENTS.md` that teaches your agent the commands, the API and the limits. Our tests compile every example in it.
-- **Errors made to be acted on.** More than 300 mistakes have [their own code and fix](packages/cli/README.md#codes-of-the-compile-time-checks). No WordPress site has to run to find them.
-- **The unsafe shortcut does not compile.** A route without a permission, a plain string as HTML or as a link, a filter that returns the wrong type. A public route has to say `Public`, a word that a reviewer can search for.
-- **Less to write and keep in step.** In the one plugin we measured, the Haxe source is [about 0.7 times the size](benchmarks/README.md) of its hand-written twin, and 0.4 times for the settings page.
-- **Output you can review.** The generated PHP registers with ordinary `add_filter` and `register_rest_route` calls. Two builds of the same source give the same bytes.
-
-Not claimed: we have not measured agents with WordPressHx against agents with plain PHP, so we claim the checks, not a success rate. A clean build of Recipe Cards takes about 29 seconds, and a rebuild after an edit 4 to 6. Hand-written templates and PHP functions that you declare yourself stay outside the checks.
-
-## What you can build today
-
-| | |
-| --- | --- |
-| **Plugins** | Typed hooks (contracts for 1,494 core hooks, made from core's documentation), REST routes, settings pages, admin pages with forms, notices |
-| **Blocks** | Static and dynamic blocks, blocks inside blocks, styles, variations, sidebars, data stores |
-| **Content** | Custom post types, post meta and taxonomies from classes; typed reads and writes of posts |
-| **Themes** | [Classic themes](docs/themes.md): templates, menus, custom logo, featured images |
-| **Tools** | Translations, activation and uninstall, a local site that rebuilds on save (`wphx dev`, plugins only), tests without WordPress (`wphx test`) |
-
-Not there yet: block themes, complete sites, and any WordPress version but 7.0. [What works today](docs/what-works.md) has every capability with its check, and [every limit](docs/what-works.md#not-yet).
+This is a shortened [Recipe Cards](examples/first-vertical/README.md), the example plugin. CI installs its ZIP in a real WordPress 7.0, uses it over HTTP and in the block editor, and deletes it again.
 
 ## Quick start
 
@@ -135,21 +148,28 @@ wphx dev                              # opens a local WordPress 7.0 with the plu
 
 It takes about two minutes, plus the first Docker download. `wphx new plugin my-plugin` and `wphx new theme my-theme` start your own. [The full quick start](docs/quick-start.md) explains each step.
 
+## What you can build today
+
+| | |
+| --- | --- |
+| **Plugins** | Typed hooks (contracts for 1,494 core hooks, made from core's documentation), REST routes, settings pages, admin pages with forms, notices |
+| **Blocks** | Static and dynamic blocks, blocks inside blocks, styles, variations, sidebars, data stores |
+| **Content** | Custom post types, post meta and taxonomies from classes; typed reads and writes of posts |
+| **Themes** | [Classic themes](docs/themes.md): templates, menus, custom logo, featured images |
+| **Tools** | Translations, activation and uninstall, a local site that rebuilds on save (`wphx dev`, plugins only), tests without WordPress (`wphx test`) |
+
+Not there yet: block themes, complete sites, and any WordPress version but 7.0. [What works today](docs/what-works.md) has every capability with its check, and [every limit](docs/what-works.md#not-yet).
+
 ## What it costs
 
-- **A narrow reach into WordPress.** Plugin code reads and writes posts and its own post types, and reads its settings. For users, terms, options or any other WordPress function, you write the binding yourself.
-- **A build step and a new language.** Your team and your tools have to learn Haxe, and a clean build takes about 29 seconds where a hand-written plugin needs 1.5.
-- **A larger plugin.** The Recipe Cards ZIP is 50 KB, and its hand-written twin 10 KB. Both make the same database queries, and request times show [no difference above one millisecond](benchmarks/costs.md).
+- **We have not raced agents yet.** We measured the size of the code and tested the checks. We have not measured whether an agent finishes sooner, or gets more right, than with plain PHP and good tools. That comparison is the first work after the release candidate.
+- **A build step.** A clean build of Recipe Cards takes about 29 seconds, and a rebuild after an edit 4 to 6. Its hand-written twin needs 1.5 seconds and 0.1.
+- **A language to learn.** Your team learns Haxe, and AI models have seen less of it than of PHP. The `AGENTS.md` and the compiler's fixes are our answer; the comparison will show whether it is enough.
+- **A narrow reach into WordPress.** Plugin code reads and writes posts and its own post types, and reads its settings. For users, terms, options or any other WordPress function, you or your agent declare the PHP function in Haxe first, and `AGENTS.md` shows how. The compiler trusts such a declaration: whether it is right, and hand-written templates, stay outside the checks.
+- **A larger plugin.** The Recipe Cards ZIP is 50 KB, and its twin 10 KB. Both make the same database queries, and request times show [no difference above one millisecond](benchmarks/costs.md).
 - **A young project.** If your trouble is ordinary PHP type errors in an existing plugin, PHPStan helps you today.
 
-## Where this can go
-
-These are directions, not features. We checked each one against the code in [What the Haxe layer makes possible](docs/research/use-cases.md).
-
-- **One rule for PHP and the browser**, with a test run on both that names the inputs where they differ.
-- **React both ways:** npm components inside HXX, and React blocks ported by an agent and judged by the original's own behaviour.
-- **Plugins that agents can use:** WordPress abilities made from typed REST routes.
-- **WordPress and Next.js in one app:** staff work in wp-admin, customers in Next.js, and both share one set of types and rules.
+Where this can go, each idea checked against the code: [What the Haxe layer makes possible](docs/research/use-cases.md).
 
 ## Learn more
 
