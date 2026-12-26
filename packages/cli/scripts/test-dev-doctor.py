@@ -35,7 +35,9 @@ each tool after each step:
 5. a published plugin file is changed by hand, then a comment is saved: no
    more calls, and the build stops with WPHX1200, the owned-file check of the
    doctor; the file is restored and a comment saved: it publishes, still
-   without a call.
+   without a call;
+6. a report in dist/ is deleted, then a comment is saved: the report is there
+   again, although the plugin itself did not change.
 
 The expected counts are written here by hand.
 """
@@ -191,6 +193,15 @@ def main() -> None:
                 comment()
 
             step("the restored file publishes again, without a tool check", restore, "build-published", counts(3))
+
+            record = project / "dist/wordpress-hx-build.json"
+
+            def delete() -> None:
+                record.unlink()
+                comment()
+
+            step("a save writes a deleted file again, also one that the plugin does not need", delete, "build-published", counts(3))
+            check("the deleted file is back", [] if record.is_file() else [f"{record.name} is not there"])
         finally:
             status = session.stop()
             check("Ctrl-C stops wphx dev", [] if status == 130 else [f"wphx dev exited {status}"])

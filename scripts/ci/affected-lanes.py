@@ -230,6 +230,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples", "plugin-costs")),
     (
         (
+            "packages/cli/scripts/test-command-line.py",
+            "packages/cli/scripts/test-changed-output.py",
             "packages/cli/scripts/test-wphx-test.py",
             "packages/cli/scripts/test-php-quality-reuse.py",
             "packages/cli/scripts/test-diagnostic-positions.py",
@@ -280,6 +282,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # cross-platform builds, and some wphx checks.
     (("scripts/examples/test-quick-start.sh",), ("cli", "node-range")),
     (("scripts/examples/test-node-range.py",), ("node-range", "cross-platform")),
+    (("packages/cli/scripts/pack.sh", "packages/cli/scripts/test-package.py"), ("cross-platform",)),
     (("scripts/examples/test-cross-platform-build.py",), ("cross-platform",)),
     # The theme lane runs WP-CLI's make-pot through wp_i18n.py, as the example checks do.
     (("scripts/examples/wp_i18n.py",), ("examples", "scaffold-theme", "plugin-costs")),

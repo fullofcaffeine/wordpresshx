@@ -38,7 +38,7 @@ class EffectiveInputs {
 		final hxmlFiles = ProjectFiles.discover(bootstrap.root, ".wphx/bootstrap", [".hxml"], "Haxe bootstrap root");
 		if (hxmlFiles.indexOf(".wphx/bootstrap/project.hxml") < 0) {
 			throw new CliFailure("WPHX1020", "generated .wphx/bootstrap/project.hxml is missing", 3, "configuration", ".wphx/bootstrap/project.hxml",
-				["Regenerate the project bootstrap with the exact CLI version."]);
+				["Run `wphx lock`: it writes this file again."]);
 		}
 		for (path in hxmlFiles) {
 			addFile(records, seen, bootstrap, path, "hxml", ["browser", "metadata", "php", "plan"]);

@@ -206,8 +206,7 @@ input. No Genes change or PR was needed.
 SDK-033 takes the same Haxe/HXX source through the exact official WordPress
 build. Its fixture imports Gutenberg components and i18n from Haxe; an
 SDK-owned native mount entry is supplied as a bounded build-boundary input.
-Later scaffolding must generate that entry from typed Haxe declarations before
-the project surface can claim to be entirely Haxe-authored. Developers do not
+A `wphx` project has no such entry: `wphx build` writes it. Developers do not
 author or patch `asset.php`, dependency handles, versions, enqueue PHP, or
 translation JSON.
 
@@ -607,8 +606,9 @@ DynamicBlock.register(CardAttributes, {
 ```
 
 Besides the base catalog's `Button` and `Notice`, an edit view may use the
-two components that the `static-block` catalog admits: `PlainText` from
-`@wordpress/block-editor`, and `ToggleControl` from `@wordpress/components`,
+components that the `static-block` catalog admits: `PlainText` from
+`@wordpress/block-editor`, `ServerSideRender` from
+`@wordpress/server-side-render`, and `ToggleControl` from `@wordpress/components`,
 the switch WordPress uses for a `Bool` attribute:
 
 ```haxe
@@ -1023,7 +1023,7 @@ toggle, unless `allowInheriting: false` hides it.
 or mixes sides (`Top`, `Right`, `Bottom`, `Left`) with axes (`Vertical`,
 `Horizontal`); a key other than `margin`, `padding` and `blockGap`; and
 `spacing: {}`. A support that the profile knows but WordPressHx does not type
-yet (`shadow`, `background`, `position`) is `WPX6029` too: "`supports.shadow`
+yet (`shadow`, `background`, `position`, `ariaLabel`, `interactivity`) is `WPX6029` too: "`supports.shadow`
 is not typed yet".
 
 In the editor, Gutenberg puts the layout classes on the element that
@@ -1343,7 +1343,7 @@ list of catalogs, merged in order; `wphx build` selects every catalog of the
 profile (`data-store,editor-plugin,static-block`). Several catalogs may admit
 the same component, as `editor-plugin` and `data-store` both admit
 `PanelBody`, `PluginDocumentSettingPanel`, `PluginSidebar`,
-`PluginSidebarMoreMenuItem` and `TextControl`, and those two and
+`PluginSidebarMoreMenuItem`, `SelectControl` and `TextControl`, and those two and
 `static-block` all admit `ToggleControl`, only with
 identical entries (Haxe type, props type, children rule, request and export);
 otherwise the compile fails with `WPX3202` naming both catalogs, and an

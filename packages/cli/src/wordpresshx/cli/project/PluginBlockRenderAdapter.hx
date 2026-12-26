@@ -171,7 +171,7 @@ class PluginBlockRenderAdapter {
 			];
 		} else {
 			if (privateClass == null) {
-				throw new wordpresshx.cli.CliFailure("WPHX5200", "the loader of block " + blockName + " needs the private runtime", 6, "private-php-emission");
+				throw new wordpresshx.cli.CliFailure("WPHX5200", "the loader of block " + blockName + " needs the private runtime", 5, "private-php-emission");
 			}
 			final loaded = PhpStaticCall("self", PhpTargetRules.loadMethod(blockName),
 				loader.attributesName != null ? [for (parameter in render.parameters) PhpVar(parameter.name)] : []);

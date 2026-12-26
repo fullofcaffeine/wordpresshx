@@ -1097,7 +1097,7 @@ def build_settings_only(cli: list[str], parent: Path) -> None:
     message = str(diagnostics[0]["message"]) if diagnostics else ""
     position = f"src/notes/page/Site.hx:{source_line(tampered, chr(9) + 'public static final definition')}:"
     if (
-        result.returncode != 6
+        result.returncode != 5
         or [item["code"] for item in diagnostics] != ["WPHX7005"]
         or position not in message
         or "WPHX7005: The plugin plan lists 0 settings pages, but `WordPress.plugin` declares `notes.page.NoteSettings` as page 1"
@@ -1143,7 +1143,7 @@ def reject_tampered_plans(
             for event in map(json.loads, result.stdout.splitlines())
             if event.get("event") == "diagnostic"
         ]
-        if result.returncode != 6 or [(item["code"], item["message"]) for item in diagnostics] != [("WPHX3301", message)]:
+        if result.returncode != 5 or [(item["code"], item["message"]) for item in diagnostics] != [("WPHX3301", message)]:
             raise SystemExit(f"tampered plan {calls!r} was not refused as expected:\n{result.stdout}\n{result.stderr}")
         if tree(copy / "build") != published:
             raise SystemExit(f"tampered plan {calls!r} changed the published plugin")
@@ -1166,7 +1166,7 @@ def reject_compile_drift(
             if event.get("event") == "diagnostic"
         ]
         text = str(diagnostics[0]["message"]) if diagnostics else ""
-        if result.returncode != 6 or [item["code"] for item in diagnostics] != [code] or position not in text or message not in text:
+        if result.returncode != 5 or [item["code"] for item in diagnostics] != [code] or position not in text or message not in text:
             raise SystemExit(f"the rewrite {rewrite} was not refused at {position}:\n{result.stdout}\n{result.stderr}")
         if tree(copy / "build") != published:
             raise SystemExit(f"the rewrite {rewrite} changed the published plugin")
@@ -1190,7 +1190,7 @@ def reject_intro_drift(cli: list[str], project: Path) -> None:
         ]
         message = str(diagnostics[0]["message"]) if diagnostics else ""
         if (
-            result.returncode != 6
+            result.returncode != 5
             or [item["code"] for item in diagnostics] != ["WPHX7005"]
             or f"src/greeting/settings/markup/GreetingPage.hx:{INTRO_LINE}:" not in message
             or INTRO_DRIFT_MESSAGE not in message

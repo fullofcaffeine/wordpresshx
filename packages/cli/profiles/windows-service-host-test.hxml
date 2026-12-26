@@ -8,6 +8,8 @@
 -cp ../hxx/src
 -cp ../build/src
 -main sdk044.windows.Main
+# The project lock names the Genes version, so a program that reads a project needs this file too.
+-resource ../gutenberg/dependency-lock.json@wordpresshx-genes-lock
 --macro nullSafety("sdk044.windows", Strict)
 -D js-es=6
 -dce full

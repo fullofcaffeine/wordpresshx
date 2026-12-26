@@ -43,8 +43,7 @@ class ScaffoldPlan {
 			ScaffoldJson.field("target", ScaffoldJson.text(targetName)),
 			ScaffoldJson.field("dryRun", ScaffoldJson.boolean(dryRun)),
 			ScaffoldJson.field("status", ScaffoldJson.text(published ? "published" : "planned")),
-			ScaffoldJson.field("files", ScaffoldJson.array([for (file in files) fileJson(file)])),
-			ScaffoldJson.field("limitations", ScaffoldJson.array([for (limitation in limitations()) ScaffoldJson.text(limitation)]))
+			ScaffoldJson.field("files", ScaffoldJson.array([for (file in files) fileJson(file)]))
 		]);
 	}
 
@@ -60,14 +59,6 @@ class ScaffoldPlan {
 			case Site: "site";
 			case Plugin: "plugin";
 			case Theme: "theme";
-		};
-	}
-
-	public function limitations():Array<String> {
-		return switch kind {
-			case Site: ["native-target-producers-not-registered", "public-package-installation-blocked"];
-			case Plugin: ["general-plugin-apis-dependency-gated", "public-package-installation-blocked"];
-			case Theme: ["classic-theme-without-theme-json", "public-package-installation-blocked"];
 		};
 	}
 

@@ -312,7 +312,7 @@ def expect_typing_failure(
     path.write_text(source)
     try:
         before = output_snapshot(project)
-        failure = diagnostic(runtime.command(project, "build", expected=6))
+        failure = diagnostic(runtime.command(project, "build", expected=5))
         assert failure["code"] == code, failure
         # A Haxe error, with or without a check's own WPHX7nnn code, names its position in the message.
         if code != "WPHX2002" and not code.startswith("WPHX7"):
@@ -530,7 +530,7 @@ def reject_tampered_plans(runtime: Runtime, project: Path) -> None:
         assert tampered != good
         (copy / "src/typed/news/Tamper.hx").write_text(plugin_production.TAMPER_MACRO)
         (copy / "src/typed/news/Site.hx").write_text(tampered)
-        failure = diagnostic(runtime.command(copy, "build", expected=6))
+        failure = diagnostic(runtime.command(copy, "build", expected=5))
         assert failure["code"] == "WPHX3301" and failure["message"] == message, failure
         assert output_snapshot(copy) == before
 
@@ -552,7 +552,7 @@ def reject_rewired_callback(runtime: Runtime, project: Path) -> None:
         "@:build(typed.news.Tamper.install('\"methodName\":\"decorate\"', '\"methodName\":\"raw\"'))\nfinal class Site {",
     ))
     try:
-        failure = diagnostic(runtime.command(project, "build", expected=6))
+        failure = diagnostic(runtime.command(project, "build", expected=5))
         message = str(failure["message"])
         assert failure["code"] == "WPHX7005", failure
         assert f"src/typed/news/markup/TitleBadge.hx:{RAW_LINE}:" in message and SIGNATURE_MISMATCH.format(method="raw") in message, message

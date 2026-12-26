@@ -1580,13 +1580,15 @@ def refuse_unowned_package(runtime, project: Path) -> str:
     stray = project / PACKAGE
     stray.parent.mkdir()
     stray.write_bytes(STRAY_PACKAGE)
-    documents = runtime.command(project, "build", expected=5)
+    documents = runtime.command(project, "build", expected=3)
     diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
     assert diagnostic["code"] == "WPHX3306", diagnostic
     assert diagnostic["message"] == f"unowned destination already exists: {PACKAGE.as_posix()}", diagnostic
     assert diagnostic["source"]["path"] == PACKAGE.as_posix(), diagnostic
     assert diagnostic["remediations"] == [
-        "Move or delete the file that wphx does not own at this path, then rerun; nothing was published."
+        "Move or delete the file that wphx does not own at this path, then rerun; nothing was published.",
+        "If an earlier build made it, the record of that build, build/wordpress/_GeneratedFiles.json, was deleted. "
+        "Then delete everything that it built in `build/wordpress/` and `dist/`.",
     ], diagnostic
     assert stray.read_bytes() == STRAY_PACKAGE
     assert not (project / "build/wordpress/_GeneratedFiles.json").exists()
@@ -1655,7 +1657,7 @@ def reject_tampered_routes(helpers, runtime, project: Path) -> int:
     def reject(copy: Path, case: tuple[str, str, str]) -> None:
         original, replacement, message = case
         write_tamper(helpers, copy, [(original, replacement)])
-        documents = runtime.command(copy, "build", expected=6)
+        documents = runtime.command(copy, "build", expected=5)
         diagnostic = next(value for value in documents if value.get("event") == "diagnostic")
         assert diagnostic["payload"]["diagnostic"]["code"] == "WPHX3301", diagnostic
         assert diagnostic["payload"]["diagnostic"]["message"] == message, diagnostic
@@ -1818,7 +1820,7 @@ def reject_compile_drift(helpers, runtime, project: Path) -> list[str]:
     def reject(copy: Path, case: tuple[list[tuple[str, str]], str, str, str]) -> str:
         rewrites, code, position, message = case
         write_tamper(helpers, copy, rewrites)
-        documents = runtime.command(copy, "build", expected=6)
+        documents = runtime.command(copy, "build", expected=5)
         diagnostics = [value["payload"]["diagnostic"] for value in documents if value.get("event") == "diagnostic"]
         assert [diagnostic["code"] for diagnostic in diagnostics] == [code], diagnostics
         assert position in diagnostics[0]["message"] and message in diagnostics[0]["message"], diagnostics
@@ -1863,7 +1865,7 @@ def reject_arity_drift(helpers, runtime, project: Path) -> int:
     try:
         for rewrite in ARITY_TAMPERING:
             write_tamper(helpers, project, [rewrite])
-            documents = runtime.command(project, "build", expected=6)
+            documents = runtime.command(project, "build", expected=5)
             assert any(value.get("event") == "diagnostic" for value in documents), documents
             assert helpers.output_snapshot(project) == good_outputs
             refused += 1

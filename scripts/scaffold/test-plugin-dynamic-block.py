@@ -299,7 +299,7 @@ def expect_typing_failure(runtime: Runtime, project: Path, case: str) -> str:
     line = edited_site[: edited_site.index(locate)].count("\n") + 1
     before = output_snapshot(project)
     try:
-        failure = diagnostic(runtime.command(project, "build", expected=6))
+        failure = diagnostic(runtime.command(project, "build", expected=5))
     finally:
         path.write_text(good)
     assert failure["code"] == NEGATIVE_CODES.get(case, "WPHX2002"), (case, failure)
@@ -364,7 +364,7 @@ def expect_context_tamper(runtime: Runtime, project: Path) -> str:
     ))
     before = output_snapshot(project)
     try:
-        failure = diagnostic(runtime.command(project, "build", expected=6))
+        failure = diagnostic(runtime.command(project, "build", expected=5))
     finally:
         tamper.unlink()
         site.write_text(good_site)
@@ -464,7 +464,7 @@ def expect_undeclared_context_read(runtime: Runtime, project: Path) -> str:
     line = edited[: edited.index("context.templateSlug")].count("\n") + 1
     before = output_snapshot(project)
     try:
-        failure = diagnostic(runtime.command(project, "build", expected=6))
+        failure = diagnostic(runtime.command(project, "build", expected=5))
     finally:
         view.write_text(good)
     assert failure["code"] == "WPHX2002", failure
@@ -484,7 +484,7 @@ def expect_view_refusal(runtime: Runtime, project: Path) -> str:
     front.write_text(good.replace(VIEW_FUNCTION, VIEW_FUNCTION + "\t\tjs.Browser.console.log(wordpress.hx.gutenberg.block.PlainText);\n", 1))
     before = output_snapshot(project)
     try:
-        event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
+        event = next(value for value in runtime.command(project, "build", expected=5) if value.get("event") == "diagnostic")
     finally:
         front.write_text(good)
     failure = event["payload"]["diagnostic"]
@@ -611,7 +611,7 @@ def expect_component_refusals(runtime: Runtime, project: Path) -> dict[str, str]
         try:
             for name, text in edited.items():
                 (package / name).write_text(text)
-            failure = diagnostic(runtime.command(project, "build", expected=6))
+            failure = diagnostic(runtime.command(project, "build", expected=5))
         finally:
             for name in edited:
                 if name in good:
@@ -646,7 +646,7 @@ def expect_adapter_name_collision(runtime: Runtime, project: Path) -> str:
     line = edited[: edited.index("Blocks.dynamicBlock(Card")].count("\n") + 1
     before = output_snapshot(project)
     try:
-        failure = diagnostic(runtime.command(project, "build", expected=6))
+        failure = diagnostic(runtime.command(project, "build", expected=5))
     finally:
         site.write_text(good_site)
         titles.unlink()
@@ -692,7 +692,7 @@ def expect_server_module_hint(runtime: Runtime, project: Path) -> str:
     line = edited[: edited.index(CLOCK_IMPORT)].count("\n") + 1
     before = output_snapshot(project)
     try:
-        failure = diagnostic(runtime.command(project, "build", expected=6))
+        failure = diagnostic(runtime.command(project, "build", expected=5))
     finally:
         site.write_text(good_site)
         shutil.rmtree(clock.parent)
@@ -740,7 +740,7 @@ def check_lane_preludes(runtime: Runtime, project: Path) -> None:
             for other, text in originals.items():
                 other.write_text(text)
             path.write_text(originals[path] + probe)
-            failure = diagnostic(runtime.command(project, "check", expected=6))
+            failure = diagnostic(runtime.command(project, "check", expected=5))
             assert failure["code"] == "WPHX2002" and missing in str(failure["message"]), failure
             assert f"src/typed/cards/{lane}/import.hx" in json.dumps(failure), failure
     finally:

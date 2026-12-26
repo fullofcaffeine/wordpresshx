@@ -27,7 +27,7 @@ typedef NamedRoot = {
 	  below the state root; the project root itself is `.`.
 	- A file below a named root that a compile passes, such as its temporary
 	  stage (`<editor-build>`, `<markup-build>`, `<wphx-api>`) or the SDK
-	  checkout (`<browser-sdk>`, `<reflaxe>`), is below that token.
+	  checkout (`<browser-sdk>`), is below that token.
 	- `<haxe-std>` is Haxe's standard library: the `std` directory that holds
 	  `StdTypes.hx`.
 	- `<haxelib:NAME>` is a Haxe library: the directory that holds its

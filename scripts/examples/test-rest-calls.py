@@ -201,7 +201,7 @@ def check_view_script(cli: Path, project: Path) -> None:
     view.write_text(source.replace(before, before + "\t\tRest.call(Recipes.secret).then(_ -> {}, _ -> {});\n"))
     line = source[: source.index(before)].count("\n") + 2
     runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
-    events = runtime.command(project, "build", expected=6)
+    events = runtime.command(project, "build", expected=5)
     view.write_text(source)
     failure = next(event["payload"]["diagnostic"] for event in events if event.get("event") == "diagnostic")
     assert failure["code"] == "WPHX3504", failure
@@ -218,7 +218,7 @@ def check_crash(cli: Path, project: Path) -> None:
     assert source.count('titles: [for (post in Posts.list(Post, {perPage: 3})) post.title].join(", "),') == 1
     handlers.write_text(source.replace('[for (post in Posts.list(Post, {perPage: 3})) post.title].join(", ")', '(throw "later" : String)'))
     runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
-    events = runtime.command(project, "build", expected=6)
+    events = runtime.command(project, "build", expected=5)
     handlers.write_text(source)
     failure = next(event["payload"]["diagnostic"] for event in events if event.get("event") == "diagnostic")
     assert failure["remediations"] == [

@@ -122,7 +122,7 @@ class ThemeEmitter {
 	static function readStylesheet(context:ProjectContext, stylesheet:String):String {
 		final absolute = Path.join(context.bootstrap.root, stylesheet);
 		if (!Fs.existsSync(absolute) || !Fs.lstatSync(absolute).isFile()) {
-			throw new CliFailure("WPHX3301", "theme stylesheet " + stylesheet + " is not a regular file", 6, "php-emission", stylesheet, [
+			throw new CliFailure("WPHX3301", "theme stylesheet " + stylesheet + " is not a regular file", 5, "php-emission", stylesheet, [
 				"Write the stylesheet that WordPress.theme names, or remove the stylesheet option."
 			]);
 		}
@@ -138,10 +138,10 @@ class ThemeEmitter {
 		final bytes = Fs.readFileSync(Path.join(context.bootstrap.root, path));
 		final text = bytes.toString("utf8");
 		if (Buffer.compareBuffers(bytes, Buffer.from(text, "utf8")) != 0) {
-			throw new CliFailure("WPHX3301", "external template " + path + " is not UTF-8 text", 6, "php-emission", path, ["Save the template as UTF-8."]);
+			throw new CliFailure("WPHX3301", "external template " + path + " is not UTF-8 text", 5, "php-emission", path, ["Save the template as UTF-8."]);
 		}
 		if (bytes.length == 0) {
-			throw new CliFailure("WPHX3301", "external template " + path + " is empty", 6, "php-emission", path,
+			throw new CliFailure("WPHX3301", "external template " + path + " is empty", 5, "php-emission", path,
 				["Write the template's PHP in the file, or remove its Templates.external entry."]);
 		}
 		return text;
@@ -551,7 +551,7 @@ class ThemeEmitter {
 						+ "\tpublic static function " + entry.place + "(): array {\n" + "\t\treturn " + record(locals.fields, "\t\t", menusOf(plan, locals))
 						+ ";\n" + "\t}\n");
 				case RequestRecord:
-					throw new CliFailure("WPHX3301", "theme " + entry.place + " takes a record of the request as its first parameter", 6, "php-emission",
+					throw new CliFailure("WPHX3301", "theme " + entry.place + " takes a record of the request as its first parameter", 5, "php-emission",
 						null, ["Keep one WordPress.theme declaration with literal typed options, then rebuild."]);
 			}
 			final request = entry.render.request;

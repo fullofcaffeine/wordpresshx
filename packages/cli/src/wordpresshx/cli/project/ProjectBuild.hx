@@ -4,6 +4,7 @@ import wordpresshx.cli.CliEventStream;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.CliJson;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipManifest;
+import wordpresshx.cli.setup.InstalledTools;
 
 /** One complete, input-stable build transaction shared by bounded and watch commands. **/
 class ProjectBuild {
@@ -148,20 +149,21 @@ class ProjectBuild {
 	}
 
 	/**
-		What every build checks first: an interrupted publication is
-		recovered, then the tools and the owned files are checked. Returns the
+		What every build checks first: `wphx setup` has run, an interrupted
+		publication is recovered, then the tools and the owned files are checked. Returns the
 		live ownership manifest, whose files hold exactly their recorded bytes,
 		or null when nothing is published.
 	**/
 	static function preflight(context:ProjectContext, events:CliEventStream, buildId:String, publish:Bool):Null<OwnershipManifest> {
+		InstalledTools.require();
 		if (publish) {
 			BuildPublisher.recover(context);
 		}
 		final diagnosis = Doctor.inspect(context);
 		if (!diagnosis.passed) {
-			throw new CliFailure("WPHX1200", "toolchain/ownership preflight failed; run wphx doctor for the exact mismatch", 7, "configuration", null, [
-				"Restore the exact project-local tools and authenticated owned files reported by wphx doctor."
-			]);
+			final failed = [for (check in diagnosis.checks) if (check.status == "failed") check];
+			throw new CliFailure("WPHX1200", "a build cannot start: " + [for (check in failed) check.id + ": " + check.actual].join("; "),
+				diagnosis.exitStatus, "configuration", null, [for (check in failed) check.remediation]);
 		}
 		// A Node or npm outside the supported range runs, with one warning per
 		// process: once for `wphx build` or `check`, once per `wphx dev` session,

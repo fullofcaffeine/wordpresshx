@@ -34,7 +34,7 @@ class ExternPhpFile {
 			for (path in paths) {
 				final absolute = Path.join(context.bootstrap.root, path);
 				if (!Fs.existsSync(absolute) || !Fs.statSync(absolute).isFile()) {
-					throw new CliFailure("WPHX3508", "`externPhp` names " + path + ", which is not a file", 6, "haxe-typing-and-plan", path,
+					throw new CliFailure("WPHX3508", "`externPhp` names " + path + ", which is not a file", 5, "haxe-typing-and-plan", path,
 						["Correct the path in `WordPress.plugin`: it starts at the project root."]);
 				}
 				new ExternPhpFile(path, Fs.readFileSync(absolute));

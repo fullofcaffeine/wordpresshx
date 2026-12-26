@@ -147,8 +147,9 @@ bash packages/gutenberg/scripts/start-example-server.sh editor-sidebar stop
 ## Not covered
 
 - Nothing is saved: the toggle and the pace reset when the editor reloads.
-- The sidebar has no icon option, and no other editor SlotFill (a document
-  settings panel, a pre-publish panel) is available yet.
+- The sidebar has no icon option. A panel in the document settings exists only
+  for post meta (`Editor.metaPanel`), and a pre-publish panel is not available
+  yet.
 - The plugin ships no translation files, and its texts have no
   `translators:` comment yet (they need Genes' typed leading comment,
   `wordpresshx-khj.1.70`).

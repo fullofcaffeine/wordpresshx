@@ -7,23 +7,10 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.ownership.OwnershipFailure;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
+import wordpresshx.cli.scaffold.ScaffoldIdentity;
 
 /** Discover and authenticate the small bootstrap before any compiler runs. **/
 class ProjectLoader {
-	static final REQUIRED_COMPONENTS = [
-		"compiler.genes",
-		"compiler.haxe",
-		"compiler.reflaxe-php",
-		"runtime.node",
-		"sdk.wordpress-hx",
-		"tool.lix",
-		"tool.npm",
-		"tool.wordpress-scripts"
-	];
-
-	/** The fix for every damaged or outdated project lock: no wphx command rewrites one. **/
-	static inline final RESTORE_LOCK = "Restore the project lock from version control. Only wphx new and wphx init write it; no wphx command updates it.";
-
 	public static function discover(start:String):ProjectBootstrap {
 		final root = discoverRoot(start);
 		final configBytes = ProjectFiles.read(root, "wordpress-hx.json", "project bootstrap");
@@ -32,9 +19,8 @@ class ProjectLoader {
 	}
 
 	public static function resolve(bootstrap:ProjectBootstrap, ?profileOverride:String):ProjectContext {
-		final lockBytes = ProjectFiles.read(bootstrap.root, bootstrap.lockPath, "project lock", "profile-resolution");
+		final lockBytes = ProjectLock.read(bootstrap);
 		final lock = parseCanonical(lockBytes, bootstrap.lockPath, "profile-resolution");
-		validateLock(bootstrap, lock);
 		final configuredProfile = ProjectContract.string(ProjectContract.fieldObject(bootstrap.config, "profile", "project configuration"), "id",
 			"project profile");
 		if (profileOverride != null && profileOverride != configuredProfile) {
@@ -96,7 +82,7 @@ class ProjectLoader {
 
 		final profile = ProjectContract.fieldObject(config, "profile", "project configuration");
 		ProjectContract.exactFields(profile, ["id"], "project configuration.profile");
-		ProjectContract.stableId(ProjectContract.string(profile, "id", "project profile"), "project profile.id");
+		ProjectContract.expect(ProjectContract.string(profile, "id", "project profile"), ScaffoldIdentity.PROFILE, "project profile.id");
 
 		final paths = ProjectContract.fieldObject(config, "paths", "project configuration");
 		ProjectContract.exactFields(paths, [
@@ -295,130 +281,6 @@ class ProjectLoader {
 		}
 	}
 
-	static function validateLock(bootstrap:ProjectBootstrap, lock:JsonValue):Void {
-		ProjectContract.exactFields(lock, [
-			"schema",
-			"canonicalization",
-			"lockDigestAlgorithm",
-			"lockDigest",
-			"generatedBy",
-			"project",
-			"profile",
-			"components",
-			"packageGraph"
-		], "project lock", "profile-resolution");
-		ProjectContract.expect(ProjectContract.string(lock, "schema", "project lock", "profile-resolution"), "wordpress-hx.project-lock.v1",
-			"project lock.schema", "profile-resolution");
-		ProjectContract.expect(ProjectContract.string(lock, "canonicalization", "project lock", "profile-resolution"), "wordpress-hx.canonical-json.v1",
-			"project lock.canonicalization", "profile-resolution");
-		ProjectContract.expect(ProjectContract.string(lock, "lockDigestAlgorithm", "project lock", "profile-resolution"),
-			"sha256-canonical-json-without-lockDigest-v1", "project lock.lockDigestAlgorithm", "profile-resolution");
-		final lockDigest = ProjectContract.sha256(ProjectContract.string(lock, "lockDigest", "project lock", "profile-resolution"), "project lock digest");
-		final lockMaterial = OwnershipJson.withoutField(lock, "lockDigest");
-		if (lockDigest != OwnershipJson.digestValue(lockMaterial)) {
-			throw new CliFailure("WPHX1011", "project lock self-digest mismatch", 3, "profile-resolution", bootstrap.lockPath, [RESTORE_LOCK]);
-		}
-		final generatedBy = ProjectContract.fieldObject(lock, "generatedBy", "project lock");
-		ProjectContract.exactFields(generatedBy, ["sdkVersion", "cliVersion"], "project lock.generatedBy", "profile-resolution");
-		ProjectContract.exactVersion(ProjectContract.string(generatedBy, "sdkVersion", "project lock.generatedBy", "profile-resolution"), "locked SDK version");
-		ProjectContract.exactVersion(ProjectContract.string(generatedBy, "cliVersion", "project lock.generatedBy", "profile-resolution"), "locked CLI version");
-
-		final project = ProjectContract.fieldObject(lock, "project", "project lock");
-		ProjectContract.exactFields(project, ["id", "configPath", "configSemanticSha256"], "project lock.project", "profile-resolution");
-		ProjectContract.expect(ProjectContract.string(project, "id", "project lock.project", "profile-resolution"),
-			ProjectContract.string(bootstrap.config, "projectId", "project configuration"), "project lock project ID", "profile-resolution");
-		ProjectContract.expect(ProjectContract.string(project, "configPath", "project lock.project", "profile-resolution"), "wordpress-hx.json",
-			"project lock configPath", "profile-resolution");
-		final configDigest = OwnershipJson.digestValue(bootstrap.config);
-		ProjectContract.expect(ProjectContract.string(project, "configSemanticSha256", "project lock.project", "profile-resolution"), configDigest,
-			"project lock config semantic digest", "profile-resolution");
-
-		final profile = ProjectContract.fieldObject(lock, "profile", "project lock");
-		ProjectContract.exactFields(profile, ["id", "catalogRevision", "catalogSha256"], "project lock.profile", "profile-resolution");
-		ProjectContract.expect(ProjectContract.string(profile, "id", "project lock.profile", "profile-resolution"),
-			ProjectContract.string(ProjectContract.fieldObject(bootstrap.config, "profile", "project configuration"), "id", "project profile"),
-			"project lock profile", "profile-resolution");
-		ProjectContract.string(profile, "catalogRevision", "project lock.profile", "profile-resolution");
-		ProjectContract.sha256(ProjectContract.string(profile, "catalogSha256", "project lock.profile", "profile-resolution"), "profile catalog digest");
-		validateComponents(lock);
-		validatePackageGraph(bootstrap, lock);
-	}
-
-	static function validateComponents(lock:JsonValue):Void {
-		final components = ProjectContract.array(lock, "components", "project lock", "profile-resolution");
-		final ids:Array<String> = [];
-		var previous:Null<String> = null;
-		for (index in 0...components.length) {
-			final component = ProjectContract.object(components[index], "project lock component");
-			ProjectContract.exactFields(component, ["id", "role", "version", "source", "identity", "lockEntrySha256"], "project lock component",
-				"profile-resolution");
-			final id = ProjectContract.stableId(ProjectContract.string(component, "id", "project lock component", "profile-resolution"), "component ID",
-				"profile-resolution");
-			if (previous != null && ProjectJson.compareText(previous, id) >= 0) {
-				ProjectContract.fail("WPHX1014", "project lock components must be sorted and unique", 3, "profile-resolution");
-			}
-			previous = id;
-			ids.push(id);
-			final role = ProjectContract.string(component, "role", "project lock component", "profile-resolution");
-			if ([
-				"compiler",
-				"dependency-manager",
-				"package-manager",
-				"runtime",
-				"sdk",
-				"build-tool"
-			].indexOf(role) < 0) {
-				ProjectContract.fail("WPHX1014", "component role is outside the closed enum", 3, "profile-resolution");
-			}
-			ProjectContract.exactVersion(ProjectContract.string(component, "version", "project lock component", "profile-resolution"), "component version");
-			final source = ProjectContract.string(component, "source", "project lock component", "profile-resolution");
-			if (["co-located", "git-source", "npm-release", "haxelib-release", "oci-image"].indexOf(source) < 0) {
-				ProjectContract.fail("WPHX1014", "component source is outside the closed enum", 3, "profile-resolution");
-			}
-			final identity = ProjectContract.string(component, "identity", "project lock component", "profile-resolution");
-			if (identity.indexOf("../") >= 0 || identity.indexOf("file:") >= 0 || identity.indexOf("link:") >= 0 || identity.indexOf("haxelib dev") >= 0) {
-				throw new CliFailure("WPHX1015", "floating or machine-local component identity is forbidden: " + id, 3, "profile-resolution", null,
-					[RESTORE_LOCK]);
-			}
-			final entryDigest = ProjectContract.sha256(ProjectContract.string(component, "lockEntrySha256", "project lock component", "profile-resolution"),
-				"component lock-entry digest");
-			final material = OwnershipJson.withoutField(component, "lockEntrySha256");
-			if (entryDigest != OwnershipJson.digestValue(material)) {
-				throw new CliFailure("WPHX1016", "component lock-entry digest mismatch: " + id, 3, "profile-resolution", null, [RESTORE_LOCK]);
-			}
-		}
-		if (ids.join("\x00") != REQUIRED_COMPONENTS.join("\x00")) {
-			throw new CliFailure("WPHX1014", "project lock does not contain the exact v1 component set", 3, "profile-resolution", null, [RESTORE_LOCK]);
-		}
-	}
-
-	static function validatePackageGraph(bootstrap:ProjectBootstrap, lock:JsonValue):Void {
-		final graph = ProjectContract.fieldObject(lock, "packageGraph", "project lock");
-		ProjectContract.exactFields(graph, ["manager", "version", "manifest", "lockfile", "lifecycleScriptsAllowed"], "project lock.packageGraph",
-			"profile-resolution");
-		ProjectContract.expect(ProjectContract.string(graph, "manager", "project package graph", "profile-resolution"), "npm", "project package manager",
-			"profile-resolution");
-		ProjectContract.expect(ProjectContract.string(graph, "version", "project package graph", "profile-resolution"), "10.9.2", "project npm version",
-			"profile-resolution");
-		if (ProjectContract.boolean(graph, "lifecycleScriptsAllowed", "project package graph", "profile-resolution")) {
-			throw new CliFailure("WPHX1017", "ordinary build/check/dev forbids npm lifecycle scripts in the locked graph", 3, "profile-resolution",
-				bootstrap.lockPath, [RESTORE_LOCK]);
-		}
-		for (field => expectedPath in [
-			"manifest" => bootstrap.packageManifestPath,
-			"lockfile" => bootstrap.packageLockPath
-		]) {
-			final record = ProjectContract.fieldObject(graph, field, "project package graph");
-			// A lock from before wordpresshx-khj.1.193 also has the file's SHA-256. It is not compared, because npm
-			// and the project's author change both files.
-			final fields = ProjectContract.has(record, "sha256", "project package graph." + field) ? ["path", "sha256"] : ["path"];
-			ProjectContract.exactFields(record, fields, "project package graph." + field, "profile-resolution");
-			final path = ProjectContract.relativePath(ProjectContract.string(record, "path", "project package graph", "profile-resolution"),
-				"project package graph path");
-			ProjectContract.expect(path, expectedPath, "project package graph " + field + " path", "profile-resolution");
-		}
-	}
-
 	static function parseStrict(buffer:Buffer, label:String, stage:String):JsonValue {
 		try {
 			return ProjectJson.parseStrict(buffer, label);
@@ -431,7 +293,7 @@ class ProjectLoader {
 		try {
 			return OwnershipJson.parseCanonical(buffer, label);
 		} catch (failure:OwnershipFailure) {
-			throw new CliFailure("WPHX1011", failure.message, 3, stage, label, [RESTORE_LOCK]);
+			throw new CliFailure("WPHX1011", failure.message, 3, stage, label);
 		}
 	}
 }
