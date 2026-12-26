@@ -19,7 +19,7 @@ class PluginPrivateRuntimeIdentity {
 		final derivationSha256 = Content.digest(SCHEMA + "\x00" + plan.slug + "\x00" + MODULE_ID);
 		final prefix = "wphx_internal.p" + derivationSha256.substr(0, 24);
 		if (!PREFIX.match(prefix)) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "derived private PHP namespace is outside the accepted identity contract", 6,
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "derived private PHP namespace is outside the accepted identity contract", 5,
 				"private-php-emission");
 		}
 		return new PluginPrivateRuntimeIdentity(plan.slug, MODULE_ID, derivationSha256, prefix);

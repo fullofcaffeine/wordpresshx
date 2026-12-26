@@ -1168,7 +1168,7 @@ class PluginPrivateRuntimeCompiler {
 
 	static function invalid<T>(message:String, ?compilerErrors:Array<HaxeError>, ?paths:MachinePaths):T {
 		final crash = CompilerOutput.crashFix(message);
-		throw new CliFailure("WPHX5200", message, 6, "private-php-emission", null, crash != null ? [crash] : [
+		throw new CliFailure("WPHX5200", message, 5, "private-php-emission", null, crash != null ? [crash] : [
 			"Keep each hook callback and route handler a public static Haxe method with the documented types, then rebuild.",
 			"If the bounded stock closure changed, migrate the behavior to the native compiler instead of weakening isolation."
 		], null, compilerErrors, paths);

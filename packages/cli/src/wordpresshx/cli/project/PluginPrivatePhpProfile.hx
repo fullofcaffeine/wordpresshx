@@ -47,7 +47,7 @@ class PluginPrivatePhpProfile {
 			|| (runtime == null && !plan.hasEditorScript() && markup == null)) {
 			throw new wordpresshx.cli.CliFailure("WPHX5200",
 				"public adapter requires compiler-resolved hook callbacks, route handlers, or sanitize callbacks with their private runtime, a markup package, or an editor script",
-				6, "private-php-emission");
+				5, "private-php-emission");
 		}
 		final header = PluginPhpTarget.header(plan);
 		final bootstrap = new PluginBootstrapPlan(plan.slug, header, PluginPhpTarget.namespace(plan), pluginSource(plan));
@@ -58,7 +58,7 @@ class PluginPrivatePhpProfile {
 			} else if (callback.returnType != HookMarkup && runtime != null) {
 				runtime.identity.phpClass(callback.className);
 			} else {
-				throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback " + callback.identity() + " has no compiled lane", 6, "private-php-emission");
+				throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback " + callback.identity() + " has no compiled lane", 5, "private-php-emission");
 			};
 			final settingsObject = callback.returnType == HookMarkup ? PluginSettingsAdapter.record.bind(plan) : (parameter ->
 				PluginSettingsAdapter.instance(plan, parameter, privateClass(runtime)));
@@ -164,7 +164,7 @@ class PluginPrivatePhpProfile {
 	/** The private runtime's PHP class of a Haxe class; a plugin with settings always has a private runtime. */
 	static function privateClass(runtime:Null<PluginPrivateRuntime>):String->String {
 		if (runtime == null) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "a settings object needs the private runtime", 6, "private-php-emission");
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "a settings object needs the private runtime", 5, "private-php-emission");
 		}
 		return runtime.identity.phpClass;
 	}
@@ -172,7 +172,7 @@ class PluginPrivatePhpProfile {
 	/** The reflaxe.php class of a markup-package class that a settings page intro or an admin notice names. */
 	static function markupClass(markup:Null<PluginMarkupCompilation>, className:String):String {
 		if (markup == null) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "markup function class " + className + " has no compiled markup package", 6,
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "markup function class " + className + " has no compiled markup package", 5,
 				"private-php-emission");
 		}
 		return PluginMarkupCompiler.phpClass(markup, className);
@@ -519,7 +519,7 @@ class PluginPrivatePhpProfile {
 				return file.relativePath.substr("private/wordpresshx/runtime/".length);
 			}
 		}
-		throw new wordpresshx.cli.CliFailure("WPHX5200", "private PHP package lost its admitted polyfill path", 6, "private-php-emission");
+		throw new wordpresshx.cli.CliFailure("WPHX5200", "private PHP package lost its admitted polyfill path", 5, "private-php-emission");
 	}
 
 	static function includePublic(path:String):PhpStmt {

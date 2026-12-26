@@ -198,7 +198,7 @@ class InstalledTools {
 	}
 
 	static function missing():CliFailure {
-		return new CliFailure("WPHX1201", "the tools that a build runs are not installed: Haxe, the bundler of WordPress or the PHP checks", 7,
+		return new CliFailure("WPHX1201", "the tools that a build runs are not installed: Haxe, the bundler of WordPress or the PHP checks", 6,
 			"configuration", null, [
 				"Run `wphx setup`. It downloads them once for this computer; a build never downloads anything."
 			]);

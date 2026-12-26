@@ -512,7 +512,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         hxml = drift / ".wphx/bootstrap/project.hxml"
         hxml.write_text(hxml.read_text() + "-D hand-edited\n")
         drift_before = snapshot(drift)
-        drift_documents = runtime.project_command(drift, "check", expected=5)
+        drift_documents = runtime.project_command(drift, "check", expected=3)
         diagnostic_event = next(value for value in drift_documents if value.get("event") == "diagnostic")
         assert diagnostic_event["payload"]["diagnostic"]["code"] == "WPHX3008"
         assert snapshot(drift) == drift_before

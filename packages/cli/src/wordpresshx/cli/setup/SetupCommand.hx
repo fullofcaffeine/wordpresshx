@@ -49,13 +49,13 @@ class SetupCommand {
 		}
 		if (NodeGlobals.process().platform == "win32") {
 			// npm installs Lix, Haxe and itself there as .cmd files, which Node starts only through a shell (wordpresshx-khj.1.212).
-			throw new CliFailure("WPHX1202", "wphx does not build on Windows itself yet", 7, STAGE, null, [
+			throw new CliFailure("WPHX1202", "wphx does not build on Windows itself yet", 6, STAGE, null, [
 				"Use WSL 2, the Linux inside Windows (https://learn.microsoft.com/windows/wsl/install). Install Node, Lix, PHP 8, curl and wphx there."
 			]);
 		}
 		final sdk = PluginEditorBuild.exposedSdk();
 		if (sdk == null) {
-			throw new CliFailure("WPHX3500", "this wphx has no browser-sdk directory next to it, so it cannot build an editor or a markup package", 7, STAGE,
+			throw new CliFailure("WPHX3500", "this wphx has no browser-sdk directory next to it, so it cannot build an editor or a markup package", 6, STAGE,
 				null, [PluginEditorBuild.INSTALL_AGAIN]);
 		}
 		final bundler = InstalledTools.bundlerToInstall(sdk);
@@ -100,7 +100,7 @@ class SetupCommand {
 		];
 		if (missing.length > 0) {
 			throw new CliFailure("WPHX1202", "wphx setup needs programs that are not on your PATH: " + [for (need in missing) need.split(",")[0]].join(", "),
-				7, STAGE, null, [for (need in missing) "Install " + need]);
+				6, STAGE, null, [for (need in missing) "Install " + need]);
 		}
 	}
 
@@ -213,7 +213,7 @@ class SetupCommand {
 	}
 
 	static function failed(what:String, message:String):CliFailure {
-		return new CliFailure("WPHX1202", what + " could not be installed: " + message, 7, STAGE, null, [
+		return new CliFailure("WPHX1202", what + " could not be installed: " + message, 6, STAGE, null, [
 			"Check the network connection, and behind a proxy the proxy settings of npm, curl, Composer and Lix. Then run `wphx setup` again; it keeps what is already installed."
 		]);
 	}

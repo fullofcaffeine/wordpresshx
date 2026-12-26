@@ -132,7 +132,7 @@ def reject_tampered_plans(runtime: plugin_production.Runtime, project: Path) -> 
         for before, after, message in PLAN_TAMPERING:
             call = f"lifecycle.probe.Tamper.install('{before}', '{after}')"
             source_path.write_text(original.replace("final class Site {", f"@:build({call})\nfinal class Site {{"))
-            documents = runtime.command(project, "build", expected=6)
+            documents = runtime.command(project, "build", expected=5)
             diagnostics = [event["payload"]["diagnostic"] for event in documents if event.get("event") == "diagnostic"]
             require(
                 [(item["code"], item["message"]) for item in diagnostics] == [("WPHX3301", message)],

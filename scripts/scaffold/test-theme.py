@@ -480,7 +480,7 @@ def reject_tampered_plans(cli: list[str], project: Path) -> int:
         for original, replacement, problem in PLAN_TAMPERING:
             site.write_text(good.replace("final class Site {", f"@:build(quiet.press.Tamper.install('{original}', '{replacement}'))\nfinal class Site {{"), encoding="utf-8")
             result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-            require(result.returncode == 6, f"a plan rewritten to {replacement!r} built ({result.returncode}):\n{result.stdout}")
+            require(result.returncode == 5, f"a plan rewritten to {replacement!r} built ({result.returncode}):\n{result.stdout}")
             diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
             require(
                 [(item["code"], item["problem"]) for item in diagnostics] == [("WPHX3301", problem)],
@@ -526,7 +526,7 @@ def reject_admin_links(cli: list[str], project: Path) -> int:
             require(linked.count(link) == 1, f"the footer fixture no longer has the text that {link} replaces")
             footer.write_text(linked, encoding="utf-8")
             result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-            require(result.returncode == 6, f"a footer with {link} built ({result.returncode}):\n{result.stdout}")
+            require(result.returncode == 5, f"a footer with {link} built ({result.returncode}):\n{result.stdout}")
             diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
             require([(item["code"], item["problem"]) for item in diagnostics] == [(code, problem)], f"a footer with {link} gave {diagnostics!r}")
             require(snapshot(project) == before, f"a footer with {link} changed the build")
@@ -1162,7 +1162,7 @@ def reject_tampered_externals(cli: list[str], project: Path) -> int:
         for replacement, problem in EXTERNAL_TAMPERING:
             site.write_text(good.replace("final class Site {", f"@:build(quiet.press.Tamper.install('{EXTERNAL_ENTRY}', '{replacement}'))\nfinal class Site {{"), encoding="utf-8")
             result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-            require(result.returncode == 6, f"a plan rewritten to {replacement!r} built ({result.returncode}):\n{result.stdout}")
+            require(result.returncode == 5, f"a plan rewritten to {replacement!r} built ({result.returncode}):\n{result.stdout}")
             diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
             require([(item["code"], item["problem"]) for item in diagnostics] == [("WPHX3301", problem)], f"a plan rewritten to {replacement!r} gave {diagnostics!r}")
             require(snapshot(project) == before, f"a plan rewritten to {replacement!r} changed the build")
@@ -1233,7 +1233,7 @@ def check_hand_made(cli: list[str], parent: Path) -> dict[str, object]:
     ):
         source.write_bytes(written)
         result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-        require(result.returncode == 6, f"a hand-written index.php of {written!r} built ({result.returncode}):\n{result.stdout}")
+        require(result.returncode == 5, f"a hand-written index.php of {written!r} built ({result.returncode}):\n{result.stdout}")
         diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
         require([(item["code"], item["problem"]) for item in diagnostics] == [("WPHX3301", problem)], f"a hand-written index.php of {written!r} gave {diagnostics!r}")
         require(snapshot(project) == before, f"a hand-written index.php of {written!r} changed the build")
@@ -1283,7 +1283,7 @@ def check_external_source(cli: list[str], project: Path) -> dict[str, bool]:
     before = snapshot(project)
     source.write_bytes(b"<?php\nget_header(\n")
     result = subprocess.run([*cli, "build", "--project", str(project), "--json"], text=True, capture_output=True, check=False)
-    require(result.returncode == 6, f"a hand-written single.php that does not parse built ({result.returncode}):\n{result.stdout}")
+    require(result.returncode == 5, f"a hand-written single.php that does not parse built ({result.returncode}):\n{result.stdout}")
     diagnostics = [json.loads(line)["payload"]["diagnostic"] for line in result.stdout.splitlines() if json.loads(line).get("event") == "diagnostic"]
     require(
         [item["code"] for item in diagnostics] == ["WPHX3400"]

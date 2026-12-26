@@ -64,14 +64,14 @@ class CompilerRunner {
 		final hxmlPath = ".wphx/bootstrap/project.hxml";
 		final hxml = ProjectFiles.read(context.bootstrap.root, hxmlPath, "Haxe bootstrap").toString("utf8");
 		if (hxml.split("\n").map(StringTools.trim).indexOf("--no-output") < 0) {
-			throw new CliFailure("WPHX2000", "foundation project.hxml must use --no-output; emitters write only to private stages", 6, "haxe-typing-and-plan",
+			throw new CliFailure("WPHX2000", "foundation project.hxml must use --no-output; emitters write only to private stages", 5, "haxe-typing-and-plan",
 				hxmlPath, [
 					"Regenerate .wphx/bootstrap/project.hxml with the exact CLI instead of adding a live output flag."
 				]);
 		}
 		for (line in hxml.split("\n").map(StringTools.trim)) {
 			if (StringTools.startsWith(line, "-D wordpress-hx-") || StringTools.startsWith(line, "--define wordpress-hx-")) {
-				throw new CliFailure("WPHX2000", "project HXML may not override reserved WordPressHx compiler inputs", 6, "haxe-typing-and-plan", hxmlPath,
+				throw new CliFailure("WPHX2000", "project HXML may not override reserved WordPressHx compiler inputs", 5, "haxe-typing-and-plan", hxmlPath,
 					["Regenerate the CLI-owned Haxe bootstrap from the project authority."]);
 			}
 		}
@@ -154,7 +154,7 @@ class CompilerRunner {
 			final redacted = StringTools.trim(CompilerOutput.transcript(context, raw));
 			PluginMacroRuntime.discard(invocation);
 			final message = redacted.length == 0 ? "Haxe typing failed" : redacted;
-			final failure = new CliFailure("WPHX2002", message, 6, "haxe-typing-and-plan", null, CompilerOutput.fixes(raw), null, errors, paths);
+			final failure = new CliFailure("WPHX2002", message, 5, "haxe-typing-and-plan", null, CompilerOutput.fixes(raw), null, errors, paths);
 			// Only the server's Haxe compile failing is marked: wphx dev checks it with a direct compile after reporting it
 			// (DirectTypingCheck), which compares Haxe's result, not the plan reader's or the session's.
 			throw session == null ? failure : new ServerTypingFailure(failure);

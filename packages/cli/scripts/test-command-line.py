@@ -108,7 +108,7 @@ def check_windows(wphx: Wphx) -> None:
     (wphx.folder / "windows.cjs").write_text('Object.defineProperty(process, "platform", {value: "win32"});\n')
     command = ["node", "--require", str(wphx.folder / "windows.cjs"), str(wphx.entry), "setup"]
     result = subprocess.run(command, cwd=wphx.folder, capture_output=True, text=True, check=False, timeout=120)
-    assert result.returncode == 7 and "WPHX1202 [setup]: wphx does not build on Windows itself yet" in result.stderr, result.stderr
+    assert result.returncode == 6 and "WPHX1202 [setup]: wphx does not build on Windows itself yet" in result.stderr, result.stderr
     assert "fix: Use WSL 2" in result.stderr and not result.stdout, result.stdout + result.stderr
 
 

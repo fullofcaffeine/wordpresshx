@@ -729,7 +729,7 @@ def check_case(runtime: Runtime, built: Path, evidence: Path, number: int, name:
         (project / case.linked).symlink_to(copy, target_is_directory=True)
     before = plugin_production.output_snapshot(project)
     assert before, "no output to compare"
-    documents = runtime.command(project, "build", expected=6)
+    documents = runtime.command(project, "build", expected=5)
     failure = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
     message = str(failure["message"])
     assert failure["code"] == case.code, (name, failure)

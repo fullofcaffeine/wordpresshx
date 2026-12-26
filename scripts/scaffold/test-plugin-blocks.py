@@ -285,7 +285,7 @@ def check_translated_saves(runtime: Runtime, project: Path) -> list[str]:
         views.write_text(probe_views)
         site.write_text(probe_site)
         before = output_snapshot(project)
-        event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
+        event = next(value for value in runtime.command(project, "build", expected=5) if value.get("event") == "diagnostic")
         failure = event["payload"]["diagnostic"]
         assert message in failure["message"], (case, failure)
         # The check's own code and fix (PluginErrors.TranslatedSaveView).
@@ -319,7 +319,7 @@ def check_split_chunk(runtime: Runtime, project: Path, views: Path) -> str:
     assert probe != good and "loadLazy();" in probe
     views.write_text(probe)
     before = output_snapshot(project)
-    event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
+    event = next(value for value in runtime.command(project, "build", expected=5) if value.get("event") == "diagnostic")
     failure = event["payload"]["diagnostic"]
     assert failure["code"] == "WPHX3505", failure
     assert event["stage"] == "asset-build", event
@@ -335,7 +335,7 @@ def expect_asset_refusal(runtime: Runtime, project: Path, views: Path, probe: st
     good = views.read_text()
     views.write_text(probe)
     before = output_snapshot(project)
-    event = next(value for value in runtime.command(project, "build", expected=6) if value.get("event") == "diagnostic")
+    event = next(value for value in runtime.command(project, "build", expected=5) if value.get("event") == "diagnostic")
     failure = event["payload"]["diagnostic"]
     assert failure["code"] == "WPHX3504" and event["stage"] == "asset-build", event
     assert message in failure["message"], failure
@@ -417,7 +417,7 @@ def expect_typing_failure(runtime: Runtime, project: Path, entry: Path, good: st
     assert old in good, case
     entry.write_text(good.replace(old, new, 1))
     before = output_snapshot(project)
-    documents = runtime.command(project, "build", expected=6)
+    documents = runtime.command(project, "build", expected=5)
     failure = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
     # A check with its own code (wordpresshx._internal.PluginErrors) starts its message with it; others fail as WPHX2002.
     coded = re.match(r"(WPHX7[0-9]{3}): ", diagnostic)

@@ -70,7 +70,7 @@ hook callback with `wphx new plugin` and runs `wphx dev --services=none
     runs; a comment saved right after `watch-ready` is built;
 11. with no `php` on PATH, a code change fails the first build with WPHX3400
     that names `php` as missing, not as a syntax error;
-12. with seed-phpstan, `wphx check` of a code change exits 6 with WPHX3400;
+12. with seed-phpstan, `wphx check` of a code change exits 5 with WPHX3400;
     `wphx build` does too and leaves the plugin as it was; without the seed it
     publishes, with the PHP quality report and validator;
 13. with seed-low-memory, `wphx build` of a code change exits 6 with WPHX3402,
@@ -506,10 +506,10 @@ def main() -> None:
             return done.returncode, codes
 
         status, codes = run("check")
-        check("wphx check blocks on the seeded PHPStan finding", [] if status == 6 and codes == ["WPHX3400"] else [f"expected exit 6 with WPHX3400, got {status} {codes}"])
+        check("wphx check blocks on the seeded PHPStan finding", [] if status == 5 and codes == ["WPHX3400"] else [f"expected exit 5 with WPHX3400, got {status} {codes}"])
         plugin_before = plugin_bytes()
         status, codes = run("build")
-        problems = [] if status == 6 and codes == ["WPHX3400"] else [f"expected exit 6 with WPHX3400, got {status} {codes}"]
+        problems = [] if status == 5 and codes == ["WPHX3400"] else [f"expected exit 5 with WPHX3400, got {status} {codes}"]
         if plugin_bytes() != plugin_before:
             problems.append("wphx build changed the plugin although the gate failed")
         check("wphx build blocks on the seeded PHPStan finding", problems)

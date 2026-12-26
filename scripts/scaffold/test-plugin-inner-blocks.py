@@ -129,7 +129,7 @@ def expect_reverse_error(runtime: Runtime, project: Path) -> str:
     before = plugin_production.snapshot(project)
     view.write_text(bad)
     try:
-        documents = runtime.command(project, "build", expected=6)
+        documents = runtime.command(project, "build", expected=5)
     finally:
         view.write_text(good)
     failure = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]

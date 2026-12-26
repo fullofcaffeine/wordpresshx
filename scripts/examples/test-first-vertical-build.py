@@ -261,7 +261,7 @@ def reject_loader_rewrites(runtime: plugin_production.Runtime, project: Path) ->
             )
             assert tampered != good_site
             site.write_text(tampered)
-            documents = runtime.command(project, "build", expected=6)
+            documents = runtime.command(project, "build", expected=5)
             diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
             assert (diagnostic["code"], diagnostic["message"]) == ("WPHX3301", message), diagnostic
             assert plugin_production.output_snapshot(project) == before
@@ -271,7 +271,7 @@ def reject_loader_rewrites(runtime: plugin_production.Runtime, project: Path) ->
     assert good_view.count(RENDER_SIGNATURE) == 1
     view.write_text(good_view.replace(RENDER_SIGNATURE, DRIFTED_RENDER_SIGNATURE))
     try:
-        documents = runtime.command(project, "build", expected=6)
+        documents = runtime.command(project, "build", expected=5)
         diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
         text = str(diagnostic["message"])
         line = good_view[: good_view.index(RENDER_SIGNATURE)].count("\n") + 1
@@ -286,7 +286,7 @@ def reject_loader_rewrites(runtime: plugin_production.Runtime, project: Path) ->
         two_roots = two_roots.replace(original, replacement)
     view.write_text(two_roots)
     try:
-        documents = runtime.command(project, "build", expected=6)
+        documents = runtime.command(project, "build", expected=5)
         diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
         text = str(diagnostic["message"])
         line = good_view[: good_view.index(ROOT_FROM[0])].count("\n") + 1

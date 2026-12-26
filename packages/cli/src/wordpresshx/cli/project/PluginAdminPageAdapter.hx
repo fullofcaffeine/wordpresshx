@@ -347,7 +347,7 @@ class PluginAdminPageAdapter {
 	}
 
 	static function unsupported(field:PluginFormField):wordpresshx.cli.CliFailure {
-		return new wordpresshx.cli.CliFailure("WPHX5200", "form field " + field.name + " has the type " + PluginPlanRules.formTypeName(field.type), 6,
+		return new wordpresshx.cli.CliFailure("WPHX5200", "form field " + field.name + " has the type " + PluginPlanRules.formTypeName(field.type), 5,
 			"private-php-emission");
 	}
 

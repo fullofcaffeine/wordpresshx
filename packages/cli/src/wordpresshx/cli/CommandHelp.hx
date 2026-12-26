@@ -123,7 +123,8 @@ class CommandHelp {
 					overview: [{use: "check", text: "Do everything that a build checks, and publish no files"}],
 					uses: ["check [options]"],
 					about: [
-						"Does everything that a build checks: the Haxe, the PHP and the scripts. It leaves build/ and dist/ as they are."
+						"Does everything that a build checks: the Haxe, the PHP and the scripts. It leaves build/ and dist/ as they are.",
+						"It ends with status 0 when all is well, 5 when your code needs a change, and 6 when a tool is missing or did not start."
 					],
 					options: [PROJECT, JSON]
 				},

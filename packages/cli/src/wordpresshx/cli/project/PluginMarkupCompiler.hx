@@ -166,7 +166,7 @@ class PluginMarkupCompiler {
 			}
 		}
 		if (roots.length > 1) {
-			throw new CliFailure("WPHX3600", "the markup package " + packageName(context) + " is in more than one source root: " + roots.join(", "), 6,
+			throw new CliFailure("WPHX3600", "the markup package " + packageName(context) + " is in more than one source root: " + roots.join(", "), 5,
 				"haxe-typing-and-plan", null, ["Keep the markup package in one source root."]);
 		}
 		return roots.length == 0 ? null : roots[0];
@@ -556,7 +556,7 @@ class PluginMarkupCompiler {
 				]);
 				final transcript = CompilerOutput.transcript(context, errors.join("\n"));
 				final positioned = CompilerOutput.errors(paths, Std.string(result.stderr), Path.join(sdk, "packages/hxx"));
-				throw new CliFailure("WPHX2002", transcript.length == 0 ? "markup package typing failed" : transcript, 6, "haxe-typing-and-plan",
+				throw new CliFailure("WPHX2002", transcript.length == 0 ? "markup package typing failed" : transcript, 5, "haxe-typing-and-plan",
 					markupDirectory, [CompilerOutput.markupFix(transcript)], null, positioned, paths);
 			}
 			final compilation:PluginMarkupCompilation = {packageName: packageName, namespace: namespace, files: readGraph(context, graphRoot, namespace)};
@@ -717,7 +717,7 @@ class PluginMarkupCompiler {
 			"project module "
 			+ module
 			+ " is in a package or has a name that the WordPressHx SDK, reflaxe.php, tink_hxx, or the Haxe standard library owns",
-			6, "haxe-typing-and-plan", root
+			5, "haxe-typing-and-plan", root
 			+ "/"
 			+ module.split(".").join("/")
 			+ ".hx", [
@@ -824,11 +824,11 @@ class PluginMarkupCompiler {
 	}
 
 	static function missingSdk(message:String, fix = PluginEditorBuild.INSTALL_AGAIN):CliFailure {
-		return new CliFailure("WPHX3600", "the markup package cannot compile: " + message, 7, "haxe-typing-and-plan", null, [fix]);
+		return new CliFailure("WPHX3600", "the markup package cannot compile: " + message, 6, "haxe-typing-and-plan", null, [fix]);
 	}
 
 	static function invalid(message:String):CliFailure {
-		return new CliFailure("WPHX3601", message, 6, "haxe-typing-and-plan", null, ["Report the markup package and the exact SDK; nothing was published."]);
+		return new CliFailure("WPHX3601", message, 5, "haxe-typing-and-plan", null, ["Report the markup package and the exact SDK; nothing was published."]);
 	}
 
 	static function removeTree(path:String):Void {
