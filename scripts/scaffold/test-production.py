@@ -57,7 +57,6 @@ PLAN_KEYS = {
     "dryRun",
     "status",
     "files",
-    "limitations",
 }
 FILE_KEYS = {"path", "action", "ownership", "mode", "sha256", "sizeBytes"}
 
@@ -215,20 +214,10 @@ class Runtime:
 def validate_plan(plan: dict[str, object]) -> None:
     assert set(plan) == PLAN_KEYS
     assert plan["schema"] == "wordpress-hx.scaffold-plan.v1"
-    assert plan["operation"] in {"new-site", "new-plugin", "init-site"}
-    assert plan["kind"] in {"site", "plugin"}
+    assert (plan["operation"], plan["kind"]) in {("new-site", "site"), ("init-site", "site"), ("new-plugin", "plugin"), ("new-theme", "theme")}
     assert plan["profile"] == "wp70-release"
     assert plan["target"] == plan["projectId"]
     assert plan["status"] == ("planned" if plan["dryRun"] else "published")
-    expected_limitations = (
-        ["general-plugin-apis-dependency-gated", "public-package-installation-blocked"]
-        if plan["kind"] == "plugin"
-        else [
-            "native-target-producers-not-registered",
-            "public-package-installation-blocked",
-        ]
-    )
-    assert plan["limitations"] == expected_limitations
     files = plan["files"]
     assert isinstance(files, list) and files
     paths = [item["path"] for item in files]
@@ -428,7 +417,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             runtime,
             collision_parent,
             ["new", "site", "existing-site", "--project", runtime.container(collision_parent)],
-            5,
+            2,
             "WPHX3007",
         )
 
@@ -439,7 +428,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             runtime,
             init_collision,
             ["init", "--project", runtime.container(init_collision)],
-            5,
+            2,
             "WPHX3007",
         )
 
@@ -523,7 +512,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         hxml = drift / ".wphx/bootstrap/project.hxml"
         hxml.write_text(hxml.read_text() + "-D hand-edited\n")
         drift_before = snapshot(drift)
-        drift_documents = runtime.project_command(drift, "check", expected=5)
+        drift_documents = runtime.project_command(drift, "check", expected=3)
         diagnostic_event = next(value for value in drift_documents if value.get("event") == "diagnostic")
         assert diagnostic_event["payload"]["diagnostic"]["code"] == "WPHX3008"
         assert snapshot(drift) == drift_before

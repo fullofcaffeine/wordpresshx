@@ -903,8 +903,8 @@ class Checks:
         problems: list[str] = []
         events = [json.loads(line) for line in json_run.stdout.splitlines() if line.startswith("{")]
         diagnostics = [event for event in events if event.get("event") == "diagnostic"]
-        if json_run.returncode != 6:
-            problems.append(f"wphx check --json exited {json_run.returncode}, expected 6")
+        if json_run.returncode != 5:
+            problems.append(f"wphx check --json exited {json_run.returncode}, expected 5")
         # Every event of the run: the closed schema, no machine path, the path rules of each source, the run's order.
         try:
             self.contract.validate_cli_run(events, self.validator, exit_code=json_run.returncode, machine_roots=self.machine_roots)
@@ -926,8 +926,8 @@ class Checks:
             for field, value in (expected_fields or {}).items():
                 if diagnostic.get(field) != value:
                     problems.append(f"{field} is {diagnostic.get(field)!r}, expected {value!r}")
-        if human_run.returncode != 6:
-            problems.append(f"wphx check exited {human_run.returncode}, expected 6")
+        if human_run.returncode != 5:
+            problems.append(f"wphx check exited {human_run.returncode}, expected 5")
         lines = human_run.stderr.splitlines()
         if len(lines) != len(expected_stderr) or not all(
             line_matches(line, expected, root) for line, expected in zip(lines, expected_stderr)

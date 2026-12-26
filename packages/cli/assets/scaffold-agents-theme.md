@@ -24,13 +24,13 @@ This is a classic WordPress theme written in Haxe with WordPressHx. The `wphx` c
 }
 ```
 
-- `source` is where to edit. `WPHX3400` has none: it is about PHP, in a template that you wrote in PHP or in the generated files. For generated PHP, undo your last change, write it in another way, and report a defect of WordPressHx.
+- `source` is where to edit. `WPHX3400` has none: it is about PHP, in a template that you wrote in PHP or in the generated files, or a tool is missing. Do what `remediations` says. For generated PHP, undo your last change, write it in another way, and report a defect of WordPressHx.
 - `remediations` holds the fix. Do that first, before you try an idea of your own.
 - `errors` lists every error, each with its own `source` and `fix`.
 - `reference` is a command, or one section of a very long README. Open only that section.
 - An error with the code `WPHX2002` is a compiler's own message: a type error, a wrong name, or HTML that markup does not accept.
 
-Do not edit `wordpress-hx.json`, `.wphx/` or the `scripts` of `package.json`; `wphx` owns them. A theme cannot use npm packages yet.
+Do not edit `.wphx/` or the `scripts` of `package.json`. After changing `wordpress-hx.json`, run `wphx lock`. A theme cannot use npm packages yet.
 
 ## Where things go
 

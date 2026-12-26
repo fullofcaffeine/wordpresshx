@@ -88,6 +88,6 @@ class ProjectCommands {
 				}
 			}
 		}
-		return result.passed ? 0 : 7;
+		return result.exitStatus;
 	}
 }

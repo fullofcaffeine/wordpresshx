@@ -160,7 +160,7 @@ def without_sdk(shared_runtime: Path, evidence: Path) -> dict[str, object]:
     site = plain / "src/task/plain/Site.hx"
     source = site.read_text(encoding="utf-8")
     site.write_text(source.replace("\t\tpostTypes: [", '\t\teditor: [Editor.metaPanel(Task, {title: "Task details"})],\n\t\tpostTypes: ['), encoding="utf-8")
-    refused = runtime.command(plain, "build", expected=7)
+    refused = runtime.command(plain, "build", expected=6)
     codes = [value["payload"]["diagnostic"]["code"] for value in refused if value.get("event") == "diagnostic"]
     require(codes == ["WPHX3500"], f"the plugin with a panel reported {codes} without the SDK")
     return {"withoutPanel": "built", "withPanel": codes[0]}

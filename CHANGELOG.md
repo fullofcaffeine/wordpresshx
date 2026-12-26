@@ -4,8 +4,42 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ## Unreleased
 
+### Fixed
+
+- A build after `rm -rf dist`, or after one built file was deleted, writes the
+  files again. Before, every later `wphx build` and `wphx clean` stopped, and
+  the fix that they printed did not work. For a built file that was changed by
+  hand, a file in the way of the build, and a lock that a stopped `wphx` left,
+  they now name the file and say how to go on, and end with status 3, not 5.
+
 ### Added
 
+- `wphx lock` accepts a changed `wordpress-hx.json`, or another version of
+  `wphx`: it writes the project lock again and says which tools change. Before,
+  any edit of `wordpress-hx.json` made every command refuse the project, and no
+  command could repair it. A project whose lock comes from a `wphx` with other
+  tools is now refused (`WPHX1019`) until its author runs the command.
+- `wphx <command> --help` shows what a command does and its options, and a
+  mistyped command or option gets a suggestion. `wphx new` says what to do next
+  in place of a list of checksums, and the README of a new project is in plain
+  words. With `--json`, the plan of `wphx new` has no field `limitations` any
+  more: its two entries were out of date.
+- `wphx trace <file>` shows the Haxe line of an error in the browser. Each build
+  writes the source maps that it reads to `dist/<slug>-source-maps/`, beside the
+  ZIP and not in it. In the site of `wphx dev`, the browser's developer tools
+  show Haxe by themselves.
+- The npm package of `wphx` has the licence texts of the work of others in it,
+  in `third-party-licenses.txt`.
+- `wphx` runs from an npm package, on a computer that has no checkout of this
+  repository. `packages/cli/scripts/pack.sh` makes the package (it is not
+  published), and the new command `wphx setup` downloads, once for each
+  computer, the tools that a build runs. A build that lacks them stops before it
+  compiles and names the command. The package builds Recipe Cards, a new plugin
+  and a new theme to the same bytes as the checkout. `wphx doctor` says which of
+  the tools are there and in which folder.
+- reflaxe comes through Lix, as the other Haxe libraries do. A build of `wphx`
+  no longer installs it with Haxelib, which could change the version that other
+  Haxe projects on the computer use.
 - WordPressHx has a licence: GPL-2.0-or-later. No package is published yet.
 - Independent SDK repository bootstrap and policy skeleton.
 - PRD-derived beads roadmap with gate, ADR, evidence, dependency, risk, and stop-condition metadata.
@@ -126,6 +160,11 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Changed
 
+- The first errors that a new user meets say what to do in plain words: a name
+  that is taken, a folder whose name cannot be a project name, and `wphx dev`
+  without Docker. A name or a file that is taken ends `wphx new` and `wphx init`
+  with status 2, not 5. With `--json`, `reference` is `wphx doctor` only for an
+  error whose fix names that command; for others it links to the exit statuses.
 - **Breaking:** a type of markup helpers with a `static function __init__` is a compile
   error at that function. Before, it compiled and the function never ran. Call a
   static method from the code that needs it instead.
@@ -326,8 +365,13 @@ All notable project changes will be recorded here once versioning policy is acce
   wphx refuse it. New projects do not name `@wordpress-hx/cli`, which is not published, and the project lock no
   longer holds the SHA-256 of the two files. An existing project still builds: to use npm in it, delete the
   `@wordpress-hx/cli` line from its `package.json`.
-- The errors about a damaged project lock, a missing project file and `--profile` no longer name a lock command
-  that wphx does not have.
+- **Breaking:** the exit status of `wphx` says what to repair. An error in your code ends `check` and `build` with 5
+  (before: 6), as it already did for `wphx test`. A missing tool ends a command with 6 (before: 7), and a generated file
+  that was changed by hand with 3 (before: 7).
+- On Windows, `wphx setup` says that `wphx` builds only in WSL 2, in place of an error about missing programs.
+- `wphx` with its output in a pipe to a program that stops reading, such as `head`, no longer ends with a stack trace
+  of Node. The command finishes its work and keeps its exit status.
+- The errors about a missing project file and `--profile` no longer name a command that wphx does not have.
 - `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
   libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
   with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin is gone too.

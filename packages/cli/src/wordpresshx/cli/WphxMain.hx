@@ -1,13 +1,32 @@
 package wordpresshx.cli;
 
+import js.node.events.EventEmitter.Event;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.generatedoutput.GeneratedOutputCommands;
+import wordpresshx.cli.project.LockCommand;
 import wordpresshx.cli.project.ProjectCommands;
+import wordpresshx.cli.project.ScriptTrace;
 import wordpresshx.cli.project.development.ServiceHost;
 import wordpresshx.cli.scaffold.ScaffoldCommands;
+import wordpresshx.cli.setup.SetupCommand;
+
+@:native("Error")
+private extern class OutputError extends js.lib.Error {
+	final code:String;
+}
 
 /** Haxe-authored WordPressHx CLI entry point, emitted as Node ESM by Genes. **/
 class WphxMain {
+	/**
+		`wphx ... | head -1`: a write fails after its reader has ended (EPIPE) or its terminal has closed (EIO). The command does its
+		work and keeps its exit status; without this, Node stops it with a stack trace. `wphx dev` stops by itself (DevEngine).
+	**/
+	static function unread(error:OutputError):Void {
+		if (error.code != "EPIPE" && error.code != "EIO") {
+			throw error;
+		}
+	}
+
 	static function main():Void {
 		final nodeProcess = NodeGlobals.process();
 		final arguments = nodeProcess.argv.slice(2);
@@ -20,15 +39,19 @@ class WphxMain {
 			}
 			return;
 		}
-		if (arguments.length == 1 && (arguments[0] == "--help" || arguments[0] == "help")) {
-			help();
+		final outputError:Event<OutputError->Void> = "error";
+		nodeProcess.stdout.on(outputError, unread);
+		nodeProcess.stderr.on(outputError, unread);
+		if (arguments.length == 1 && (arguments[0] == "--version" || arguments[0] == "-v")) {
+			nodeProcess.stdout.write(WphxVersion.CURRENT + "\n");
 			return;
 		}
-		if (arguments.length == 1 && arguments[0] == "--version") {
-			nodeProcess.stdout.write("0.0.0\n");
+		final help = CommandHelp.asked(arguments);
+		if (help != null) {
+			nodeProcess.stdout.write(help);
 			return;
 		}
-		if (arguments.length > 0 && arguments[0] == "trace") {
+		if (arguments.length > 0 && arguments[0] == "trace" && !ScriptTrace.accepts(arguments)) {
 			try {
 				TraceCommand.run(arguments);
 			} catch (failure:TraceFailure) {
@@ -53,6 +76,18 @@ class WphxMain {
 				if (status != 0) {
 					nodeProcess.exit(status);
 				}
+				return;
+			}
+			if (arguments.length > 0 && ScriptTrace.accepts(arguments)) {
+				ScriptTrace.run(arguments);
+				return;
+			}
+			if (arguments.length > 0 && arguments[0] == "lock") {
+				LockCommand.run(arguments);
+				return;
+			}
+			if (arguments.length > 0 && arguments[0] == "setup") {
+				SetupCommand.run(arguments);
 				return;
 			}
 			final invocation = CliArguments.parse(arguments);
@@ -95,24 +130,5 @@ class WphxMain {
 		for (remediation in failure.remediations) {
 			NodeGlobals.process().stderr.write("  fix: " + remediation + "\n");
 		}
-	}
-
-	static function help():Void {
-		NodeGlobals.process()
-			.stdout.write('WordPressHx CLI 0.0.0\n\n'
-				+ 'Usage: wphx <command> [options]\n\n'
-				+ '  new site <name>    Create a minimal Haxe-owned site project\n'
-				+ '  new plugin <name>  Create a Haxe-owned native plugin project\n'
-				+ '  init [name]        Initialize the current existing directory\n'
-				+ '  build [--dry-run]  Type, validate, and atomically publish\n'
-				+ '  check              Run the complete no-publication gate\n'
-				+ '  test               Run the Haxe tests of the test roots\n'
-				+ '  inspect            Explain project, inputs, build, or provenance\n'
-				+ '  clean              Remove only exact manifest-owned files\n'
-				+ '  doctor             Diagnose exact pins without mutation\n'
-				+ '  dev [--fresh]      Development loop with a kept WordPress site; --fresh starts a new site\n'
-				+ '  generated-output   Explicit per-root Git deployment policy\n'
-				+ '  trace              Correlate PHP or browser stacks to Haxe\n\n'
-				+ 'Options: --project <path> --profile <id> --json\n');
 	}
 }

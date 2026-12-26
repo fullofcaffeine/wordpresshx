@@ -45,6 +45,12 @@ class Main {
 						throw new OwnershipFailure("clean takes no additional arguments", "usage");
 					}
 					owner.clean();
+				case "forget-deleted":
+					if (arguments.length != 2) {
+						throw new OwnershipFailure("forget-deleted takes no additional arguments", "usage");
+					}
+					owner.forgetDeleted();
+					"done";
 				case "adopt":
 					if (arguments.length < 3) {
 						throw new OwnershipFailure("adopt requires exact paths", "usage");

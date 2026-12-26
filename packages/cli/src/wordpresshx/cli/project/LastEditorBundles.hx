@@ -11,9 +11,10 @@ import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.project.ProjectPackages.PackageEntry;
 
-/** What one `@wordpress/scripts` build wrote: the script, its dependency file, and the report on its npm packages. */
+/** What one `@wordpress/scripts` build wrote: the script, its source map, which leads to the TSX files, its dependency file, and the report on its npm packages. */
 typedef EditorBundle = {
 	final script:String;
+	final map:String;
 	final asset:String;
 	final packages:Array<PackageEntry>;
 }
@@ -30,7 +31,8 @@ typedef EditorBundle = {
 	was made:
 
 	- the content of each file of the script's folder: the TSX that the
-	  editor compile of this build wrote, the bundler's `package.json` beside
+	  editor compile of this build wrote, without Genes's source maps, which
+	  hold the lines of the Haxe code, the bundler's `package.json` beside
 	  it, and the project's `package-lock.json` when it has npm packages that
 	  the bundle may use (`key`);
 	- the content of the bundler's lock file and of npm's record of the

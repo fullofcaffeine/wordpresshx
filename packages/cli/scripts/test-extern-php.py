@@ -128,7 +128,7 @@ def main() -> None:
         def fails(name: str, code: str, parts: list[str], variables: dict[str, str] | None = None) -> None:
             done = subprocess.run(executable + ["build"], cwd=project, env={**os.environ, **(variables or {})}, text=True, capture_output=True, check=False, timeout=600)
             output = done.stdout + done.stderr
-            problems = [] if done.returncode == 6 else [f"exit {done.returncode}, not 6"]
+            problems = [] if done.returncode == 5 else [f"exit {done.returncode}, not 5"]
             problems += [f"the output does not say {part!r}" for part in [f"wphx {code} ", *parts] if part not in output]
             check(name, problems + ([output] if problems else []))
 

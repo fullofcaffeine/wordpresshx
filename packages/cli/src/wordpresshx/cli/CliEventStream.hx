@@ -151,8 +151,14 @@ class CliEventStream {
 		stderr.write(rule + "\n");
 	}
 
+	/** The fix of a failure that has none of its own. `wphx doctor` reads the same setup first, so it cannot help with a fault in it. */
+	static function generalFix(stage:String):String {
+		return stage == "configuration"
+			|| stage == "profile-resolution" ? "Correct the file that the message is about, or restore it from version control: wordpress-hx.json, package.json, or a file in .wphx/." : "Run `wphx doctor`: it checks the tools and the project's setup.";
+	}
+
 	public function diagnostic(failure:CliFailure, profile:String, ?buildId:String, severity:String = "error"):Void {
-		final remediations = failure.remediations.length == 0 ? ["Run wphx doctor for the exact failing contract."] : failure.remediations;
+		final remediations = failure.remediations.length == 0 ? [generalFix(failure.stage)] : failure.remediations;
 		final primary = failure.primary;
 		final primaryCode = primary == null ? null : primary.code;
 		// A compile-time check of the project API wrote its code and fix into its report, and the failure took them (CliFailure).
@@ -165,7 +171,9 @@ class CliEventStream {
 				"problem" => CliJson.text(primary == null ? failure.message : primary.problem),
 				"profile" => CliJson.text(profile),
 				"remediations" => CliJson.texts(remediations),
-				"reference" => CliJson.text(primaryCode != null ? CHECK_REFERENCE + primaryCode.toLowerCase() : "wphx doctor")
+				"reference" => CliJson.text(primaryCode != null ? CHECK_REFERENCE + primaryCode.toLowerCase() : remediations.join(" ")
+					.indexOf("wphx doctor") >= 0 ? "wphx doctor" : CHECK_REFERENCE
+						+ "exit-statuses")
 			];
 			final source = sourceJson(failure);
 			if (source != null) {

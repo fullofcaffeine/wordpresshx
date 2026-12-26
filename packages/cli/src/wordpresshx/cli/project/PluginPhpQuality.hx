@@ -20,6 +20,7 @@ import wordpresshx.cli.project.DeferredPhpQuality.DeferredPhpQualityOutcome;
 import wordpresshx.cli.project.DeferredPhpQuality.DeferredPhpQualityRun;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.scaffold.ScaffoldJson;
+import wordpresshx.cli.setup.InstalledTools;
 
 /** Run the pinned generated-PHP gate without project-authored PHP configuration. */
 class PluginPhpQuality {
@@ -27,6 +28,7 @@ class PluginPhpQuality {
 	public static inline final TEMPORARY_PREFIX = "wordpresshx-plugin-quality-";
 
 	static inline final TOOL_DIRECTORY = "php-quality";
+	static inline final REPAIR = "Delete the folder with the PHP checks that `wphx setup` names, and run `wphx setup` again. In a checkout of the repository, run bash scripts/php-quality/install.sh there.";
 	static inline final POLICY_ID = "wp70-release-generated-php-v1";
 	static inline final RECEIPT_SCHEMA = "wordpress-hx.php-quality-run.v1";
 	static inline final REPORT_SCHEMA = "wordpress-hx.php-quality-report.v1";
@@ -455,7 +457,7 @@ class PluginPhpQuality {
 			for (file in emission.externPhp) {
 				final found = syntaxError(temporaryRoot, "extern.php", file.bytes, file.path, toolRoot);
 				if (found != null) {
-					throw new CliFailure("WPHX3400", "php -l found an error in " + file.path + ", which `externPhp` names: " + found, 6,
+					throw new CliFailure("WPHX3400", "php -l found an error in " + file.path + ", which `externPhp` names: " + found, 5,
 						"format-and-static-check", file.path, [
 							"Fix the PHP of " + file.path + ", or name another file that declares the functions."
 						]);
@@ -475,11 +477,11 @@ class PluginPhpQuality {
 				final found = syntaxError(temporaryRoot, file.relativePath, file.bytes, author == null ? file.relativePath : author, toolRoot);
 				if (found != null && author != null) {
 					throw new CliFailure("WPHX3400",
-						"php -l found an error in the hand-written template " + author + " (" + file.relativePath + "): " + found, 6,
+						"php -l found an error in the hand-written template " + author + " (" + file.relativePath + "): " + found, 5,
 						"format-and-static-check", author, ["Fix the PHP of " + author + ", then build again. Nothing was published."]);
 				}
 				if (found != null) {
-					throw new CliFailure("WPHX3400", "php -l found an error in the generated " + file.relativePath + ": " + found, 6,
+					throw new CliFailure("WPHX3400", "php -l found an error in the generated " + file.relativePath + ": " + found, 5,
 						"format-and-static-check", null, [
 							"The generated PHP does not parse, which is a WordPressHx bug: report it with this message. Nothing was published; the last plugin stays live."
 						]);
@@ -675,7 +677,7 @@ class PluginPhpQuality {
 		return result;
 	}
 
-	static function loadPolicy():Array<PluginPhpQualityPolicyFile> {
+	public static function loadPolicy():Array<PluginPhpQualityPolicyFile> {
 		final declarations = [
 			new PluginPhpQualityResource("composer.json", "wordpresshx-php-quality-composer-json"),
 			new PluginPhpQualityResource("composer.lock", "wordpresshx-php-quality-composer-lock"),
@@ -700,16 +702,7 @@ class PluginPhpQuality {
 	}
 
 	static function resolveToolRoot():String {
-		final arguments = NodeGlobals.process().argv;
-		if (arguments.length < 2 || !Fs.existsSync(arguments[1])) {
-			throw missingToolBundle();
-		}
-		final entry = Fs.realpathSync(Path.resolve(arguments[1]));
-		final candidate = Path.join(Path.dirname(entry), TOOL_DIRECTORY);
-		if (!Fs.existsSync(candidate)) {
-			throw missingToolBundle();
-		}
-		final root = Fs.realpathSync(candidate);
+		final root = Fs.realpathSync(InstalledTools.phpChecks());
 		final stats = Fs.lstatSync(root);
 		if (!stats.isDirectory() || stats.isSymbolicLink()) {
 			throw missingToolBundle();
@@ -876,7 +869,7 @@ class PluginPhpQuality {
 		]);
 	}
 
-	static function policyDigest(policy:Array<PluginPhpQualityPolicyFile>):String {
+	public static function policyDigest(policy:Array<PluginPhpQualityPolicyFile>):String {
 		var source = "";
 		for (file in policy) {
 			source += file.relativePath + "\x00" + file.sha256 + "\x00";
@@ -973,13 +966,12 @@ class PluginPhpQuality {
 	}
 
 	static function missingToolBundle():CliFailure {
-		return new CliFailure("WPHX3400", "the exact PHP quality bundle is absent beside the wphx executable", 6, "format-and-static-check", null,
-			["Restore the complete @wordpress-hx/cli installation and rerun the command."]);
+		return new CliFailure("WPHX3400", "the installed PHP checks are not complete", 6, "format-and-static-check", null, [REPAIR]);
 	}
 
 	static function policyMismatch(relativePath:String):CliFailure {
 		return new CliFailure("WPHX3400", "the installed PHP quality policy differs from the policy embedded in the CLI", 6, "format-and-static-check",
-			TOOL_DIRECTORY + "/" + relativePath, ["Restore the complete @wordpress-hx/cli installation and rerun the command."]);
+			TOOL_DIRECTORY + "/" + relativePath, [REPAIR]);
 	}
 
 	static function invalidReceipt(message:String):CliFailure {
@@ -1029,13 +1021,13 @@ class PluginPhpQuality {
 			+ (named == "" ? "" : ", nor in the files of `externPhp` (" + named + ")")
 			+ ": "
 			+ names.join(" | "),
-			6, "format-and-static-check", null, [
+			5, "format-and-static-check", null, [
 				"If a name is misspelt, correct it in your extern. If another plugin declares it, name a PHP file of that plugin in `WordPress.plugin`, such as `externPhp: [\"../old-shop/old-shop.php\"]`: wphx reads the file to find its functions and classes, and does not run it or put it in the ZIP."
 			]);
 	}
 
 	static function qualityFailure(message:String, context:ProjectContext, toolRoot:String, temporaryRoot:String):CliFailure {
-		return new CliFailure("WPHX3400", redact(message, context, toolRoot, temporaryRoot), 6, "format-and-static-check", null, [
+		return new CliFailure("WPHX3400", redact(message, context, toolRoot, temporaryRoot), 5, "format-and-static-check", null, [
 			"Fix the reported generated-PHP violation and rerun; no failing generation was published."
 		]);
 	}
@@ -1096,7 +1088,7 @@ private class PluginPhpQualityResource {
 	}
 }
 
-private class PluginPhpQualityPolicyFile {
+class PluginPhpQualityPolicyFile {
 	public final relativePath:String;
 	public final bytes:Buffer;
 	public final sha256:String;

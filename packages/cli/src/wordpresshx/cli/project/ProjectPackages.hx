@@ -480,7 +480,7 @@ class ProjectPackages {
 		try {
 			return JsonParser.parse(Fs.readFileSync(folder(file)).toString("utf8"));
 		} catch (error:Exception) {
-			throw new CliFailure("WPHX3510", "cannot read " + file + ": " + error.message, 6, "asset-build", file,
+			throw new CliFailure("WPHX3510", "cannot read " + file + ": " + error.message, 5, "asset-build", file,
 				["Run `npm ci` in the project folder; it installs the packages again."]);
 		}
 	}

@@ -164,8 +164,8 @@ bash scripts/examples/test-first-vertical.sh
 ```
 
 Expect the last line `first-vertical WordPress check passed`. CI runs the same
-command in the `haxe (examples)` job on every pull request that changes more
-than documentation. It took about 2 minutes locally after the one-time setup.
+command in the `haxe (examples)` job on each push to `main`, and on a pull
+request whose files can affect the example. It took about 2 minutes locally after the one-time setup.
 
 Every expected value in the check is written by hand from this source and
 from WordPress 7.0 behavior. In order, it:
@@ -245,9 +245,8 @@ describes each step.
 - The check uses one WordPress version (7.0), one database (MariaDB), the
   default theme, and Chromium, with plain permalinks. The editor and the German
   text are checked on PHP 8.4 only, and PHP 8.0 to 8.3 not at all.
-- A browser error in the edit view is not traced back to its Haxe line:
-  `wphx build` writes no source maps for the editor script yet
-  (`wordpresshx-g8.4`).
+- `wphx trace` shows the Haxe line of a browser error in the edit view, but
+  this check does not run it.
 - The ZIP has no `readme.txt`, so it suits upload but not the WordPress.org
   plugin directory.
 - An editor sidebar and a data store are not part of this plugin. The examples

@@ -139,7 +139,7 @@ class PluginNoticeAdapter {
 				+ message.className
 				+ "."
 				+ message.methodName
-				+ " has no private runtime", 6, "private-php-emission");
+				+ " has no private runtime", 5, "private-php-emission");
 		}
 		return privateClass;
 	}

@@ -522,7 +522,7 @@ class DevEngine {
 					+ buildId
 					+ " published runs on the dev site but fails the PHP quality gate, which wphx dev runs after publishing: "
 					+ failure.message,
-					6, "format-and-static-check", null, remediations);
+					5, "format-and-static-check", null, remediations);
 				qualityFailure = {
 					stage: stage,
 					code: failure.code,
@@ -545,7 +545,7 @@ class DevEngine {
 			"the live plugin still fails the PHP quality gate (first reported after "
 			+ failing.buildId
 			+ "): "
-			+ findingSummary(failing.findings), 6,
+			+ findingSummary(failing.findings), 5,
 			"format-and-static-check", null, failing.remediations),
 			attempt.profileId(), buildId);
 	}

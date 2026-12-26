@@ -14,13 +14,16 @@ import wordpress.hx.compiler.php.profile.WordPressRestArgument;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.MachinePaths;
 import wordpresshx.cli.NodeGlobals;
+import wordpresshx.cli.SourceMapData;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.LastEditorBundles.EditorBundle;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockValue;
+import wordpresshx.cli.project.PluginRestClient.PluginRestClientFile;
 import wordpresshx.cli.project.ProjectPackages.PackageEntry;
+import wordpresshx.cli.setup.InstalledTools;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
@@ -70,11 +73,15 @@ typedef PluginEditorCompilation = {
 
 	/** Whether the plugin has a view script: a block declares a `viewScript` function. */
 	final viewScript:Bool;
+
+	/** For each script's directory, the maps that lead from its TSX files to the Haxe code (EditorSourceMap). */
+	final maps:Map<String, Map<String, SourceMapData>>;
 }
 
-/** The editor files a build publishes, the licenses of the packages in its scripts, and which scripts it did not bundle again (LastEditorBundles). */
+/** The editor files a build publishes, the source maps beside them, the licenses of the packages in its scripts, and which scripts it did not bundle again (LastEditorBundles). */
 typedef PluginEditorFiles = {
 	final files:Array<PluginEmittedFile>;
+	final sourceMaps:Array<PluginRestClientFile>;
 	final licenses:Array<String>;
 	final reused:Array<String>;
 }
@@ -121,6 +128,15 @@ class PluginEditorBuild {
 	public static inline final TEMPORARY_PREFIX = "wordpresshx-editor-";
 
 	static inline final SDK_DIRECTORY = "browser-sdk";
+
+	/** The fix for a wphx that lacks a file of its own package. */
+	public static inline final INSTALL_AGAIN = "Install @wordpress-hx/cli again. In a checkout of the repository, run npm --prefix packages/cli run build there.";
+
+	/** The fix for a computer without Lix. */
+	public static inline final INSTALL_LIX = "Run npm install --global lix@15.12.4, then `wphx setup`.";
+
+	/** The fix for installed npm packages of the bundler that lack a file. */
+	static inline final REPAIR = "Delete that folder and run `wphx setup` again. In a checkout of the repository, run bash packages/gutenberg/scripts/install-build-tooling.sh there.";
 
 	/** The exact profile's browser HXX data in the SDK: the base catalog and the catalogs layered on it. */
 	static inline final PROFILE_DIRECTORY = "packages/gutenberg/src/wordpress/hx/gutenberg/profile";
@@ -212,7 +228,7 @@ class PluginEditorBuild {
 	static final ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})'\);\n$/;
 	static final PUBLISHED_ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})', 'handle' => '(wphx-[a-z0-9]+(?:-[a-z0-9]+)*-(?:editor|view))'\);\n$/;
 
-	/** Files `@wordpress/scripts` writes for one entry; only the script and its `.asset.php` are published. */
+	/** Files `@wordpress/scripts` writes for one entry; the plugin gets the script and its `.asset.php`, and EditorSourceMap reads the map. */
 	static function bundleFiles(entry:String):Array<String> {
 		return [
 			entry + ".asset.php",
@@ -300,41 +316,42 @@ class PluginEditorBuild {
 				PluginMacroRuntime.syncEditorApi(apiRoot);
 			}
 			var blocks:Array<PluginEditorBlock> = [];
+			final maps:Map<String, Map<String, SourceMapData>> = [];
 			if (plan.blocks.length > 0) {
 				final scriptRoot = Path.join(root, BLOCK_SCRIPT.directory);
 				final metadataRoot = Path.join(scriptRoot, "metadata");
 				final planPath = Path.join(scriptRoot, "static-block-plan.json");
-				compilePart(context, plan, sdk, haxe, server, root, apiRoot, BLOCK_SCRIPT, entry, [
+				maps.set(BLOCK_SCRIPT.directory, compilePart(context, plan, sdk, haxe, server, root, apiRoot, BLOCK_SCRIPT, entry, [
 					"-D",
 					"wordpress_hx_block_editor_script=" + EDITOR_SCRIPT,
 					"-D",
 					"wordpress_hx_static_block_plan=" + planPath,
 					"-D",
 					"wordpress_hx_static_block_output=" + metadataRoot
-				].concat(renderWithoutContent(plan)));
+				].concat(renderWithoutContent(plan))));
 				blocks = readBlocks(planPath, metadataRoot, plan, entry);
 			}
 			if (plan.editor.length > 0) {
 				final scriptRoot = Path.join(root, EXTENSIONS.directory);
 				final editorPlanPath = Path.join(scriptRoot, "editor-plan.txt");
-				compilePart(context, plan, sdk, haxe, server, root, apiRoot, EXTENSIONS, entry, [
+				maps.set(EXTENSIONS.directory, compilePart(context, plan, sdk, haxe, server, root, apiRoot, EXTENSIONS, entry, [
 					"-D",
 					"wordpress-hx-editor-extensions",
 					"-D",
 					"wordpress-hx-editor-plan=" + editorPlanPath
-				]);
+				]));
 				checkEditorEntries(editorPlanPath, plan, entry);
 			}
 			final viewScript = Lambda.exists(plan.blocks, block -> block.viewScript != null);
 			if (viewScript) {
 				final scriptRoot = Path.join(root, VIEW.directory);
 				final viewPlanPath = Path.join(scriptRoot, "view-plan.txt");
-				compilePart(context, plan, sdk, haxe, server, root, apiRoot, VIEW, entry, [
+				maps.set(VIEW.directory, compilePart(context, plan, sdk, haxe, server, root, apiRoot, VIEW, entry, [
 					"-D",
 					"wordpress-hx-block-views",
 					"-D",
 					"wordpress-hx-editor-plan=" + viewPlanPath
-				]);
+				]));
 				checkViewScripts(viewPlanPath, plan, entry);
 			}
 			return {
@@ -344,7 +361,8 @@ class PluginEditorBuild {
 				blocks: blocks,
 				blockScript: plan.blocks.length > 0,
 				extensionsScript: plan.editor.length > 0,
-				viewScript: viewScript
+				viewScript: viewScript,
+				maps: maps
 			};
 		} catch (failure:Exception) {
 			if (removable) {
@@ -465,9 +483,9 @@ class PluginEditorBuild {
 			.concat(["--no-output", "-js", output]);
 	}
 
-	/** One Genes compile of the editor entry for one script, with that script's defines. */
+	/** One Genes compile of the editor entry for one script, with that script's defines; it returns the maps of the TSX files. */
 	static function compilePart(context:ProjectContext, plan:PluginPlan, sdk:String, haxe:String, session:Null<CompileServerSession>, root:String,
-			apiRoot:String, part:PluginEditorScript, entry:Null<String>, defines:Array<String>):Void {
+			apiRoot:String, part:PluginEditorScript, entry:Null<String>, defines:Array<String>):Map<String, SourceMapData> {
 		final tsxRoot = Path.join(root, part.directory, "tsx");
 		final tsxEntry = Path.join(tsxRoot, part.entry + ".tsx");
 		final routes = Path.join(root, "editor-routes.txt");
@@ -479,7 +497,9 @@ class PluginEditorBuild {
 		// `dump-path` is where Haxe writes its notes when it crashes; without it, that is the SDK's folder.
 		final arguments = sdkArguments(sdk).concat(laneArguments(context, apiRoot, context.bootstrap.root, sourceRoots))
 			.concat(defines)
-			.concat(["-D", "dump-path=" + Path.join(root, "dump")])
+			.concat(["-D", "dump-path=" + Path.join(root,
+				"dump")]) // Genes names the project's files in its maps by their path from the map, and others by their class path.
+			.concat(["-D", "js-source-map", "-D", "genes.source_map_root=" + context.bootstrap.root])
 			.concat(["-D", "wordpress-hx-editor-routes=" + routes, "-js", tsxEntry]);
 		final options:ChildProcessSpawnSyncOptions = {
 			cwd: Path.join(sdk, "packages/gutenberg"),
@@ -509,13 +529,14 @@ class PluginEditorBuild {
 			final hints = serverModuleHints(context, entry, transcript);
 			// The hints name project files relative to the project root; CompilerOutput finds them there.
 			final positioned = CompilerOutput.errors(paths, hints.concat([Std.string(result.stderr)]).join("\n"), Path.join(sdk, "packages/gutenberg"));
-			throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 6,
+			throw new CliFailure("WPHX2002", transcript.length == 0 ? "editor compile typing failed" : hints.concat([transcript]).join("\n"), 5,
 				"haxe-typing-and-plan", entry, CompilerOutput.fixes(transcript), null, positioned, paths);
 		}
 		// The script's directory was emptied before the compile, so the entry exists only if this compile wrote it.
 		if (!Fs.existsSync(tsxEntry)) {
-			throw new CliFailure("WPHX2002", "the editor compile wrote no " + part.entry + ".tsx", 6, "haxe-typing-and-plan", entry, ["Rerun the command."]);
+			throw new CliFailure("WPHX2002", "the editor compile wrote no " + part.entry + ".tsx", 5, "haxe-typing-and-plan", entry, ["Rerun the command."]);
 		}
+		final maps = EditorSourceMap.take(tsxRoot);
 		final restModule = Path.join(tsxRoot, REST_MODULE);
 		if (Fs.existsSync(Path.dirname(restModule))) {
 			if (part == VIEW) {
@@ -523,6 +544,7 @@ class PluginEditorBuild {
 			}
 			Fs.writeFileSync(restModule, PluginRestClient.editorModule(plan));
 		}
+		return maps;
 	}
 
 	/**
@@ -540,7 +562,7 @@ class PluginEditorBuild {
 		}
 		final paths = editorPaths(context, sdk, root);
 		final text = lines.join("\n");
-		throw new CliFailure("WPHX3504", CompilerOutput.transcript(context, text), 6, "haxe-typing-and-plan", entry, [
+		throw new CliFailure("WPHX3504", CompilerOutput.transcript(context, text), 5, "haxe-typing-and-plan", entry, [
 			"Call the plugin's routes from the editor's views only; give the front end its data in the block's render function."
 		], null,
 			CompilerOutput.errors(paths, text, Path.join(sdk, "packages/gutenberg")), paths);
@@ -653,9 +675,11 @@ class PluginEditorBuild {
 		final files:Array<PluginEmittedFile> = [];
 		final npm = new ProjectPackages(context);
 		final packages:Array<PackageEntry> = [];
+		final sourceMaps:Array<PluginRestClientFile> = [];
 		final bundleScript = (part:PluginEditorScript) -> {
 			final built = bundlePart(context, compilation, npm, sdk, part, reused);
 			validateAsset(built.asset, admitted, built.packages);
+			sourceMaps.push(sourceMap(context, compilation, part, built));
 			for (entry in built.packages) {
 				packages.push(entry);
 			}
@@ -672,7 +696,7 @@ class PluginEditorBuild {
 						+ ", but block editor scripts also load in the widgets editor, where "
 						+ handle
 						+ " is not allowed; move this to an editor entry",
-						6, "asset-build", compilation.entryPath, [
+						5, "asset-build", compilation.entryPath, [
 							"Use the editor component, such as PluginSidebar, from a view of Editor.sidebar or an Editor.onLoad function in WordPress.plugin({editor: [...]}), not from a block's views."
 						]);
 				}
@@ -703,7 +727,7 @@ class PluginEditorBuild {
 						+ handle
 						+ ProjectPackages.importersOf(built.packages, handle)
 						+ ", which is part of the block editor, but the view script runs on the public pages",
-						6, "asset-build", compilation.entryPath, [
+						5, "asset-build", compilation.entryPath, [
 							"Use only the browser's DOM and the packages the front end needs in a viewScript function and the code it calls; keep block editor components and APIs in the edit and save views."
 						]);
 				}
@@ -713,7 +737,12 @@ class PluginEditorBuild {
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-script", VIEW_SCRIPT, built.script));
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-asset", VIEW_ASSET, published));
 		}
-		return {files: files, licenses: npm.notices(packages, toolingRoot(sdk)), reused: reused};
+		return {
+			files: files,
+			sourceMaps: sourceMaps,
+			licenses: npm.notices(packages, InstalledTools.bundler(sdk)),
+			reused: reused
+		};
 	}
 
 	/**
@@ -735,7 +764,7 @@ class PluginEditorBuild {
 		final bytes = Fs.readFileSync(Path.resolve(context.bootstrap.root, path));
 		final text = bytes.toString("utf8");
 		if (Buffer.compareBuffers(bytes, Buffer.from(text, "utf8")) != 0) {
-			throw new CliFailure("WPHX3508", "block stylesheet " + path + " is not UTF-8 text", 6, "asset-build", path, ["Save the stylesheet as UTF-8."]);
+			throw new CliFailure("WPHX3508", "block stylesheet " + path + " is not UTF-8 text", 5, "asset-build", path, ["Save the stylesheet as UTF-8."]);
 		}
 		return text;
 	}
@@ -748,10 +777,10 @@ class PluginEditorBuild {
 	**/
 	static function bundlePart(context:ProjectContext, compilation:PluginEditorCompilation, npm:ProjectPackages, sdk:String, part:PluginEditorScript,
 			reused:Array<String>):EditorBundle {
-		final tooling = toolingRoot(sdk);
+		final tooling = InstalledTools.bundler(sdk);
 		final wpScripts = Path.join(tooling, "node_modules/@wordpress/scripts/bin/wp-scripts.js");
 		if (!Fs.existsSync(wpScripts)) {
-			throw missingSdk("the browser SDK has no installed @wordpress/scripts build tooling");
+			throw missingSdk("the installed bundler of WordPress is not complete: " + tooling, REPAIR);
 		}
 		final tsxRoot = Path.join(compilation.root, part.directory, "tsx");
 		final bundleRoot = Path.join(compilation.root, part.directory, "bundle");
@@ -786,7 +815,7 @@ class PluginEditorBuild {
 			"build",
 			part.entry + ".tsx",
 			"--config",
-			Path.join(tooling, "webpack.config.cjs"),
+			Path.join(InstalledTools.bundlerSource(sdk), "webpack.config.cjs"),
 			"--output-path",
 			bundleRoot
 		], {
@@ -801,12 +830,13 @@ class PluginEditorBuild {
 		if (result.error != null || result.status != 0) {
 			final output = StringTools.trim(Std.string(result.stdout) + "\n" + Std.string(result.stderr));
 			final transcript = CompilerOutput.transcript(context, output);
-			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 6, "asset-build", compilation.entryPath,
+			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 5, "asset-build", compilation.entryPath,
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."], null, null, paths);
 		}
 		validateBundleInventory(bundleRoot, part.entry, compilation.entryPath);
 		final bundle:EditorBundle = {
 			script: readText(Path.join(bundleRoot, part.entry + ".js"), part.entry + " bundle", "asset-build"),
+			map: readText(Path.join(bundleRoot, part.entry + ".js.map"), part.entry + " source map", "asset-build"),
 			asset: readText(Path.join(bundleRoot, part.entry + ".asset.php"), part.entry + " asset file", "asset-build"),
 			packages: packages
 		};
@@ -816,8 +846,22 @@ class PluginEditorBuild {
 		return bundle;
 	}
 
-	static function toolingRoot(sdk:String):String {
-		return Path.join(sdk, "packages/gutenberg/build-tooling");
+	/** The map from a bundled script to the Haxe code, which the build publishes beside the ZIP. */
+	static function sourceMap(context:ProjectContext, compilation:PluginEditorCompilation, part:PluginEditorScript, built:EditorBundle):PluginRestClientFile {
+		return {
+			path: part.script + ".map",
+			bytes: Buffer.from(EditorSourceMap.join(context, PluginPlanReader.configuredProjectId(context), part.script, assetVersion(built.asset), built.map,
+				compilation.maps.get(part.directory) ?? new Map(), Path.join(compilation.root, part.directory, "tsx")),
+				"utf8")
+		};
+	}
+
+	/** The version that `@wordpress/scripts` gave the script: a digest of its bytes, which WordPress puts into its address. */
+	static function assetVersion(asset:String):String {
+		if (!ASSET.match(asset)) {
+			throw new CliFailure("WPHX3504", "editor.asset.php differs from the dependency file format of @wordpress/scripts 31.5.0", 5, "asset-build");
+		}
+		return ASSET.matched(2);
 	}
 
 	/** The editor script's handle: `wphx-` and the plugin slug, then `-editor`. */
@@ -827,17 +871,20 @@ class PluginEditorBuild {
 
 	/** The dependency file `@wordpress/scripts` wrote, with the script's handle added. */
 	static function publishedAsset(asset:String, handle:String):String {
-		if (!ASSET.match(asset)) {
-			throw new CliFailure("WPHX3504", "editor.asset.php differs from the dependency file format of @wordpress/scripts 31.5.0", 6, "asset-build");
-		}
-		return "<?php return array('dependencies' => array(" + ASSET.matched(1) + "), 'version' => '" + ASSET.matched(2) + "', 'handle' => '" + handle
+		final version = assetVersion(asset);
+		return "<?php return array('dependencies' => array("
+			+ ASSET.matched(1)
+			+ "), 'version' => '"
+			+ version
+			+ "', 'handle' => '"
+			+ handle
 			+ "');\n";
 	}
 
 	/** The published dependency file: the format above, with the plugin's handle and only admitted dependencies. */
 	static function validatePublishedAsset(source:String, admitted:Array<String>, handle:String):Void {
 		if (!PUBLISHED_ASSET.match(source) || PUBLISHED_ASSET.matched(3) != handle) {
-			throw new CliFailure("WPHX3504", "the published editor.asset.php is not the dependency file with the handle " + handle, 6, "asset-build");
+			throw new CliFailure("WPHX3504", "the published editor.asset.php is not the dependency file with the handle " + handle, 5, "asset-build");
 		}
 		validateAsset("<?php return array('dependencies' => array("
 			+ PUBLISHED_ASSET.matched(1)
@@ -878,7 +925,7 @@ class PluginEditorBuild {
 		final expected = bundleFiles(script);
 		final unexpected = [for (name in names) if (expected.indexOf(name) < 0) name];
 		final missing = [
-			for (name in [script + ".asset.php", script + ".js"])
+			for (name in [script + ".asset.php", script + ".js", script + ".js.map"])
 				if (names.indexOf(name) < 0) name
 		];
 		if (unexpected.length > 0 || missing.length > 0) {
@@ -889,7 +936,7 @@ class PluginEditorBuild {
 				+ script
 				+ ".asset.php, and their source map and dependency report; "
 				+ (unexpected.length > 0 ? "it also produced " + unexpected.join(", ") : "it is missing " + missing.join(", ")),
-				6, "asset-build", entry, [
+				5, "asset-build", entry, [
 					"Remove the dynamic import or stylesheet import from the editor views; split chunks and editor CSS are not published yet."
 				]);
 		}
@@ -940,7 +987,7 @@ class PluginEditorBuild {
 			} catch (failure:CliFailure) {
 				throw failure;
 			} catch (failure:Exception) {
-				throw new CliFailure("WPHX3501", "the static block plan from the editor compile is invalid: " + failure.message, 6, "haxe-typing-and-plan",
+				throw new CliFailure("WPHX3501", "the static block plan from the editor compile is invalid: " + failure.message, 5, "haxe-typing-and-plan",
 					entry);
 			}
 		final planned = [
@@ -957,7 +1004,7 @@ class PluginEditorBuild {
 				+ planned.join(", ")
 				+ ", but the editor compile registered "
 				+ (typed.length == 0 ? "none" : typed.join(", ")),
-				6, "haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
+				5, "haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
 		}
 		final blocks:Array<PluginEditorBlock> = [];
 		for (block in plan.blocks) {
@@ -995,7 +1042,7 @@ class PluginEditorBuild {
 				+ (planned.length == 0 ? "none" : planned.join(", "))
 				+ ", but the editor compile registered "
 				+ (registered.length == 0 ? "none" : registered.join(", ")),
-				6, "haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
+				5, "haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
 		}
 	}
 
@@ -1021,7 +1068,7 @@ class PluginEditorBuild {
 				+ planned.join(", ")
 				+ ", but the view script's compile calls "
 				+ (registered.length == 0 ? "none" : registered.join(", ")),
-				6, "haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
+				5, "haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
 		}
 	}
 
@@ -1103,7 +1150,7 @@ class PluginEditorBuild {
 	}
 
 	static function invalidRender(name:String, reason:String, entry:Null<String>):CliFailure {
-		return new CliFailure("WPHX3301", "the dynamic block " + name + " differs between the plugin plan and the editor compile: " + reason, 6,
+		return new CliFailure("WPHX3301", "the dynamic block " + name + " differs between the plugin plan and the editor compile: " + reason, 5,
 			"haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
 	}
 
@@ -1121,7 +1168,7 @@ class PluginEditorBuild {
 			final metadata = JsonReader.from(JsonParser.parse(source), "block.json", "WPHX3501");
 			if (metadata.string("name", "WPHX3501") != name
 				|| metadata.string("editorScript", "WPHX3501") != "file:../../" + EDITOR_SCRIPT) {
-				throw new CliFailure("WPHX3501", "block.json for " + name + " does not name the block or the plugin's editor script " + EDITOR_SCRIPT, 6,
+				throw new CliFailure("WPHX3501", "block.json for " + name + " does not name the block or the plugin's editor script " + EDITOR_SCRIPT, 5,
 					"haxe-typing-and-plan", entry);
 			}
 			final context = block.context;
@@ -1133,20 +1180,20 @@ class PluginEditorBuild {
 				|| style != (block.style == null ? null : "file:./" + BLOCK_STYLE)
 				|| viewScript != (block.viewScript == null ? null : "file:../../" + VIEW_SCRIPT)) {
 				throw new CliFailure("WPHX3301",
-					"the plugin plan and the editor compile's block.json differ in the context, stylesheet or view script of " + name, 6,
+					"the plugin plan and the editor compile's block.json differ in the context, stylesheet or view script of " + name, 5,
 					"haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);
 			}
 		} catch (failure:CliFailure) {
 			throw failure;
 		} catch (failure:Exception) {
-			throw new CliFailure("WPHX3501", "block.json for " + name + " is invalid: " + failure.message, 6, "haxe-typing-and-plan", entry);
+			throw new CliFailure("WPHX3501", "block.json for " + name + " is invalid: " + failure.message, 5, "haxe-typing-and-plan", entry);
 		}
 	}
 
 	/** The dependency handles of a dependency file in the exact `@wordpress/scripts` format. */
 	static function assetHandles(source:String):Array<String> {
 		if (!ASSET.match(source)) {
-			throw new CliFailure("WPHX3504", "the editor asset file differs from the dependency file format of @wordpress/scripts 31.5.0", 6, "asset-build");
+			throw new CliFailure("WPHX3504", "the editor asset file differs from the dependency file format of @wordpress/scripts 31.5.0", 5, "asset-build");
 		}
 		final list = ASSET.matched(1);
 		return list.length == 0 ? [] : [for (quoted in list.split(", ")) quoted.substr(1, quoted.length - 2)];
@@ -1161,7 +1208,7 @@ class PluginEditorBuild {
 					+ handle
 					+ ProjectPackages.importersOf(packages, handle)
 					+ ", which the wp70-release browser catalogs do not admit",
-					6, "asset-build", null, ["Import only the WordPress packages the exact browser profile admits."]);
+					5, "asset-build", null, ["Import only the WordPress packages the exact browser profile admits."]);
 			}
 		}
 	}
@@ -1190,8 +1237,8 @@ class PluginEditorBuild {
 		WordPress package request to (its `mappings`). The mappings are
 		written by hand; the profile checks only that each handle exists in
 		WordPress 7.0. For wp70-release these are react, react-dom, react-jsx-runtime,
-		wp-api-fetch, wp-block-editor, wp-blocks, wp-components, wp-data, wp-editor,
-		wp-element, wp-i18n, wp-plugins and wp-server-side-render, all
+		wp-api-fetch, wp-block-editor, wp-blocks, wp-components, wp-core-data, wp-data,
+		wp-editor, wp-element, wp-i18n, wp-plugins and wp-server-side-render, all
 		registered by WordPress 7.0.
 	**/
 	static function admittedHandles(sdk:String):Array<String> {
@@ -1275,7 +1322,7 @@ class PluginEditorBuild {
 	static function haxeShim():String {
 		final shim = lixHaxeShim();
 		if (shim == null) {
-			throw missingSdk("no Lix Haxe shim is on PATH");
+			throw missingSdk("no Lix Haxe shim is on PATH", INSTALL_LIX);
 		}
 		return shim;
 	}
@@ -1306,15 +1353,13 @@ class PluginEditorBuild {
 
 	static function readText(path:String, label:String, stage:String):String {
 		if (!Fs.existsSync(path) || !Fs.lstatSync(path).isFile()) {
-			throw new CliFailure("WPHX3501", label + " was not produced", 6, stage);
+			throw new CliFailure("WPHX3501", label + " was not produced", 5, stage);
 		}
 		return Fs.readFileSync(path).toString("utf8");
 	}
 
-	static function missingSdk(message:String):CliFailure {
-		return new CliFailure("WPHX3500", "the editor build cannot run: " + message, 7, "haxe-typing-and-plan", null, [
-			"Expose the WordPressHx browser SDK next to the CLI (scripts/scaffold/expose-browser-sdk.sh), install its Gutenberg build tooling, and run lix download in packages/gutenberg."
-		]);
+	static function missingSdk(message:String, fix = INSTALL_AGAIN):CliFailure {
+		return new CliFailure("WPHX3500", "the editor build cannot run: " + message, 6, "haxe-typing-and-plan", null, [fix]);
 	}
 
 	static function temporaryPrefix():String {

@@ -324,7 +324,7 @@ class PluginRestClient {
 	}
 
 	static function unsupported<T>(value:PluginHookValue):T {
-		throw new CliFailure("WPHX3304", "a REST route holds a " + value + " value, which has no JSON type", 6, "metadata-emission");
+		throw new CliFailure("WPHX3304", "a REST route holds a " + value + " value, which has no JSON type", 5, "metadata-emission");
 	}
 
 	static function file(path:String, source:String):PluginRestClientFile {

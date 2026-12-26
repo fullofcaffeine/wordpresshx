@@ -79,7 +79,7 @@ class PluginRestAdapter {
 			case ResponseValue(_) | ResponseStringEnum(_) | ResponseIntEnum(_) | ResponseRenderedContent | ResponseUrl | ResponseList(_): false;
 		};
 		if (handler.nullable && !isRecord) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "only a route handler that returns a record may return null", 6, "private-php-emission");
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "only a route handler that returns a record may return null", 5, "private-php-emission");
 		}
 		final top = PhpVar(isRecord ? "record" : "result");
 		final result:Array<PhpStmt> = [assign(top, isRecord ? PhpCastArray(call) : call)];
@@ -401,7 +401,7 @@ class PluginRestAdapter {
 			case ResponseStringEnum(values): oneOf(value, [for (constant in values) PhpString(constant)]);
 			case ResponseIntEnum(values): oneOf(value, [for (constant in values) PhpInt(constant)]);
 			case ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_):
-				throw new wordpresshx.cli.CliFailure("WPHX5200", "a record, a list or rendered content in a JSON body has no scalar check", 6,
+				throw new wordpresshx.cli.CliFailure("WPHX5200", "a record, a list or rendered content in a JSON body has no scalar check", 5,
 					"private-php-emission");
 		};
 	}
@@ -465,7 +465,7 @@ class PluginRestAdapter {
 					case HookInt: RestInt32;
 					case HookString: RestString;
 					case HookBool | HookVoid | HookWpPost | HookMarkup: throw new wordpresshx.cli.CliFailure("WPHX5200",
-							"REST route parameters must be Int or String", 6, "private-php-emission");
+							"REST route parameters must be Int or String", 5, "private-php-emission");
 				})
 		];
 		final query = route.handler.query;
@@ -492,7 +492,7 @@ class PluginRestAdapter {
 			case ResponseStringEnum(values): RestStringEnum(values);
 			case ResponseIntEnum(values): RestIntEnum(values);
 			case ResponseValue(HookVoid | HookWpPost | HookMarkup) | ResponseRenderedContent | ResponseUrl | ResponseRecord(_) | ResponseList(_):
-				throw new wordpresshx.cli.CliFailure("WPHX5200", "a REST query value must be a String, Int, Bool or enum abstract value", 6,
+				throw new wordpresshx.cli.CliFailure("WPHX5200", "a REST query value must be a String, Int, Bool or enum abstract value", 5,
 					"private-php-emission");
 		};
 	}
@@ -661,7 +661,7 @@ class PluginRestAdapter {
 			any = any == null ? same : PhpBinop("||", any, same);
 		}
 		if (any == null) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "an enum abstract in a REST answer needs at least one constant", 6, "private-php-emission");
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "an enum abstract in a REST answer needs at least one constant", 5, "private-php-emission");
 		}
 		return constants.length == 1 ? any : PhpParenthesized(any);
 	}
@@ -688,7 +688,7 @@ class PluginRestAdapter {
 			matches = PluginHookAdapter.typeCheck(matches, value.type, value.value);
 		}
 		if (matches == null) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "a REST type check needs at least one value", 6, "private-php-emission");
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "a REST type check needs at least one value", 5, "private-php-emission");
 		}
 		return matches;
 	}

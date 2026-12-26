@@ -1,6 +1,6 @@
 # Quick start
 
-This builds the `wphx` command from a clone, builds the example plugin [Recipe Cards](../examples/first-vertical/README.md), and runs it in a local WordPress 7.0 site. You need Linux or macOS (CI runs these steps on Ubuntu 24.04; on macOS 15 it builds `wphx` and Recipe Cards, but does not run `npm test` or `wphx dev`) with:
+This builds the `wphx` command from a clone, builds the example plugin [Recipe Cards](../examples/first-vertical/README.md), and runs it in a local WordPress 7.0 site. You need Linux, macOS, or WSL 2 on Windows (CI runs these steps on Ubuntu 24.04; on macOS 15 it builds `wphx` and Recipe Cards, but does not run `npm test` or `wphx dev`; no check runs in WSL) with:
 
 - Node 22.17 or later in the 22 line, 24.11 or later in the 24 line, or 26.1 or later in the 26 line (`^22.17.0 || ^24.11.0 || ^26.1.0`), with the npm it comes with. CI runs every job on 22.17.0 and these steps on 24.24.0 and 26.1.0 too, and checks that Recipe Cards builds to the same bytes on each. On another version, `wphx doctor` and `wphx build` print a warning and go on ([Node and npm versions](../packages/cli/README.md#node-and-npm-versions)).
 - Lix and Haxe 4.3.7: `npm install --global lix@15.12.4`, then `lix install haxe 4.3.7 --global`. You do not need to install Neko: the build downloads it through Lix.
@@ -16,9 +16,9 @@ How long it takes, from `git clone` to the `wphx dev` ready line, measured on 20
 CI runs the same commands from a fresh checkout and fails if they take more than 300 s (see below); on its runners, which start with nothing cached and pull the images, they took 97 s when the check was added. The first run downloads:
 
 - Neko 2.4.0, through Lix: Haxe's `haxelib` needs it, and `lix install haxe` does not download it;
-- the Haxe libraries that `packages/cli`, `packages/gutenberg` and `packages/hxx` pin, through Lix, and reflaxe 4.0.0-beta through haxelib;
+- the Haxe libraries that `packages/cli`, `packages/gutenberg` and `packages/hxx` pin, through Lix;
 - the part of the Gutenberg build tooling that a plugin build needs (the `dependencies` of `packages/gutenberg/build-tooling`, installed with `npm ci --omit=dev`): 1,506 npm packages, about 560 MB in `packages/gutenberg/build-tooling/node_modules`, nearly all of them pulled in by `@wordpress/scripts`. On the same Mac on 2026-12-10, `npm ci` installed them in about 16 s with a warm npm cache and 19 s with an empty one, while the first command compiles `wphx`; that whole command took 26 to 28 s with warm caches. The repository's own checks install the tooling's devDependencies too: 1,734 packages, about 1 GB;
-- Composer 2.10.2 and the 10 Composer packages of the PHP quality tools, about 60 MB in `tooling/php-quality`;
+- Composer 2.10.2 and the 10 Composer packages of the PHP quality tools, about 50 MB in `tooling/php-quality`;
 - on the first `wphx dev`, the two Docker images.
 
 ```bash
