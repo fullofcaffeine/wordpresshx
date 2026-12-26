@@ -31,9 +31,10 @@ docs/quick-start.md names (Node, Lix, PHP, curl).
 
 With `--dev-site`, which needs Docker: `wphx dev` of the package, whose Docker
 files and reload script are in the read-only folder, serves Recipe Cards in
-WordPress 7.0. Its REST route answers as Kitchen.convert says, an edit of the
-Haxe code shows up in the next answers, and Ctrl-C ends wphx dev with status 130
-and leaves no container.
+WordPress 7.0. Its REST route answers as Kitchen.convert says, the editor script
+names a source map that has the text of the Haxe files, an edit of the Haxe code
+shows up in the next answers, and Ctrl-C ends wphx dev with status 130 and
+leaves no container.
 
 It needs the network, and about 1 GB of disk space while it runs.
 """
@@ -189,6 +190,12 @@ def check_dev_site(wphx: list[str], project: Path, environment: dict[str, str], 
         site = wait_for(ready, "WordPress is ready", 420)
         route = f"{site}/?rest_route=/recipe-cards/v1/convert/250"
         assert answer(route) == '{"grams":250,"ounces":9}', answer(route)
+        # What a browser's developer tools read to show Haxe.
+        script = f"{site}/wp-content/plugins/recipe-cards/editor/editor.js"
+        assert answer(script).endswith("\n//# sourceMappingURL=editor.js.map\n"), answer(script)[-200:]
+        shown = json.loads(answer(f"{script}.map"))
+        view = "src/recipe/cards/editor/CardEditor.hx"
+        assert shown["sourcesContent"][shown["sources"].index(f"wphx://recipe-cards/{view}")] == (project / view).read_text(encoding="utf-8")
         # 9 ounces become 109.
         kitchen = project / "src/recipe/cards/Kitchen.hx"
         source = kitchen.read_text()

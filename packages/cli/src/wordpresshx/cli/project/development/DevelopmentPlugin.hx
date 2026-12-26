@@ -2,6 +2,7 @@ package wordpresshx.cli.project.development;
 
 import js.node.Buffer;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.project.EditorSourceMap;
 import wordpresshx.cli.project.LicenseNotices;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.project.PluginCompilationRegistry;
@@ -14,6 +15,10 @@ import wordpresshx.plan.PluginPlan;
 class DevelopmentPlugin {
 	public final slug:String;
 	public final relativeDirectory:String;
+
+	/** Where the build put the source maps of the plugin's scripts, relative to the project root; a plugin without scripts has no such folder. */
+	public final sourceMapDirectory:String;
+
 	public final entry:String;
 	public final bootstrapClass:String;
 
@@ -57,12 +62,20 @@ class DevelopmentPlugin {
 				return invalid("the published plugin bytes differ from the current typed emission");
 			}
 		}
-		return new DevelopmentPlugin(plan.slug, relativeDirectory, plan.slug + "/" + plan.slug + ".php", plan.php.namespace + "\\Bootstrap");
+		return new DevelopmentPlugin(plan.slug, relativeDirectory, context.bootstrap.distributionRoot
+			+ "/"
+			+ EditorSourceMap.folder(plan.slug),
+			plan.slug
+			+ "/"
+			+ plan.slug
+			+ ".php", plan.php.namespace
+			+ "\\Bootstrap");
 	}
 
-	function new(slug:String, relativeDirectory:String, entry:String, bootstrapClass:String) {
+	function new(slug:String, relativeDirectory:String, sourceMapDirectory:String, entry:String, bootstrapClass:String) {
 		this.slug = slug;
 		this.relativeDirectory = relativeDirectory;
+		this.sourceMapDirectory = sourceMapDirectory;
 		this.entry = entry;
 		this.bootstrapClass = bootstrapClass;
 	}

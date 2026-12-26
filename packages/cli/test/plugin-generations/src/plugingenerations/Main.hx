@@ -14,7 +14,7 @@ import wordpresshx.cli.project.development.WordPressReloadAdapter;
 
 		main.js adapter <file>
 			writes the site's reload mu-plugin, which links the plugin folder
-		main.js deploy <directory> <project root> <plugin folder> <retention ms>
+		main.js deploy <directory> <project root> <plugin folder> <source map folder> <retention ms>
 			keeps one PluginGenerations for <directory>, as a wphx dev session
 			does, and deploys the plugin folder for each line `deploy` on
 			stdin; prints the copy's name, or `failed <code>`, on a line
@@ -31,13 +31,14 @@ class Main {
 			Fs.writeFileSync(arguments[1], WordPressReloadAdapter.pluginSource());
 			return;
 		}
-		if (arguments.length != 5 || arguments[0] != "deploy") {
-			nodeProcess.stderr.write("usage: main.js adapter <file> | deploy <directory> <project root> <plugin folder> <retention ms>\n");
+		if (arguments.length != 6 || arguments[0] != "deploy") {
+			nodeProcess.stderr.write("usage: main.js adapter <file> | deploy <directory> <project root> <plugin folder> <source map folder> <retention ms>\n");
 			nodeProcess.exit(2);
 		}
-		final generations = new PluginGenerations(arguments[1], Std.parseFloat(arguments[4]));
+		final generations = new PluginGenerations(arguments[1], Std.parseFloat(arguments[5]));
 		final projectRoot = arguments[2];
 		final pluginFolder = arguments[3];
+		final sourceMapFolder = arguments[4];
 		var pending = "";
 		final dataEvent:Event<String->Void> = "data";
 		nodeProcess.stdin.setEncoding("utf8");
@@ -49,7 +50,7 @@ class Main {
 				pending = pending.substr(end + 1);
 				if (line == "deploy") {
 					final reply = try {
-						generations.deploy(projectRoot, pluginFolder);
+						generations.deploy(projectRoot, pluginFolder, sourceMapFolder);
 					} catch (failure:CliFailure) {
 						"failed " + failure.code;
 					} catch (_:Exception) {

@@ -1,7 +1,6 @@
 package wordpresshx.cli.project.development;
 
 import haxe.Exception;
-import js.node.Buffer;
 import js.node.Crypto;
 import js.node.Fs;
 import js.node.Path;
@@ -9,6 +8,7 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.project.CompileServerSession;
 import wordpresshx.cli.project.ProjectFiles;
 import wordpresshx.cli.project.ProjectJson;
+import wordpresshx.cli.project.development.DeveloperToolMaps.CopiedFile;
 
 /**
 	The copies of the plugin folder that the development WordPress site runs.
@@ -65,16 +65,20 @@ class PluginGenerations {
 	/**
 		Make the plugin folder `pluginDirectory` (relative to `projectRoot`) the
 		live copy, and return its name. A failure leaves the previous copy live.
+		The copy also has the source maps of `sourceMapDirectory`, if there are
+		any (DeveloperToolMaps).
 	**/
-	public function deploy(projectRoot:String, pluginDirectory:String):String {
+	public function deploy(projectRoot:String, pluginDirectory:String, sourceMapDirectory:String):String {
 		final prefix = pluginDirectory + "/";
-		final files:Array<{relative:String, bytes:Buffer}> = [];
-		final listing = new StringBuf();
+		final published:Array<CopiedFile> = [];
 		for (path in ProjectFiles.discover(projectRoot, pluginDirectory, null, "published development plugin")) {
 			final bytes = ProjectFiles.read(projectRoot, path, "published development plugin file", "service-start");
-			final relative = path.substr(prefix.length);
-			files.push({relative: relative, bytes: bytes});
-			listing.add(relative + "\x00" + ProjectJson.digest(bytes) + "\n");
+			published.push({relative: path.substr(prefix.length), bytes: bytes});
+		}
+		final files = DeveloperToolMaps.add(projectRoot, sourceMapDirectory, published);
+		final listing = new StringBuf();
+		for (file in files) {
+			listing.add(file.relative + "\x00" + ProjectJson.digest(file.bytes) + "\n");
 		}
 		final name = "g-" + wordpresshx.cli.Content.digest(listing.toString()).substr(0, 16);
 		final target = Path.join(directory, name);
