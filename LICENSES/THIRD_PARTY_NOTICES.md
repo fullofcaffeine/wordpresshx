@@ -1,71 +1,55 @@
-# Provisional third-party review ledger
+# Third-party notices
 
-This is an inventory for qualified review. It is **not** the final notice file
-for a release, does not reproduce all required license texts, and is not a
-license grant. Curated machine-readable findings live in `components.json`.
-The complete lock-derived observation set lives in
-`inventory/build-inputs.json`; its SPDX view is
-`sbom/build-inputs.spdx.json`.
+WordPressHx is under GPL-2.0-or-later ([`LICENSE`](../LICENSE)). This page names
+the work of others in this repository, with its notices, and the tools that the
+build uses. It is not the notice file of a package: that must be made from the
+files in the package.
 
-The generated inventory currently covers 23 tracked lock/manifests, 3,825
-component observations, and 1,781 exact normalized components. Six components
-have no license declaration in their lock metadata: the pinned Genes and five npm
-build dependencies. Each now binds exact source or package-artifact license
-evidence in `evidence/component-license-evidence.json`; the lock omissions are
-not silently treated as license conclusions. OCI images are classified as
-non-redistributed test inputs, and fixture-only dependencies remain visibly
-fixture-only.
+## In this repository
 
-| Component or group | Current role | Observed declaration/evidence | Current treatment |
-|---|---|---|---|
-| WordPress 7.0 | exact profile/runtime authority | exact GPL-2.0-or-later text and notices preserved at `evidence/licenses/wordpress-7.0-license.txt` | every catalog field is classified and upstream identifiers have exact spans; distribution review pending |
-| Gutenberg embedded and 23.4.0 | exact editor profile authorities | exact project GPL and post-2021 contribution dual-license statement preserved at `evidence/licenses/gutenberg-23.4.0-LICENSE.md` | keep profiles separate; every catalog field is classified; distribution review pending |
-| `wordpresshx-port` compiler origin | copied/generalized PHP compiler seed | GPL-2.0-or-later exact source grant and file-level provenance | preserve attribution/grant; final repository treatment pending |
-| Genes 1.33.0 and the active pin (`packages/gutenberg/dependency-lock.json`) | generic browser compiler inputs | both exact source revisions have content-bound MIT evidence; release archives remain separate notice boundaries | build input; future output audit required |
-| Haxe 4.3.7 | compiler and standard-library input | exact combined compiler GPL-2.0-or-later and standard-library MIT text is preserved at `evidence/licenses/haxe-4.3.7-LICENSE.txt` | build provenance plus per-target copied-output audit |
-| `tink_hxx` 0.25.1 | compile-time parser | metadata says MIT; exact source LICENSE is Unlicense; archive omits license | unresolved conflict; publication blocked |
-| `tink_anon` 0.7.0 | compile-time parser dependency | exact manifest says MIT; exact LICENSE is Unlicense | unresolved conflict; publication blocked |
-| Lix 15.12.4 | build package manager | npm metadata says MIT; shipped LICENSE is Unlicense | unresolved conflict; publication blocked |
-| `tink_parse` 0.4.1 | compile-time parser dependency | exact manifest says MIT; no source license file found | authoritative license text required |
-| `html-entities` 1.0.0, `tink_core` 2.1.1, `helder.set` 0.3.1 | compile-time/transitive dependencies | Haxelib metadata says MIT; inspected archives omit license text | authoritative license texts required before redistribution |
-| `tink_macro` 0.23.0 | compile-time parser dependency | MIT manifest and exact MIT license agree | build provenance; review still pending |
-| Formatter 1.18.0, Gitleaks 8.30.0 | local/CI build tools | exact/tag MIT license evidence | not bundled; record build provenance |
-| Composer 2.10.2 and exact generated-PHP quality graph | build-only formatter, compatibility, security, stubs, and static analysis | exact Composer artifact plus ten-package lock; package metadata declares MIT, LGPL-3.0-or-later, and BSD-3-Clause | ephemeral vendor graph; not bundled in generated plugins; qualified review pending |
-| `actions/checkout`, `krdlab/setup-haxe` | hosted CI actions | exact pinned MIT license evidence | not bundled; record build provenance |
-| Beads 1.0.4 | issue tooling and managed hook/instruction source | exact pinned MIT license | attribute copied managed sections |
-| OCI test images | exact runtime test inputs | digest locks only; layered license inventory not audited here | no redistribution; no aggregate license conclusion |
+### WordPress and Gutenberg
 
-## Final notice-generation requirements
+`packages/cli/project-api/wordpresshx/CoreHooks.hx` holds the one-line
+descriptions and the parameter names of WordPress 7.0's hooks, from the comments
+in its source. The catalogs in `generated/` hold names and facts from WordPress
+7.0 and Gutenberg, with the exact place of each in the source.
 
-For every public artifact, generate the notice set from the artifact contents,
-not merely this repository-wide ledger. It must include only applicable
-components and must carry:
+- WordPress: Copyright 2011-2026 by the contributors, GPL-2.0-or-later. Full
+  notice: [`wordpress-7.0-license.txt`](evidence/licenses/wordpress-7.0-license.txt).
+- Gutenberg: Copyright 2016-2026 by the contributors, GPL-2.0-or-later; code
+  contributed since 2021-04-15 also MPL-2.0. Full notice:
+  [`gutenberg-23.4.0-LICENSE.md`](evidence/licenses/gutenberg-23.4.0-LICENSE.md).
 
-- component name, exact version/commit, upstream source, and artifact digest;
-- preserved copyright and attribution statements;
-- the full text of every applicable license;
-- copied source/runtime/template file provenance;
-- an SBOM and deterministic artifact-to-notice binding;
-- explicit unresolved status for any component the build cannot classify.
+### The first version of the PHP compiler
 
-Build-only tools belong in build provenance unless their bytes are copied or
-redistributed. Conversely, a compile-time dependency cannot be omitted merely
-because it ran at compile time if its implementation bytes appear in the final
-artifact.
+`compiler/reflaxe.php` began as code from `wordpresshx-port`, Copyright (c)
+Marcelo Serpa and contributors, GPL-2.0-or-later. Its
+[notice](../compiler/reflaxe.php/LICENSE.md) and the
+[list of imported parts](../compiler/reflaxe.php/provenance.json) are in the
+compiler's folder.
 
-The lock-derived SPDX document intentionally uses `NOASSERTION` for conclusions.
-License strings copied from lock metadata remain in the companion inventory;
-they are not promoted into artifact conclusions without text/origin review.
+### Beads
 
-The two generated `field-origins.json` records classify 724 catalog/omission
-fields in total and content-bind 44 distinct upstream source spans. They
-quantify provenance classes without deciding whether a normalized fact,
-identifier, collection, or arrangement is independently protectable. That
-artifact-specific conclusion remains for the Oracle and product owner.
+The marked Beads sections in `.beads/hooks/`, `.beads/README.md` and the Beads
+section of `AGENTS.md` come from [Beads](https://github.com/steveyegge/beads)
+1.0.4, Copyright (c) 2025 Beads Contributors, MIT. Full notice:
+[`beads-1.0.4-LICENSE`](evidence/licenses/beads-1.0.4-LICENSE).
 
-## Known blocking findings
+## Used by the build, not in this repository
 
-The authoritative blocking list is `components.json.unresolvedFindings`. The
-validator requires every listed finding to block publication. Removing a row,
-renaming a discrepancy, or changing a conclusion requires new upstream evidence
-and qualified review; silence is not resolution.
+| Component | Use | Licence as found |
+| --- | --- | --- |
+| Haxe 4.3.7 | compiler and standard library | compiler GPL-2.0-or-later, library MIT. Parts of the library are compiled into a plugin: [`GENERATED_OUTPUT.md`](GENERATED_OUTPUT.md) |
+| Genes | Haxe to JavaScript compiler | MIT; the archive of release 1.33.0 has no licence text |
+| `tink_hxx` 0.25.1, `tink_anon` 0.7.0 | HXX parser | **differs:** metadata MIT, licence text Unlicense |
+| Lix 15.12.4 | Haxe package manager | **differs:** metadata MIT, licence text Unlicense |
+| `tink_parse` 0.4.1, `tink_core` 2.1.1, `html-entities` 1.0.0, `helder.set` 0.3.1 | HXX parser and Genes dependencies | metadata MIT, **no licence text** |
+| `tink_macro` 0.23.0 | HXX parser | MIT |
+| Haxe Formatter 1.18.0, Gitleaks 8.30.0 | checks | MIT |
+| Composer 2.10.2 and the ten packages of `tooling/php-quality` | checks of generated PHP | MIT, LGPL-3.0-or-later, BSD-3-Clause |
+| `actions/checkout`, `krdlab/setup-haxe` | CI | MIT |
+| Container images | tests | not examined; WordPressHx does not distribute them |
+
+`components.json` has the exact versions and sources, and
+`inventory/build-inputs.json` every npm, Composer and Haxe package in the lock
+files.

@@ -2,7 +2,7 @@
 
 ADR-021 is accepted and defines channels, exact matrices, a default stable term of 180 consecutive days, deprecations, security/backport boundaries, owners, and immutable rollback. There are still no releases or supported versions.
 
-**Publication decision: blocked.** Licensing/output review, G8 production evidence, a final-package consumer matrix, enabled/tested private vulnerability reporting, a named backup release/security owner, and a production release/rollback rehearsal remain open. Passing a simulated SDK-003 rehearsal does not remove those blockers.
+**Publication decision: blocked.** The licence is GPL-2.0-or-later; the [open licensing points](../../LICENSES/README.md#what-still-stands-before-a-first-public-package), G8 production evidence, a final-package consumer matrix, enabled/tested private vulnerability reporting, a named backup release/security owner, and a production release/rollback rehearsal remain open. Passing a simulated SDK-003 rehearsal does not remove those blockers.
 
 A future canonical release must, at minimum:
 

@@ -2,7 +2,7 @@
   "name": "wordpress-hx/php-quality-toolchain",
   "description": "Exact build-only PHP validation tools for generated WordPressHx artifacts.",
   "type": "project",
-  "license": "proprietary",
+  "license": "GPL-2.0-or-later",
   "require-dev": {
     "dealerdirect/phpcodesniffer-composer-installer": "1.2.1",
     "php-stubs/wordpress-stubs": "v7.0.0",

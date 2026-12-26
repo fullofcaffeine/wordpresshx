@@ -1,6 +1,6 @@
 # License notice
 
-The compiler source imported from `wordpresshx-port` is licensed under GPL-2.0-or-later:
+This compiler, with the source imported from `wordpresshx-port`, is licensed under GPL-2.0-or-later:
 
 > Copyright (c) Marcelo Serpa and contributors.
 >
@@ -11,4 +11,4 @@ The complete GPL version 2 text is distributed with this compiler as
 in `provenance.json`; its exact source SHA-256 is
 `e23f0691c0099420d74e4c0a66a8581d5994d07277d219597aec890ec0b0c2ed`.
 
-This notice records the imported source terms; it does not decide the final license of the SDK, generated output, profiles, examples, or future compiler release. ADR-020 and SDK-002 must be accepted before publication.
+The owner chose the same license for the rest of WordPressHx on 2026-12-25 (ADR-020). No version of this package is published; SDK-002 must pass first.

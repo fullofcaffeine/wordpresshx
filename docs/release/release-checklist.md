@@ -8,7 +8,7 @@ recovery access and every item below has immutable evidence.
 
 - [ ] One clean immutable commit is selected; Git and Beads are pushed and clean.
 - [ ] `wordpress-hx` and `@wordpress-hx/cli` use one exact version.
-- [ ] ADR-020/SDK-002 authorize every artifact class and notices are complete.
+- [ ] SDK-002 authorizes every artifact class under ADR-020 and notices are complete.
 - [ ] The exact profile/catalog, upstream distributions, compilers, toolchains,
       PHP/Node/browser/database/OS matrix, and provider are frozen.
 - [ ] The capability/claim ledger contains only attained evidence and every
