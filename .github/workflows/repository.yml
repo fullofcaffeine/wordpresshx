@@ -181,7 +181,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         timeout-minutes: 6
-      - name: Prove the provisional license inventory and blocked publication gate
+      - name: Check the license inventory against the lock files
         run: python3 scripts/licenses/test-license-policy.py
 
   wordpress-runtime:

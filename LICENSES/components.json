@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "inventoryId": "wordpresshx-third-party-and-origin-audit-v1",
-  "status": "provisional-qualified-review-required",
+  "status": "publication-blocked",
   "scope": "Curated review anchors for repository origins, copied source, known conflicts, and material toolchain boundaries. Complete lock-derived build/test/source observations live in LICENSES/inventory/build-inputs.json and its companion SPDX SBOM.",
   "components": [
     {
@@ -28,9 +28,8 @@
           "observation": "MIT license text at the workflow-pinned commit."
         }
       ],
-      "licenseConclusion": "verified-declaration-pending-qualified-review",
+      "licenseConclusion": "verified-declaration",
       "noticeStatus": "build-provenance-only-unless-bytes-copied",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Official v7.0.0 lightweight tag at a GitHub-verified commit; package metadata declares Node >=24 and action.yml selects node24. Executed by GitHub Actions and not copied into an SDK or generated WordPress artifact."
     },
     {
@@ -54,12 +53,11 @@
           "locator": "https://github.com/steveyegge/beads/blob/ce242a87967836a361a8f11f0674335173fdbb27/LICENSE",
           "blob": "2a187917a0b9e8ea3ab3db2d9e60649f0e2e4ea5",
           "sha256": null,
-          "observation": "MIT license text at the version-resolved source commit."
+          "observation": "MIT license text at the version-resolved source commit. Copy: LICENSES/evidence/licenses/beads-1.0.4-LICENSE."
         }
       ],
-      "licenseConclusion": "verified-declaration-pending-qualified-review",
-      "noticeStatus": "repository-notice-required-for-managed-copied-sections",
-      "reviewStatus": "pending-qualified-review",
+      "licenseConclusion": "verified-declaration",
+      "noticeStatus": "notice-in-third-party-notices",
       "notes": "Only marked managed/copied hook and AGENTS.md sections are within this component; project issue data is repository data, not Beads source code."
     },
     {
@@ -88,7 +86,6 @@
       ],
       "licenseConclusion": "test-input-only-no-distribution-conclusion",
       "noticeStatus": "not-applicable-unless-image-bytes-are-redistributed",
-      "reviewStatus": "pending-qualified-review",
       "notes": "The lock proves runtime input identity, not the licensing of every package in each image."
     },
     {
@@ -128,7 +125,6 @@
       ],
       "licenseConclusion": "source-verified-artifact-license-text-missing",
       "noticeStatus": "future-package-notice-required",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Compiler input only today. Generated-output boundaries must be audited again if Genes runtime or boilerplate bytes are copied."
     },
     {
@@ -159,9 +155,8 @@
           "observation": "MIT license text at tag v8.30.0."
         }
       ],
-      "licenseConclusion": "verified-declaration-pending-qualified-review",
+      "licenseConclusion": "verified-declaration",
       "noticeStatus": "build-provenance-only-unless-binary-redistributed",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Downloaded into ephemeral CI storage and not placed in release artifacts."
     },
     {
@@ -194,8 +189,7 @@
       ],
       "licenseConclusion": "verified-declaration-derived-data-treatment-pending",
       "noticeStatus": "profile-provenance-and-future-package-notice-required",
-      "reviewStatus": "pending-qualified-review",
-      "notes": "Current catalogs contain selected facts and identifiers, not copied implementation bodies; that characterization still requires qualified review."
+      "notes": "Current catalogs contain selected facts and identifiers, not copied implementation bodies."
     },
     {
       "id": "gutenberg-wp70-embedded",
@@ -223,7 +217,6 @@
       ],
       "licenseConclusion": "verified-declaration-derived-data-treatment-pending",
       "noticeStatus": "profile-provenance-and-future-package-notice-required",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Kept separate from Gutenberg 23.4.0 because profile identity and claims do not transfer."
     },
     {
@@ -250,9 +243,8 @@
           "observation": "Combined Haxe compiler GPL and standard-library MIT license text at the exact pinned 4.3.7 commit."
         }
       ],
-      "licenseConclusion": "verified-declaration-pending-qualified-review",
+      "licenseConclusion": "verified-declaration",
       "noticeStatus": "build-provenance-only-unless-compiler-bytes-redistributed",
-      "reviewStatus": "pending-qualified-review",
       "notes": "The compiler license alone does not automatically relicense output; copied standard-library/runtime portions remain origin-sensitive."
     },
     {
@@ -281,7 +273,6 @@
       ],
       "licenseConclusion": "verified-declaration-output-boundary-pending",
       "noticeStatus": "notice-required-if-standard-library-bytes-are-copied",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Future native PHP and browser artifacts must identify whether target output contains standard-library or runtime implementation bytes."
     },
     {
@@ -312,9 +303,8 @@
           "observation": "MIT license text at the resolved release commit."
         }
       ],
-      "licenseConclusion": "verified-declaration-pending-qualified-review",
+      "licenseConclusion": "verified-declaration",
       "noticeStatus": "build-provenance-only-unless-tool-bytes-redistributed",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Pinned by repository hooks and hosted CI."
     },
     {
@@ -347,7 +337,6 @@
       ],
       "licenseConclusion": "metadata-only-license-text-missing",
       "noticeStatus": "pending-license-text-resolution-if-distributed",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Not currently redistributed by WordPressHx."
     },
     {
@@ -380,7 +369,6 @@
       ],
       "licenseConclusion": "metadata-only-license-text-missing",
       "noticeStatus": "pending-license-text-resolution-if-distributed",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Parser dependency is prohibited from the generated runtime by ADR-011."
     },
     {
@@ -407,9 +395,8 @@
           "observation": "MIT license text at the workflow-pinned commit."
         }
       ],
-      "licenseConclusion": "verified-declaration-pending-qualified-review",
+      "licenseConclusion": "verified-declaration",
       "noticeStatus": "build-provenance-only-unless-bytes-copied",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Executed by GitHub Actions; not currently copied into user artifacts."
     },
     {
@@ -447,9 +434,8 @@
           "observation": "The shipped LICENSE text is the Unlicense, conflicting with package metadata."
         }
       ],
-      "licenseConclusion": "conflict-pending-upstream-and-qualified-review",
+      "licenseConclusion": "conflict-pending-upstream",
       "noticeStatus": "blocked-license-metadata-text-conflict",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Build-only today; the discrepancy still blocks treating the inventory as publication-complete."
     },
     {
@@ -487,9 +473,8 @@
           "observation": "The SDK pins Composer, PHPCS, WPCS, PHPCompatibilityWP, PHPStan, and WordPress stubs as build-only inputs; generated plugin inventories prove no vendor or Composer bytes are packaged."
         }
       ],
-      "licenseConclusion": "exact-metadata-build-only-pending-qualified-review",
+      "licenseConclusion": "exact-metadata-build-only",
       "noticeStatus": "build-provenance-only-unless-tool-bytes-are-redistributed",
-      "reviewStatus": "pending-qualified-review",
       "notes": "The graph contains Composer 2.10.2; dealerdirect/phpcodesniffer-composer-installer 1.2.1; php-stubs/wordpress-stubs 7.0.0; PHPCompatibility packages 9.3.5, 1.3.4, and 2.1.8; PHPCSExtra 1.5.1; PHPCSUtils 1.2.3; PHPStan 2.2.5; PHP_CodeSniffer 3.13.6; and WPCS 3.4.1. Vendor bytes remain ephemeral and absent from generated artifacts."
     },
     {
@@ -523,9 +508,8 @@
           "observation": "Imported symbols, excluded WordPress adapter, transformations, and source digests are recorded."
         }
       ],
-      "licenseConclusion": "verified-origin-grant-pending-final-repository-treatment",
+      "licenseConclusion": "verified-origin-grant",
       "noticeStatus": "repository-and-future-package-notice-required",
-      "reviewStatus": "pending-qualified-review",
       "notes": "The current internal haxelib manifest says GPL and version 0.0.0; publication remains false."
     },
     {
@@ -540,22 +524,21 @@
       "distribution": {
         "sourceCopiedIntoRepository": true,
         "bundledInCurrentPublicArtifact": false,
-        "plannedTreatment": "candidate-gpl-2.0-or-later-after-rights-and-qualified-review"
+        "plannedTreatment": "gpl-2.0-or-later"
       },
-      "declaredLicense": "LicenseRef-No-License-Grant",
+      "declaredLicense": "GPL-2.0-or-later",
       "licenseEvidence": [
         {
-          "kind": "repository-observation",
-          "locator": "LICENSES/README.md",
+          "kind": "owner-decision",
+          "locator": "docs/adr/020-licensing-and-generated-output.md",
           "blob": null,
           "sha256": null,
-          "observation": "No root LICENSE exists and this review packet is expressly not a license grant."
+          "observation": "The owner chose GPL-2.0-or-later on 2026-12-25; the root LICENSE holds the complete GPL version 2 text."
         }
       ],
-      "licenseConclusion": "no-license-grant-candidate-only",
-      "noticeStatus": "blocked-root-license-and-contributor-rights",
-      "reviewStatus": "pending-qualified-review",
-      "notes": "GPL-2.0-or-later is a conservative candidate recommendation, not an accepted grant."
+      "licenseConclusion": "granted-gpl-2.0-or-later",
+      "noticeStatus": "package-notices-required",
+      "notes": "The owner has not yet confirmed contributor rights (LICENSES/README.md). No package is published."
     },
     {
       "id": "tink-anon-0.7.0",
@@ -588,9 +571,8 @@
           "observation": "The exact source LICENSE is the Unlicense, conflicting with haxelib metadata."
         }
       ],
-      "licenseConclusion": "conflict-pending-upstream-and-qualified-review",
+      "licenseConclusion": "conflict-pending-upstream",
       "noticeStatus": "blocked-license-metadata-text-conflict",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Parser dependency is prohibited from the generated runtime by ADR-011."
     },
     {
@@ -623,7 +605,6 @@
       ],
       "licenseConclusion": "metadata-only-license-text-missing",
       "noticeStatus": "pending-license-text-resolution-if-distributed",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Parser dependency is prohibited from the generated runtime by ADR-011."
     },
     {
@@ -661,9 +642,8 @@
           "observation": "The exact source LICENSE is the Unlicense, conflicting with haxelib metadata."
         }
       ],
-      "licenseConclusion": "conflict-pending-upstream-and-qualified-review",
+      "licenseConclusion": "conflict-pending-upstream",
       "noticeStatus": "blocked-license-metadata-text-conflict",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Only parser and positioned syntax types are used; no tink HXX runtime may ship."
     },
     {
@@ -690,9 +670,8 @@
           "observation": "MIT license text agrees with exact source metadata."
         }
       ],
-      "licenseConclusion": "verified-declaration-pending-qualified-review",
+      "licenseConclusion": "verified-declaration",
       "noticeStatus": "build-provenance-only-unless-bytes-copied",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Parser dependency is prohibited from the generated runtime by ADR-011."
     },
     {
@@ -721,7 +700,6 @@
       ],
       "licenseConclusion": "metadata-only-source-license-text-missing",
       "noticeStatus": "pending-license-text-resolution-if-distributed",
-      "reviewStatus": "pending-qualified-review",
       "notes": "Parser dependency is prohibited from the generated runtime by ADR-011."
     },
     {
@@ -734,7 +712,7 @@
       "tree": "f3ad96f2357d2309f64a8d42a5808be502639c70",
       "artifact": null,
       "distribution": {
-        "sourceCopiedIntoRepository": false,
+        "sourceCopiedIntoRepository": true,
         "bundledInCurrentPublicArtifact": false,
         "plannedTreatment": "derive-facts-identifiers-and-contract-metadata-with-provenance"
       },
@@ -757,13 +735,12 @@
       ],
       "licenseConclusion": "verified-declaration-derived-data-treatment-pending",
       "noticeStatus": "profile-provenance-and-future-package-notice-required",
-      "reviewStatus": "pending-qualified-review",
-      "notes": "Vanilla WordPress runtime bytes are test inputs and are not currently redistributed by WordPressHx."
+      "notes": "CoreHooks.hx holds hook descriptions copied from the docblocks; THIRD_PARTY_NOTICES.md has the notice. Vanilla WordPress runtime bytes are test inputs and are not currently redistributed by WordPressHx."
     }
   ],
   "unresolvedFindings": [
     {
-      "id": "derived-catalog-treatment-pending",
+      "id": "derived-text-package-notices-pending",
       "components": [
         "gutenberg-23.4.0",
         "gutenberg-wp70-embedded",
@@ -771,7 +748,7 @@
         "wordpress-7.0"
       ],
       "blocksPublication": true,
-      "resolutionRequired": "The generated field-origins.json maps and exact upstream license snapshots must receive an artifact-specific Oracle and product-owner conclusion on characterization, license, attribution, and distribution treatment."
+      "resolutionRequired": "The catalogs and CoreHooks.hx are GPL-2.0-or-later, as their sources are. A package that contains them must carry the WordPress and Gutenberg notices."
     },
     {
       "id": "generated-runtime-boundary-not-inventoried",
@@ -801,15 +778,7 @@
         "lix-15.12.4"
       ],
       "blocksPublication": true,
-      "resolutionRequired": "Obtain an authoritative upstream resolution for the npm metadata/LICENSE discrepancy and have the treatment reviewed."
-    },
-    {
-      "id": "root-original-work-no-license-grant",
-      "components": [
-        "repository-original-work"
-      ],
-      "blocksPublication": true,
-      "resolutionRequired": "Confirm contributor rights, obtain owner and qualified approval, and add the accepted root license grant."
+      "resolutionRequired": "Obtain an authoritative upstream resolution for the npm metadata/LICENSE discrepancy."
     },
     {
       "id": "tink-anon-license-metadata-text-conflict",
@@ -817,7 +786,7 @@
         "tink-anon-0.7.0"
       ],
       "blocksPublication": true,
-      "resolutionRequired": "Obtain an authoritative upstream resolution for the exact manifest/LICENSE discrepancy and have the treatment reviewed."
+      "resolutionRequired": "Obtain an authoritative upstream resolution for the exact manifest/LICENSE discrepancy."
     },
     {
       "id": "tink-hxx-license-metadata-text-conflict",
@@ -825,7 +794,7 @@
         "tink-hxx-0.25.1"
       ],
       "blocksPublication": true,
-      "resolutionRequired": "Obtain an authoritative upstream resolution for the release metadata/source LICENSE discrepancy and have the treatment reviewed."
+      "resolutionRequired": "Obtain an authoritative upstream resolution for the release metadata/source LICENSE discrepancy."
     },
     {
       "id": "tink-parse-no-source-license-file",

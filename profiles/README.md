@@ -18,8 +18,8 @@ SDK-authored structure, generator-derived values, exact source-lock identities,
 source-file digests, and normalized upstream identifiers. Upstream-derived
 identifiers include exact byte/line spans in the pinned source blobs. The map
 also binds byte-identical WordPress/Gutenberg license snapshots. This is
-auditable provenance, not a distribution or ownership conclusion; publication
-remains subject to ADR-020 review and product-owner approval.
+auditable provenance, not a distribution or ownership conclusion. The catalogs
+are GPL-2.0-or-later (ADR-020), and publication needs the owner's approval.
 
 `scripts/profiles/catalog-core-v1.py` preserves the exact SDK-013 generator
 bytes that own `catalog.json` and `omissions.json`. The extended generator owns

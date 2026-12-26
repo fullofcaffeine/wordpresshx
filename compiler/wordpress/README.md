@@ -105,4 +105,4 @@ bash compiler/wordpress/scripts/test-lifecycle-wordpress.sh
 ```
 
 ADR-005 defines the public/private emission contract. Publication remains
-blocked by ADR-020 and SDK-002.
+blocked by SDK-002.

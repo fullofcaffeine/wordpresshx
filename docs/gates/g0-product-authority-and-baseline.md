@@ -28,17 +28,16 @@ publication blocked. Haxelib and npm build inputs that do exist are pinned
 through artifact hashes, commits/trees, or a closed transitive lock. An omitted
 future dependency is unresolved, never implicitly permitted.
 
-## Licensing is still a release blocker
+## Licensing did not block G0
 
 The PRD assigns the licensing decision a **before any public release** deadline.
 Its G0 criteria do not require ADR-020 acceptance, and its backlog makes SDK-002
 depend on SDK-000 rather than on the feasibility gates. The release candidate
 still depends on SDK-002.
 
-Accordingly, ADR-020 remains proposed, SDK-002 remains open, no root license
-grant is inferred, and the mechanical publication gate remains blocked. This
-lets experimental compiler work proceed without manufacturing a legal decision
-or allowing public packages, release archives, or production claims.
+G0 therefore closed without a license. The owner chose GPL-2.0-or-later on
+2026-12-25 (ADR-020). SDK-002 remains open, and public packages, release
+archives and production claims remain blocked.
 
 ## Verification
 

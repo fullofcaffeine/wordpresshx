@@ -217,7 +217,6 @@ def validate_components(audit: Audit, inventory: dict[str, Any]) -> dict[str, di
                     "licenseEvidence",
                     "licenseConclusion",
                     "noticeStatus",
-                    "reviewStatus",
                     "notes",
                 },
                 context,

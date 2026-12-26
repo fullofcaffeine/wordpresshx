@@ -10,6 +10,6 @@ bash scripts/profiles/test-profile-haxe.sh
 ```
 
 This is not yet a publishable Haxelib package. ADR-003 owns final package
-topology/versioning, while ADR-020 and SDK-002 own source/output licensing. The
+topology/versioning, and SDK-002 owns the notices of the package. The
 current `0.x` implementation path is exercised directly with `-cp`; adding
-package metadata must not imply that either pending decision has been made.
+package metadata must not imply that it may be published.

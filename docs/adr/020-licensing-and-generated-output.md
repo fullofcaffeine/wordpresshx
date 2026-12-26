@@ -1,14 +1,35 @@
 # ADR-020: Licensing and generated output
 
-- Status: proposed
+- Status: accepted by the owner on 2026-12-25; publication stays blocked
 - Date: 2026-07-18
-- Owners/reviewers: Marcelo Serpa (product owner; approval pending), separate Oracle acting from a software-licensing review perspective (pending), Codex (provenance and policy preparation only; not the independent reviewer)
+- Owners/reviewers: Marcelo Serpa (product owner; accepted), Codex (provenance and policy preparation only; not the independent reviewer). An independent AI review on 2026-07-26 and 2026-07-27 left points open (below); no lawyer has reviewed this decision
 - Bead: `wordpresshx-adr-020`
 - Profiles/layers: repository source, SDK/CLI/compiler, HXX and Genes toolchains, derived profile catalogs, generated application output, examples/scaffolds/templates, WordPress packages, notices, and publication
-- Supersedes: provisional no-license placeholder only after acceptance
+- Supersedes: the provisional no-license placeholder
 - Superseded by: none
 
+## Acceptance, 2026-12-25
+
+The owner accepted the recommendation: WordPressHx is released under
+GPL-2.0-or-later. The root [`LICENSE`](../../LICENSE) holds the complete text of
+version 2. Publishing a package or a release stays a separate decision.
+
+The owner accepted this without waiting for another review. Since 2026-12-01
+reviews are advisory (`AGENTS.md`, "Independent Review"), so the review that the
+proposal asked for before acceptance did not take place. The points that the
+last review left open are not resolved by the acceptance. They must be settled
+before a first public package, and
+[`LICENSES/README.md`](../../LICENSES/README.md#what-still-stands-before-a-first-public-package)
+lists them.
+
+With the acceptance, `LICENSES/policy.json` and `LICENSES/QUALIFIED_REVIEW.md`
+were removed. They recorded that no licence and no approval existed, and no
+program read them. The text below is the proposal of July 2026, with the
+decision section and the consequences updated.
+
 ## Context
+
+This section describes July 2026.
 
 WordPressHx intends to publish Haxe source packages, compilers and build tooling,
 generated PHP/TS/JS/CSS/JSON/markup, examples and scaffolds, derived exact-profile
@@ -61,16 +82,13 @@ WordPress and Gutenberg license/notice snapshots. This supplies the technical
 field-level evidence requested by ADR020-F006 while deliberately retaining a
 pending distribution conclusion for Oracle and product-owner review.
 
-## Proposed decision
-
-This section is a candidate for qualified review, not an accepted grant.
+## Decision
 
 1. License repository-original public SDK, CLI, generic compiler changes,
    documentation, examples, scaffolds, templates, and default WordPress packages
    under GPL-2.0-or-later, preserving all compatible third-party grants and
-   notices. Use the same candidate for derived WordPress/Gutenberg catalogs with
-   exact provenance, subject to a specific review of their copyright and
-   database/contract characterization.
+   notices. The same license applies to derived WordPress/Gutenberg catalogs,
+   with exact provenance.
 2. Do not claim ownership of user-authored input or automatically relicense all
    compiler output. Classify final bytes by origin: user input, original emitter
    boilerplate, toolchain runtime/standard-library, and third-party/upstream
@@ -82,18 +100,14 @@ This section is a candidate for qualified review, not an accepted grant.
 4. Generate an artifact-specific origin manifest, SBOM, provenance record, full
    applicable license texts, and third-party notices from the exact packed bytes.
    A repository-wide dependency list is insufficient.
-5. Fail publication on unknown origins, missing evidence, metadata/text
-   conflicts, unreviewed new dependencies, or absent independent Oracle review
-   and product-owner approval. Raw
-   metadata overrides cannot manufacture a license conclusion.
+5. Do not publish a package with unknown origins, missing license evidence, or
+   a conflict between metadata and license text for something it contains.
 6. Keep all registry publication, promoted downloads, WordPress.org submissions,
-   and release archives blocked until a content-addressed Oracle review
-   challenges the exact policy, the product owner approves it, and SDK-002
-   proves its application to packed artifacts.
+   and release archives blocked until SDK-002 proves this decision's application
+   to the packed artifacts and the owner approves the publication.
 
-No root `LICENSE` is added by this proposed ADR. Acceptance must add the reviewed
-grant and complete notices together so repository metadata cannot imply a
-decision that has not occurred.
+The author of a plugin or theme names its license. Without one, `wphx` writes
+`GPL-2.0-or-later` into the header.
 
 ## Rationale
 
@@ -146,8 +160,10 @@ and publication decision to qualified review of real artifacts.
 
 ## Consequences
 
-- No public license or publication authorization exists while this ADR is
-  proposed.
+- The repository has a public license. No publication is authorized.
+- Text that WordPressHx copies into a built plugin, theme or REST client is
+  GPL-2.0-or-later. There is no exception for it; adding one is a decision of
+  the owner.
 - New dependencies and copied/generated support code require inventory entries
   and origin evidence before merge.
 - Emitters and packagers must expose byte origins instead of hiding them behind
@@ -164,11 +180,9 @@ and publication decision to qualified review of real artifacts.
 
 Primary audit inputs and exact observations are recorded in:
 
-- `LICENSES/policy.json`
 - `LICENSES/components.json`
 - `LICENSES/GENERATED_OUTPUT.md`
 - `LICENSES/THIRD_PARTY_NOTICES.md`
-- `LICENSES/QUALIFIED_REVIEW.md`
 - `compiler/reflaxe.php/provenance.json`
 - `manifests/upstream.lock.json`
 - `packages/hxx/dependency-lock.json`
@@ -181,20 +195,18 @@ python3 scripts/licenses/test-license-policy.py
 
 The command checks that the lock-derived inventory is current and that
 `components.json` names the versions, commits, and digests in the lock files. A
-green audit is not ADR acceptance and does not authorize publication.
+green audit does not authorize publication.
 
 ## Migration, rollback, and supersession
 
-Before acceptance, rollback is deletion of this proposal and its provisional
-machine-readable artifacts; the pre-existing state remains no license grant and
-no publication. After acceptance, changes to a grant, output rule, component
-conclusion, or notice obligation require a superseding ADR, qualified review,
-owner approval, new exact artifact receipts, and migration guidance. Published
-artifact licenses are immutable for those bytes.
+A copy of the repository that somebody received under GPL-2.0-or-later keeps
+that license; a later change of license applies only to later versions. A change
+of the license or of the output rules requires a superseding ADR and the owner's
+approval. Published artifact licenses are immutable for those bytes.
 
 ## Follow-up beads
 
-- `wordpresshx-adr-020`: remains open until qualified review and owner approval.
+- `wordpresshx-g8.20`: added the license and accepted this ADR.
 - `wordpresshx-sdk-002`: applies the accepted decision to exact packages,
   notices, SBOMs, provenance, generated-output manifests, and publication gates.
 

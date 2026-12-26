@@ -6,14 +6,14 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Added
 
+- WordPressHx has a licence: GPL-2.0-or-later. No package is published yet.
 - Independent SDK repository bootstrap and policy skeleton.
 - PRD-derived beads roadmap with gate, ADR, evidence, dependency, risk, and stop-condition metadata.
 - Repository layout and bootstrap validation check.
 - Exact-profile diff and upgrade diagnostics with correction-aware migration output.
 - Accepted finite release/support policy and machine-checked governance rehearsal; no release or support claim is made.
-- Provisional ADR-020 licensing review packet with an exact component/origin
-  inventory, generated-output guidance, third-party discrepancy ledger, qualified
-  review handoff, and a publication gate that remains deliberately blocked.
+- An inventory of the licences of all build inputs, and the notices for the work
+  of others in the repository.
 - Immutable `actions/checkout` v7.0.0 upgrade using its Node 24 action runtime,
   with the security lane's full-history checkout preserved and every other lane
   retaining the action's default shallow checkout.
