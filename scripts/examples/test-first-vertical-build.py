@@ -30,6 +30,7 @@ WordPress 7.0; scripts/examples/test-first-vertical.sh runs both.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -445,6 +446,32 @@ def build_namespace_variant(cli: Path, scratch: Path) -> Path:
     assert (metadata["name"], metadata["textdomain"]) == (VARIANT_BLOCK, SLUG), metadata
     script = (plugin / "editor/editor.js").read_text()
     assert f'"Choose a recipe","{SLUG}")' in script, "the edit view does not translate with the plugin slug"
+    return project / "dist" / f"{SLUG}.zip"
+
+
+def build_next_version(cli: Path, scratch: Path) -> Path:
+    """Version 0.1.0 of Recipe Cards, as its author could change it: a field and a setting more, and no ingredient block.
+
+    Returns the ZIP, which test-first-vertical.py uploads over the installed
+    version 0.0.0.
+    """
+    runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
+    project = copy_source(scratch)
+    for name, before, after in (
+        ("Site", "WordPress.plugin({\n", 'WordPress.plugin({\n\t\tversion: "0.1.0",\n'),
+        ("Recipe", "@:structInit final class Recipe {\n", '@:structInit final class Recipe {\n\t@:label("Calories") public final calories = 0;\n'),
+        ("CardSettings", "@:structInit final class CardSettings {\n", '@:structInit final class CardSettings {\n\t@:label("Greeting") public final greeting = "Enjoy your meal";\n'),
+    ):
+        path = project / f"src/recipe/cards/{name}.hx"
+        source = path.read_text()
+        assert source.count(before) == 1, source
+        path.write_text(source.replace(before, after))
+    site = project / "src/recipe/cards/Site.hx"
+    source, removed = re.subn(r",\n\t\t\tBlocks\.staticBlock\(Ingredient, \{\n.*?\n\t\t\t\}\)", "", site.read_text(), flags=re.S)
+    assert removed == 1, source
+    site.write_text(source)
+    documents = runtime.command(project, "build")
+    assert any(value.get("event") == "build-published" for value in documents), documents
     return project / "dist" / f"{SLUG}.zip"
 
 

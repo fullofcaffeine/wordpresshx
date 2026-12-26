@@ -58,15 +58,16 @@ and covered owners. An owner without matching proof is listed explicitly under
 activated, deactivated, and deleted through WordPress 7.0's own plugin
 installer by `scripts/scaffold/test-plugin-rest.py`. The ZIPs of the block and
 markup plugins are checked only against their published files, by
-`test-plugin-blocks.py` and `test-plugin-markup.py`, not installed. Installing
-over an older version (migration) remains unproven rather than borrowing the
-narrower example or compiler jobs.
+`test-plugin-blocks.py` and `test-plugin-markup.py`, not installed.
+`scripts/examples/test-first-vertical.py` uploads the next version of Recipe
+Cards over the old one, and the old one back. A change of what a site has
+stored (migration) remains unproven.
 
 | Surface | Current evidence | Current limit |
 | --- | --- | --- |
 | `compiler-adapter` | Typed generic PHP IR/printer fixtures, an ordinary-Haxe → custom Reflaxe driver → mapped PHP → native PHP tracer, a typed semantic matrix with a stock-Haxe/PHP numeric-control-flow differential, clean package consumer, WordPress emitter fixtures, and bounded contract/output adapters | The real driver path admits only the matrix’s exact records; runtime/stdlib breadth and official Haxe target qualification remain unproved |
 | `wordpress-runtime-abi` | Exact PHP lanes plus clean WordPress 7.0/MySQL/MariaDB activation, hook, filter, REST, block, reflection, reference, and error observations | No general WordPress compatibility, version range, theme, full-site, or production claim |
-| `package-install` | Deterministic internal compiler/plugin packages, ownership replay, two generated showcase plugins installed on WordPress, and the REST plugin's `wphx build` ZIP installed through WordPress 7.0's `Plugin_Upgrader` (PclZip and ZipArchive), activated, deactivated, and deleted; block and markup plugin ZIPs compared with their published files | No public SDK package, theme/full-site package, upgrade matrix, SBOM, notices, or release proof |
+| `package-install` | Deterministic internal compiler/plugin packages, ownership replay, two generated showcase plugins installed on WordPress, and the REST plugin's `wphx build` ZIP installed through WordPress 7.0's `Plugin_Upgrader` (PclZip and ZipArchive), activated, deactivated, and deleted; Recipe Cards updated and rolled back on the upload screen; block and markup plugin ZIPs compared with their published files | No public SDK package, theme/full-site package, upgrade matrix, SBOM, notices, or release proof |
 | `gutenberg-browser` | Strict Genes output, real Gutenberg editor and data registry, compact Chromium flows, accessibility, focus, and fatal-error checks | No general Gutenberg, Interactivity API, browser matrix, or production claim |
 | `migration-downstream` | Profile/generated-output mutations, static-block migration, and bounded adoption/downstream fixtures | No production adoption generator, real provider portfolio, or broad downstream compatibility |
 
