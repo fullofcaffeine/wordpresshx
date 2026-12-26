@@ -17,7 +17,7 @@ class PluginProjectBuild {
 	static inline final UNCHANGED = "unchanged: the plugin files, ZIP, plan and emission record are the live generation's bytes, so nothing was written";
 
 	public static function finish(context:ProjectContext, plan:PluginPlan, events:CliEventStream, mode:String, buildId:String, publish:Bool, dryRun:Bool,
-			generation:Int, development:Bool):Null<ProjectBuildResult> {
+			generation:Int, development:Bool):Null<Void->ProjectBuildResult> {
 		final editor = PluginCompilationRegistry.editor(context.bootstrap.root);
 		try {
 			final result = run(context, plan, editor, events, mode, buildId, publish, dryRun, generation, development);
@@ -33,7 +33,7 @@ class PluginProjectBuild {
 	}
 
 	static function run(context:ProjectContext, plan:PluginPlan, editor:Null<PluginEditorCompilation>, events:CliEventStream, mode:String, buildId:String,
-			publish:Bool, dryRun:Bool, generation:Int, development:Bool):Null<ProjectBuildResult> {
+			publish:Bool, dryRun:Bool, generation:Int, development:Bool):Null<Void->ProjectBuildResult> {
 		final payload = () -> CliJson.object(["mode" => CliJson.text(mode), "buildId" => CliJson.text(buildId)]);
 		final reason = (text:String) -> CliJson.object([
 			"mode" => CliJson.text(mode),
@@ -135,53 +135,55 @@ class PluginProjectBuild {
 			events.stageSkipped(ProjectBuild.STAGES[7], "check validates the complete plugin generation without publication authority", mode);
 			return null;
 		}
-		events.stageStarted(ProjectBuild.STAGES[7], payload());
-		// Only a `wphx dev` rebuild compares with the live generation: its first
-		// build, `wphx build` and `check` publish as before.
-		final change = mode == "rebuild" ? PluginBuildPublisher.compareWithLive(context, emission) : PluginFilesChanged;
-		switch change {
-			case Unchanged(liveDigest):
-				if (quality != null) {
-					PluginPhpQuality.remember(context, quality);
-				}
-				events.stageCompleted(ProjectBuild.STAGES[7], reason(UNCHANGED));
-				events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
-					"mode" => CliJson.text(mode),
-					"buildId" => CliJson.text(buildId),
-					"fingerprint" => CliJson.text(context.fingerprint()),
-					"generation" => CliJson.number(generation),
-					"manifestDigest" => CliJson.text(liveDigest),
-					"reason" => CliJson.text("unchanged")
-				]));
-				return {
-					manifestDigest: liveDigest,
-					outcome: "unchanged",
-					reload: false,
-					deferredQuality: deferredQuality,
-					phpStage: phpStage,
-					commentBlind: true
-				};
-			case _:
-		}
-		final publication = PluginBuildPublisher.publish(context, emission, quality);
-		if (quality != null) {
-			PluginPhpQuality.remember(context, quality);
-		}
-		events.stageCompleted(ProjectBuild.STAGES[7], reason(publication.outcome));
-		events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
-			"mode" => CliJson.text(mode),
-			"buildId" => CliJson.text(buildId),
-			"fingerprint" => CliJson.text(context.fingerprint()),
-			"generation" => CliJson.number(generation),
-			"manifestDigest" => CliJson.text(publication.manifestDigest)
-		]));
-		return {
-			manifestDigest: publication.manifestDigest,
-			outcome: publication.outcome,
-			reload: change.match(PluginFilesChanged),
-			deferredQuality: deferredQuality,
-			phpStage: phpStage,
-			commentBlind: true
+		return () -> {
+			events.stageStarted(ProjectBuild.STAGES[7], payload());
+			// Only a `wphx dev` rebuild compares with the live generation: its first
+			// build, `wphx build` and `check` publish as before.
+			final change = mode == "rebuild" ? PluginBuildPublisher.compareWithLive(context, emission) : PluginFilesChanged;
+			switch change {
+				case Unchanged(liveDigest):
+					if (quality != null) {
+						PluginPhpQuality.remember(context, quality);
+					}
+					events.stageCompleted(ProjectBuild.STAGES[7], reason(UNCHANGED));
+					events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
+						"mode" => CliJson.text(mode),
+						"buildId" => CliJson.text(buildId),
+						"fingerprint" => CliJson.text(context.fingerprint()),
+						"generation" => CliJson.number(generation),
+						"manifestDigest" => CliJson.text(liveDigest),
+						"reason" => CliJson.text("unchanged")
+					]));
+					return {
+						manifestDigest: liveDigest,
+						outcome: "unchanged",
+						reload: false,
+						deferredQuality: deferredQuality,
+						phpStage: phpStage,
+						commentBlind: true
+					};
+				case _:
+			}
+			final publication = PluginBuildPublisher.publish(context, emission, quality);
+			if (quality != null) {
+				PluginPhpQuality.remember(context, quality);
+			}
+			events.stageCompleted(ProjectBuild.STAGES[7], reason(publication.outcome));
+			events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
+				"mode" => CliJson.text(mode),
+				"buildId" => CliJson.text(buildId),
+				"fingerprint" => CliJson.text(context.fingerprint()),
+				"generation" => CliJson.number(generation),
+				"manifestDigest" => CliJson.text(publication.manifestDigest)
+			]));
+			return {
+				manifestDigest: publication.manifestDigest,
+				outcome: publication.outcome,
+				reload: change.match(PluginFilesChanged),
+				deferredQuality: deferredQuality,
+				phpStage: phpStage,
+				commentBlind: true
+			};
 		};
 	}
 
