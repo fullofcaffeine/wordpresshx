@@ -326,6 +326,9 @@ jobs:
       - name: Check Haxe formatting
         if: matrix.lane == 'compiler'
         run: bash scripts/lint/hx-format-guard.sh
+      - name: Test that the commit hook keeps markup that the formatter breaks
+        if: matrix.lane == 'compiler'
+        run: bash scripts/lint/test-format-haxe-files.sh
       - name: Type the ADR-016 Haxe-only project contract
         if: matrix.lane == 'compiler'
         working-directory: fixtures/project-cli/project

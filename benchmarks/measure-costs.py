@@ -7,8 +7,9 @@
     python3 benchmarks/measure-costs.py --self-test                        # the limits can fail
 
 benchmarks/measure-costs.sh builds both ZIPs and runs it. <haxe.zip> is the
-one that `wphx build` writes for examples/first-vertical, <twin.zip> the one
-that benchmarks/build-twin.sh writes.
+one that `wphx build` writes for the project of
+benchmarks/copy-haxe-project.sh, <twin.zip> the one that
+benchmarks/build-twin.sh writes.
 
 Sizes come from the two ZIPs. The rest comes from one WordPress 7.0 site
 (docker/wordpress/compose.yml, with WP_DEBUG off and PHP's opcode cache on, as
@@ -16,9 +17,9 @@ on a live site) that holds both plugins. The must-use plugin
 measure-costs-probe.php makes one of them active for each request, so both
 serve the same posts from the same database, and requests can alternate.
 
-Both plugins must first answer every measured page with the same bytes, but
-for the differences that `comparable` names; otherwise the numbers would
-compare different work, and the script fails.
+Both plugins must first answer every measured page, and every other route in
+ROUTES, with the same bytes, but for the differences that `comparable` names;
+otherwise the numbers would compare different work, and the script fails.
 
 The counts must be the same in five requests in a row. Then the Haxe build's
 numbers must stay within LIMITS. There is no limit on time or memory.
@@ -64,9 +65,23 @@ PAGES = {
     "unrelated": "Public page without the plugin's blocks",
 }
 
+# The other routes, which are compared but not measured: who asks, the route, and the status that both must answer.
+# start() adds posts/{id} for a published post.
+ROUTES = (
+    ("visitor", "/recipe-cards/v1/convert/250", 200),
+    ("visitor", "/recipe-cards/v1/convert/2147483648", 400),
+    ("visitor", "/recipe-cards/v1/convert/abc", 404),
+    ("visitor", "/recipe-cards/v1/card", 200),
+    ("visitor", "/recipe-cards/v1/kitchen", 401),
+    ("visitor", "/recipe-cards/v1/drafts", 401),
+    ("admin", "/recipe-cards/v1/kitchen", 200),
+    ("admin", "/recipe-cards/v1/drafts", 200),
+)
+
 # The numbers of the Haxe build that a site owner pays for, and that may grow
 # only on purpose. Each limit is about a tenth above the value of 2026-12-23,
-# room for ordinary changes of the example. Raise one in the change that needs
+# room for ordinary changes of `wphx`; the plugin itself does not change.
+# Raise one in the change that needs
 # it, and say there what the growth buys.
 LIMITS = {
     "zipBytes": (54_000, "the size of the ZIP that a site owner uploads", "bytes"),
@@ -182,6 +197,7 @@ class Measurement:
             "admin": (self.admin, self.first_vertical.SETTINGS_PAGE),
             "unrelated": (self.visitor, unrelated),
         }
+        self.routes = (*ROUTES, ("visitor", f"/recipe-cards/v1/posts/{unrelated.removeprefix('/?p=')}", 200))
 
     def publish(self, title: str, content: str) -> str:
         status, post = self.admin.rest("POST", "/wp/v2/posts", {"title": title, "status": "publish", "content": content})
@@ -208,6 +224,14 @@ class Measurement:
             if haxe != twin:
                 lines = difflib.unified_diff(twin.splitlines(), haxe.splitlines(), "twin", "haxe", n=0, lineterm="")
                 raise SystemExit(f"the two plugins do not answer {page} alike, so their costs cannot be compared:\n" + "\n".join(line[:1500] for line in lines))
+        for who, route, expected in self.routes:
+            session = {"visitor": self.visitor, "admin": self.admin}[who]
+            answers = []
+            for variant in VARIANTS:
+                session.cookies["costs"] = f"{variant}..route"
+                answers.append(session.rest("GET", route))
+            if answers[0] != answers[1] or answers[0][0] != expected:
+                raise SystemExit(f"the two plugins do not both answer {who} GET {route} with {expected} and the same body: haxe {answers[0]!r}, twin {answers[1]!r}")
         if 'class="recipe-card ' not in self.get("haxe", "block") or "latest-recipes__item" not in self.get("haxe", "block"):
             raise SystemExit("the page with the blocks does not show them")
 

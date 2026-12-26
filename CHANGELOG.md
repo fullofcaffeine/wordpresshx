@@ -243,6 +243,9 @@ All notable project changes will be recorded here once versioning policy is acce
 - A plugin or theme loads each PHP class of its server HXX when a request first
   uses it, not on every request. A public page without the blocks of the
   example plugin Recipe Cards loads 12 of its PHP files; before, 16.
+- The [benchmark](benchmarks/README.md) of Recipe Cards against a hand-written PHP and JavaScript plugin measures
+  its own copy of the source, `benchmarks/recipe-cards-haxe`, so the example can grow and the published numbers keep
+  comparing the same behavior. The copy builds to the same ZIP as the example did, byte for byte.
 - A theme, or a plugin with only blocks and markup, that uses `toUpperCase` or
   `toLowerCase` says so on a site without PHP's mbstring extension. Before, the
   first such call stopped the page with an error.
@@ -307,6 +310,8 @@ All notable project changes will be recorded here once versioning policy is acce
   `{first: Posts.find(Post, id), title: "Shelf"}`, also when the editor calls a route of the same class. Before, the
   build stopped with `Invalid_argument("List.map2")` and no position. Haxe itself still stops so at a `throw` that you
   write as a value in an object; the error now names the function and what to write.
+- The commit hook no longer commits Haxe that Haxe Formatter 1.18.0 broke. A file whose markup the formatter would
+  take apart stays as its author wrote it, and the commit stops and names the form to write.
 
 ### Release status
 
