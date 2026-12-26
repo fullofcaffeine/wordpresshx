@@ -14,8 +14,8 @@ docs/quick-start.md names (Node, Lix, PHP, curl).
    license text is in third-party-licenses.txt, by the list in OWNERS. After the install its folder is read-only, as npm's global folder
    is for most users of a shared computer, and nothing may change in it.
 2. Before `wphx setup`, `wphx new` makes a project and names the command, and
-   `wphx build` stops with WPHX1201, which names it too. Neither downloads
-   anything.
+   `wphx build` stops with WPHX1201, which names it too. `wphx doctor` names
+   each tool that is missing. None of them downloads anything.
 3. `wphx setup` names every program that is missing. When npm's registry does
    not answer, it ends with WPHX1202 and leaves no half-filled folder.
 4. After a `wphx setup` that was killed while npm ran, wphx does not take the
@@ -23,6 +23,8 @@ docs/quick-start.md names (Node, Lix, PHP, curl).
    installs the tools, also with Composer settings of the user that would leave
    the PHP checks out. A run after that calls no program that downloads. When a
    Haxe library is missing, as after an update of wphx, a build stops too.
+   `wphx doctor` then names each tool's folder, and one that no tool of this
+   wphx uses.
 5. Recipe Cards, a new plugin and a new theme, built with the package and with
    the checkout's wphx, have the same files in build/ and dist/, byte for byte;
    the plugin and theme ZIPs are among them.
@@ -235,7 +237,12 @@ def check(scratch: Path, dev_site: bool) -> None:
     projects = make_projects(scratch / "package", wphx, environment, "wphx: run `wphx setup` before the first build")
     output = run([*wphx, "build"], projects[1], environment, expected=7)
     assert "WPHX1201 [configuration]: the tools that a build runs are not installed" in output and "Run `wphx setup`." in output, output
-    assert not tools.exists() and not haxe.exists() and not (projects[1] / "dist").exists()
+    output = run([*wphx, "doctor"], projects[1], environment, expected=7)
+    for name in ("haxe", "bundler", "php-checks"):
+        assert f"✗ setup.{name}: not installed in {home}" in output, output
+    assert "✗ compiler.haxe: not run before wphx setup" in output and "fix: Run `wphx setup`." in output, output
+    # `lix --version` makes empty folders.
+    assert not tools.exists() and not list(haxe.glob("*")) and not (projects[1] / "dist").exists()
     print("✓ before wphx setup, wphx names the command and downloads nothing", flush=True)
 
     few = scratch / "few-programs"
@@ -269,6 +276,17 @@ def check(scratch: Path, dev_site: bool) -> None:
     output = run([*wphx, "build"], projects[1], environment, expected=7)
     assert "WPHX1201 [configuration]" in output, output
     (libraries / "elsewhere").rename(libraries / "tink_hxx")
+    output = run([*wphx, "doctor"], projects[1], environment)
+    assert "Doctor: passed" in output and "setup.other-folders" not in output, output
+    for name, folder in (("haxe", haxe.parent), *((path.name.rpartition("-")[0], path) for path in tools.iterdir())):
+        assert f"✓ setup.{name}: in {folder}" in output, output
+    older = tools / "bundler-0000000000000000"
+    older.mkdir()
+    output = run([*wphx, "doctor"], projects[1], environment)
+    assert f"✓ setup.other-folders: {older}\n" in output, output
+    output = run([*wphx, "doctor", "--json"], projects[1], environment)
+    assert '"setup.other-folders"' in output and str(home) not in output, output
+    older.rmdir()
     print("✓ wphx setup installs the tools, and downloads nothing again", flush=True)
 
     checkout = make_projects(scratch / "checkout", ["node", str(CHECKOUT)], own)

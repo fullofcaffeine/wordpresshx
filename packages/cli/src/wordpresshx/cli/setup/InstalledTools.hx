@@ -10,6 +10,13 @@ import wordpresshx.cli.project.LixHaxeBinary;
 import wordpresshx.cli.project.PluginEditorBuild;
 import wordpresshx.cli.project.PluginPhpQuality;
 
+/** One of the tools that `wphx setup` installs. */
+typedef InstalledTool = {
+	final name:String;
+	final folder:String;
+	final installed:Bool;
+}
+
 /**
 	Where the programs of other projects are that a build runs, and that the
 	npm package of wphx does not contain: the bundler of WordPress with its npm
@@ -28,6 +35,9 @@ import wordpresshx.cli.project.PluginPhpQuality;
 **/
 class InstalledTools {
 	static inline final BUNDLER = "packages/gutenberg/build-tooling";
+
+	/** The name of Haxe and its libraries in `state`. */
+	public static inline final HAXE = "haxe";
 
 	/** The folders of the SDK in which a build runs `haxe`: each pins its Haxe version and libraries for Lix. */
 	public static final HAXE_SCOPES = ["packages/gutenberg", "packages/hxx"];
@@ -113,6 +123,36 @@ class InstalledTools {
 		return true;
 	}
 
+	/**
+		For `wphx doctor`: what `wphx setup` installs for this wphx, each with
+		its folder and whether it is there. Empty when the tools are beside
+		this wphx, which the build script of the repository puts there.
+	**/
+	public static function state():Array<InstalledTool> {
+		final sdk = PluginEditorBuild.exposedSdk();
+		final bundler = sdk == null ? null : bundlerToInstall(sdk);
+		final phpChecks = phpChecksToInstall();
+		final tools:Array<InstalledTool> = [];
+		if (sdk != null && bundler != null) {
+			tools.push({name: HAXE, folder: LixHaxeBinary.haxeRoot(), installed: haxeIsInstalled(sdk)});
+			tools.push({name: "bundler", folder: bundler, installed: Fs.existsSync(bundler)});
+		}
+		if (phpChecks != null) {
+			tools.push({name: "php-checks", folder: phpChecks, installed: Fs.existsSync(phpChecks)});
+		}
+		return tools;
+	}
+
+	/** The folders of tools that other versions of wphx installed, and `wphx setup` runs that were stopped. */
+	public static function otherFolders():Array<String> {
+		final own = [for (tool in state()) tool.folder];
+		final all = toolsFolder();
+		return own.length == 0 || !Fs.existsSync(all) ? [] : [
+			for (name in Fs.readdirSync(all))
+				if (own.indexOf(Path.join(all, name)) < 0) Path.join(all, name)
+		];
+	}
+
 	/** Where `wphx setup` puts the bundler, or null when it is beside this wphx. */
 	public static function bundlerToInstall(sdk:String):Null<String> {
 		return Fs.existsSync(Path.join(bundlerSource(sdk), "node_modules")) ? null : bundlerFolder(sdk);
@@ -147,10 +187,14 @@ class InstalledTools {
 
 	static function folder(name:String, sha256:String):String {
 		final nodeProcess = NodeGlobals.process();
-		final configured = nodeProcess.env.get("XDG_CACHE_HOME");
-		final cache = configured != null && Path.isAbsolute(configured) ? configured : Path.join(Os.homedir(), ".cache");
 		final digest = Sha256Digest.ofText([sha256, nodeProcess.platform, nodeProcess.arch].join("\n"));
-		return Path.join(cache, "wordpress-hx", "tools", name + "-" + digest.substr(0, 16));
+		return Path.join(toolsFolder(), name + "-" + digest.substr(0, 16));
+	}
+
+	static function toolsFolder():String {
+		final configured = NodeGlobals.process().env.get("XDG_CACHE_HOME");
+		final cache = configured != null && Path.isAbsolute(configured) ? configured : Path.join(Os.homedir(), ".cache");
+		return Path.join(cache, "wordpress-hx", "tools");
 	}
 
 	static function missing():CliFailure {

@@ -8,6 +8,7 @@ import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
+import wordpresshx.cli.setup.InstalledTools;
 
 typedef DoctorResult = {
 	final report:JsonValue;
@@ -44,9 +45,11 @@ typedef DoctorCheck = {
 	has changed (see `toolKey`). `wphx build`, `check` and `doctor` inspect
 	once per process anyway; `wphx dev` inspects before every build, and
 	runs the tools again after a change to `.haxerc`, the project lock, or
-	one of the three tools. The owned-file check runs every time.
+	one of the three tools. The owned-file check runs every time, and so does
+	the look for the folders of `wphx setup` (InstalledTools).
 **/
 class Doctor {
+	static inline final RUN_SETUP = "Run `wphx setup`.";
 	static final LIX_CLI_BY_PACKAGE:Map<String, String> = ["15.12.4" => "15.12.2"];
 
 	/** The tool checks of the last passing diagnosis of this process, with the `toolKey` they were made under. */
@@ -67,6 +70,17 @@ class Doctor {
 			tools.checks;
 		};
 		var passed = [for (check in checks) if (check.status == "failed") check].length == 0;
+
+		for (tool in InstalledTools.state()) {
+			checks.push(check("setup." + tool.name, "installed by wphx setup", (tool.installed ? "in " : "not installed in ") + tool.folder,
+				tool.installed ? "passed" : "failed", tool.installed ? "No action required." : RUN_SETUP));
+			passed = passed && tool.installed;
+		}
+		final others = InstalledTools.otherFolders();
+		if (others.length > 0) {
+			checks.push(check("setup.other-folders", "tools of other wphx versions, or none", others.join(", "), "passed",
+				"Delete them when you use no other version of wphx."));
+		}
 
 		try {
 			final manifest = OwnershipPreflight.inspect(context);
@@ -102,8 +116,14 @@ class Doctor {
 		final nodeActual:String = Syntax.code("process.versions.node");
 		checks.push(tested("runtime.node", "Node", SupportedToolchain.NODE, nodeActual));
 		final haxeExpected = version(components, "compiler.haxe");
-		final haxeActual = CompilerRunner.version("haxe");
-		passed = add(checks, "compiler.haxe", haxeExpected, haxeActual, "Restore the project-local Haxe 4.3.7/Lix scope.") && passed;
+		if (InstalledTools.setupIsDue()) {
+			// Lix would download Haxe now, without a word.
+			checks.push(check("compiler.haxe", haxeExpected, "not run before wphx setup", "failed", RUN_SETUP));
+			passed = false;
+		} else {
+			passed = add(checks, "compiler.haxe", haxeExpected, CompilerRunner.version("haxe"), "Restore the project-local Haxe 4.3.7/Lix scope.")
+				&& passed;
+		}
 		final npmActual = CompilerRunner.version("npm");
 		if (npmActual == null) {
 			checks.push(check("tool.npm", SupportedToolchain.range(SupportedToolchain.NPM), "not found", "failed",
