@@ -447,7 +447,7 @@ jobs:
       - name: Run the README quick start
         if: matrix.lane == 'cli'
         run: bash scripts/examples/test-quick-start.sh
-      - name: Check the help, the errors about a command line and the output of wphx new
+      - name: Check the help, the errors about a command line, the output of wphx new and wphx lock
         if: matrix.lane == 'cli'
         run: python3 packages/cli/scripts/test-command-line.py "$PWD/packages/cli/build/wphx.js"
       - name: Check the results and exit statuses of wphx test

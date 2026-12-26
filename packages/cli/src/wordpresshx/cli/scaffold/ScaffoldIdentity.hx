@@ -3,6 +3,9 @@ package wordpresshx.cli.scaffold;
 import wordpresshx.cli.CliFailure;
 
 class ScaffoldIdentity {
+	/** The one WordPress version that this wphx knows: WordPress 7.0. */
+	public static inline final PROFILE = "wp70-release";
+
 	static final SLUG = ~/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 	static final RESERVED = [
 		"abstract",
@@ -64,7 +67,7 @@ class ScaffoldIdentity {
 	}
 
 	public static function profile(value:String):String {
-		if (value != "wp70-release") {
+		if (value != PROFILE) {
 			throw new CliFailure("WPHX3004", "site scaffolding currently supports only the exact wp70-release profile", 2, "scaffold-plan", null, [
 				"Use --profile wp70-release; other profiles need their own complete consumer evidence."
 			]);

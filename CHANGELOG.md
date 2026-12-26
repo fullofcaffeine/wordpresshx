@@ -6,6 +6,11 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Added
 
+- `wphx lock` accepts a changed `wordpress-hx.json`, or another version of
+  `wphx`: it writes the project lock again and says which tools change. Before,
+  any edit of `wordpress-hx.json` made every command refuse the project, and no
+  command could repair it. A project whose lock comes from a `wphx` with other
+  tools is now refused (`WPHX1019`) until its author runs the command.
 - `wphx <command> --help` shows what a command does and its options, and a
   mistyped command or option gets a suggestion. `wphx new` says what to do next
   in place of a list of checksums, and the README of a new project is in plain
@@ -342,8 +347,7 @@ All notable project changes will be recorded here once versioning policy is acce
   wphx refuse it. New projects do not name `@wordpress-hx/cli`, which is not published, and the project lock no
   longer holds the SHA-256 of the two files. An existing project still builds: to use npm in it, delete the
   `@wordpress-hx/cli` line from its `package.json`.
-- The errors about a damaged project lock, a missing project file and `--profile` no longer name a lock command
-  that wphx does not have.
+- The errors about a missing project file and `--profile` no longer name a command that wphx does not have.
 - `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
   libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
   with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin is gone too.

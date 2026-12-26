@@ -468,7 +468,6 @@ def validate_lock(
     for field in ("manifest", "lockfile"):
         record = package_graph[field]
         assert isinstance(record, dict)
-        # A lock from before wordpresshx-khj.1.193 also has the file's sha256, which nothing compares.
         if validate_path(str(record["path"]), f"project lock {field}") != package_manager[field]:
             raise ContractError(f"project lock {field} path mismatch")
     if package_graph["lifecycleScriptsAllowed"] is not False:
@@ -2389,12 +2388,6 @@ def main() -> None:
 
     validate_config(config, validators["project"], PROJECT_ROOT)
     validate_lock(lock, validators["lock"], config)
-    # A lock from before wordpresshx-khj.1.193, whose files have changed since.
-    older = clone_and_mutate(
-        lock,
-        lambda value: [value["packageGraph"][field].update({"sha256": "f" * 64}) for field in ("manifest", "lockfile")],
-    )
-    validate_lock(reseal_lock_document(older), validators["lock"], config)
     validate_effective(effective, validators["effective"], config, lock, PROJECT_ROOT)
     validate_events(dry_events, validators["event"])
     validate_events(dev_events, validators["event"])

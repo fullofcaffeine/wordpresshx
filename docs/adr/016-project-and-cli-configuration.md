@@ -190,6 +190,20 @@ The exceptions to the license rule are in `package.json` too
 that belongs to the author; an exception in `wordpress-hx.json` would need a
 new project lock, which no command can write.
 
+Amended 2026-12-26 (`wordpresshx-g8.1.13`): `wphx lock` exists. Every value in
+the lock follows from `wordpress-hx.json` and the `wphx` that writes it, so a
+lock is current when it has exactly the bytes that this `wphx` would write.
+`check`, `build`, `test`, `dev`, `doctor` and `generated-output` refuse any
+other lock with `WPHX1019`, and say whether the configuration changed, another
+`wphx` with other tools wrote it, or the file is damaged. Before, an edit of
+`wordpress-hx.json` locked a project out for good, and a newer `wphx` built
+with its own compilers while the records still named the old ones. `wphx lock`
+writes the lock, `.wphx/bootstrap/project.hxml` and `.haxerc`. It needs no
+valid old lock and no network, and names each tool that changes. So a project
+moves to other tools only when its author runs the command and commits the
+result. A lock with the SHA-256 of the two npm files no longer loads until
+then. `wphx upgrade` and `wphx profile use` still do not exist.
+
 `build`, `check`, and `dev` consume an already installed exact graph and perform
 no implicit network resolution. Networked resolution belongs to explicit
 `new`, `init`, `lock`, or `upgrade` work, produces a reviewable lock diff, and
