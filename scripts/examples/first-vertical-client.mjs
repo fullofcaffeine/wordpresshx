@@ -12,14 +12,22 @@ const refused = { name: "RestError", kind: "wordpress", status: 401, code: "rest
 
 if (plugin === "recipe-cards") {
   assert.deepEqual(await visitor.request("GET /convert/{grams}", { grams: 250 }), { grams: 250, ounces: 9 });
-  await assert.rejects(visitor.request("GET /kitchen"), refused);
-  assert.deepEqual(await user.request("GET /kitchen"), { open: true });
-  assert.equal(await visitor.request("GET /posts/{id}", { id: 99999999 }), null);
   await assert.rejects(visitor.request("GET /convert/{grams}", { grams: 2147483648 }), { kind: "wordpress", status: 400, code: "rest_invalid_param" });
-  // One of the seeded titles: a text is as WordPress stores it.
-  const { posts } = await visitor.request("GET /latest");
-  assert.equal(posts.find((post) => post.title.includes("syrup"))?.title, 'Recipe: Lemon <em>pancakes</em> & "syrup"');
-  assert.ok(posts.every((post) => post.status === "publish"));
+  // Two of the recipes that first-vertical-wordpress.php stores have this course. A name is as WordPress stores it.
+  const recipes = await visitor.request("GET /recipes", { course: "breakfast-brunch" });
+  assert.deepEqual(recipes.map(({ dish, minutes, servings, vegetarian }) => ({ dish, minutes, servings, vegetarian })), [
+    { dish: 'Lemon <em>pancakes</em> & "syrup"', minutes: 35, servings: 4, vegetarian: true },
+    { dish: "Waffles for two", minutes: 25, servings: 2, vegetarian: false },
+  ]);
+  assert.ok((await visitor.request("GET /recipes")).length > recipes.length);
+  assert.deepEqual(await visitor.request("GET /recipes/{id}", { id: recipes[1].id }), recipes[1]);
+  assert.equal(await user.request("GET /recipes/{id}", { id: 99999999 }), null);
+  // A correction, and back. The waffles take 25 minutes and serve 2, and a field that is left out stays.
+  const waffles = recipes[1];
+  await assert.rejects(visitor.request("PATCH /recipes/{id}", { id: waffles.id, minutes: 5 }), refused);
+  assert.deepEqual(await user.request("PATCH /recipes/{id}", { id: waffles.id, minutes: 30 }), { ...waffles, minutes: 30 });
+  assert.deepEqual(await user.request("PATCH /recipes/{id}", { id: waffles.id, minutes: 25 }), waffles);
+  assert.equal(await user.request("PATCH /recipes/{id}", { id: 99999999, minutes: 5 }), null);
 } else {
   const booking = { id: 7, name: "Zoë & Ada", places: 2 };
   await assert.rejects(visitor.request("POST /workshops/{id}/bookings", booking), refused);

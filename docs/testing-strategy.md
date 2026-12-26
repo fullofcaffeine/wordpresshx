@@ -508,15 +508,18 @@ examples' runtime claim. Todo Studio remains a planned Tier A flagship; the
 in-memory data-store lab cannot borrow that claim.
 The first-vertical plugin (`examples/first-vertical`) is a Tier B capability
 showcase: `bash scripts/examples/test-first-vertical.sh` builds it with
-`wphx build`, installs its ZIP in exact WordPress 7.0, and checks its hooks,
-routes, settings page, and block in the editor and on the front end. It then
+`wphx build`, installs its ZIP in exact WordPress 7.0, and checks its post type
+and taxonomy, hooks, routes, settings page, and blocks, in the editor and on the
+front end, for five kinds of user. Its one route that writes is checked for who
+may correct which recipe, and for bodies that it must refuse without a change in
+the database. It then
 installs the same ZIP in WordPress 7.0 on PHP 7.4.33, the PHP floor of the
 generated header, repeats the checks over HTTP and the removal there, and
 fails on any message in PHP's log or output outside a page; three changed
 copies of the ZIP show that it does fail. The editor and the translation are
 not repeated on PHP 7.4. On both PHP versions it also sends hostile requests:
-the URL of each PHP file of the plugin, hostile and mistyped block attributes,
-and a changed settings form. On PHP 7.4 a copy of the ZIP without the
+the URL of each PHP file of the plugin, a recipe whose name is markup, a mistyped
+block attribute, and a changed settings form. On PHP 7.4 a copy of the ZIP without the
 protections shows that each of these checks fails. `SECURITY.md` lists which
 test covers each trust boundary. `python3 scripts/examples/test-first-vertical.py
 --php-floor <recipe-cards.zip>` runs only that part.
@@ -584,7 +587,7 @@ for it fails.
 | --- | --- | --- |
 | Admin page (`AdminPage.of`) | `plugins-rest-settings`, `test-plugin-admin-page.py` | all of the above, in the page's body |
 | Settings page, with its intro and the plugin's notices | `plugins-rest-settings`, `test-plugin-settings.py` | axe and the keyboard. "Settings saved." is WordPress's notice and has no role |
-| Blocks of Recipe Cards: the edit views in the editor, inserted with the slash command, and the public pages | `examples`, `first-vertical-accessibility-playwright.mjs` | axe and the keyboard. The panels that WordPress shows for a block's `supports` are not checked, and axe cannot decide the contrast inside the editor's canvas |
+| Recipe Cards: the edit views of its blocks in the editor, inserted with the slash command, the panel of a recipe's fields, and the public pages | `examples`, `first-vertical-accessibility-playwright.mjs` | axe and the keyboard. The panels that WordPress shows for a block's `supports` are not checked, and axe cannot decide the contrast inside the editor's canvas |
 | Editor sidebars of two examples | `examples`, `test-editor-examples.py` | axe and the keyboard, in the sidebar |
 | Meta panels | `plugins-supports`, `test-plugin-meta-panel.py` | axe and the keyboard, in the panels |
 | Haxe theme | `scaffold-theme`, `theme-playwright.mjs` | axe on the whole home page and one post; the skip link and the landmarks |

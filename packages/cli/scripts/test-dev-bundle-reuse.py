@@ -255,7 +255,7 @@ class BundleChecks(warm_editor.DevChecks):
             edit(source / "Site.hx", "\t\t\tBlocks.dynamicBlock(LatestRecipes, {", CARD_STYLE)
 
         def use_helper() -> None:
-            edit(view, "Latest recipes: {", "{Outside.label()}: {")
+            edit(view, "{tr('Latest recipes: ${attributes.count}')}", "{Outside.label()}: {attributes.count}")
             path = json.dumps(str(outside / "label"))
             with view.open("a", encoding="utf-8") as file:
                 file.write(f'\n@:jsRequire({path})\nextern class Outside {{\n\tstatic function label():String;\n}}\n')
@@ -273,6 +273,8 @@ class BundleChecks(warm_editor.DevChecks):
         def append(relative: str, text: str):
             return with_save(lambda: rewrite(tooling / relative, (tooling / relative).read_text(encoding="utf-8") + text))
 
+        # The example's panel is a second script: without it, the sidebar of step 31 adds the first one.
+        edit(source / "Site.hx", warm_editor.PANEL_ENTRY, "\n")
         if part == 1:
             helper.write_text('export const label = () => "outside 1";\n', encoding="utf-8")
         else:
