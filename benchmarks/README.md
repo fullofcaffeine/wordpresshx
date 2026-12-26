@@ -367,6 +367,7 @@ python3 benchmarks/count-density.py           # the tables below
 python3 benchmarks/count-density.py --files   # also each file, part and exclusion
 python3 benchmarks/count-density.py --scope   # the code-one-side-has tables above
 python3 benchmarks/count-density.py --json
+python3 benchmarks/count-density.py --model-tokens   # needs: python3 -m pip install tiktoken
 python3 benchmarks/count-density.py --self-test
 ```
 
@@ -515,6 +516,46 @@ lines.
 Of these rules, the default one is the least favorable to Haxe. We keep it so
 that the result can be compared with NextJsHx's 1.72, which used the same kind
 of token count.
+
+## What a language model reads
+
+The tokens above are names, operators and strings. A language model splits
+text in another way, and pays for each piece, indentation and comments too.
+`--model-tokens` counts the same files with o200k_base, a public tokenizer of
+OpenAI. Counted on 2026-12-26 with tiktoken 0.14.0:
+
+| Model tokens | Haxe | Twin, files | Ratio | Twin, one file | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Code as written** | **2947** | **5035** | **0.59** | **4831** | **0.61** |
+| **Code without comment lines** | **1771** | **3979** | **0.45** | **3810** | **0.46** |
+| Action and filter | 116 | 146 | 0.79 | 128 | 0.91 |
+| REST routes | 186 | 551 | 0.34 | 521 | 0.36 |
+| WordPress data API | 174 | 862 | 0.20 | 814 | 0.21 |
+| Dynamic block | 552 | 882 | 0.63 | 859 | 0.64 |
+| Block with loaded data | 376 | 498 | 0.76 | 498 | 0.76 |
+| Settings page | 232 | 901 | 0.26 | 913 | 0.25 |
+| Plugin declaration | 135 | 139 | 0.97 | 77 | 1.75 |
+| Project config | 354 | 237 | 1.49 | 237 | 1.49 |
+
+The rows below the first two leave comment lines out. The ratio is better for
+Haxe than in lexical tokens, because WordPress names are long and its PHP
+style puts each array member on its own indented line.
+
+**What this does not say:**
+
+- An agent also reads instructions. The `AGENTS.md` that `wphx new plugin`
+  writes is 5,959 tokens. The code as written is 2,088 tokens shorter than the
+  twin, so on this small plugin an agent has to read all of it three times
+  before the guide has paid for itself. The guide keeps its size when the
+  plugin grows.
+- An agent without WordPressHx can read instructions too. WordPress's
+  [agent skills](https://github.com/WordPress/agent-skills) for plugins, REST
+  routes, blocks and PHPStan were 4,453 tokens on the same day, and 10,812
+  with their reference files.
+- An agent spends most of its tokens on its own answers, on repairs and on
+  the output of tools. Nobody has measured those here.
+- Other models split text in other ways, and one small plugin is not a
+  general result.
 
 ## What the numbers mean
 
