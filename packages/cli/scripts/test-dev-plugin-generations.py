@@ -30,7 +30,10 @@ replacing `current` leaves the previous generation live and nothing behind,
 that replaced copies are removed after their retention time, that a removal
 that fails neither fails the publish nor leaves a partial copy under a name a
 later publish reuses, and that Apache serves the plugin's static files
-through the link. Run it as a user other than root, for whom a read-only
+through the link. Before that, without Docker, it checks what a browser's
+developer tools need to show Haxe: the copy's script names a source map with
+the text of the project's files, and the published plugin does not change
+(check_developer_tools). Run it as a user other than root, for whom a read-only
 folder is read-only. On the earlier wphx, which mounted
 build/wordpress/<slug> and replaced its files one at a time, most requests
 made during a publish mixed two generations or failed.
@@ -59,6 +62,7 @@ WORDPRESS_IMAGE = (
 )
 SLUG = "stand"
 CONTAINER_ROOT = "/opt/wordpresshx/plugin"
+SOURCE_MAPS = f"dist/{SLUG}-source-maps"
 PUBLISHES = 16
 # Publishes that must fail and leave the previous generation live: the step, what fails, and the plugin
 # generation that the step writes to the build folder.
@@ -161,7 +165,7 @@ class Deployer:
 
     def __init__(self, program: Path, generations: Path, project: Path, folder: str) -> None:
         self.process = subprocess.Popen(
-            ["node", str(program), "deploy", str(generations), str(project), folder, str(RETENTION_MS)],
+            ["node", str(program), "deploy", str(generations), str(project), folder, SOURCE_MAPS, str(RETENTION_MS)],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
@@ -194,6 +198,51 @@ def assert_complete(copy: Path, generation: int) -> None:
         assert (path.stat().st_mode & 0o777) == (0o755 if path.is_dir() else 0o644), path
 
 
+def check_developer_tools(program: Path, root: Path) -> None:
+    """The site's copy of a plugin with two scripts, one with a source map."""
+    project = root / "tools-project"
+    plugin = project / f"build/wordpress/{SLUG}"
+    script, extensions = "(()=>{throw 1})();", "(()=>{})();"
+    haxe = 'class Größe {\n\t// a "comment"\n}\n'
+    source_map = {
+        "version": 3, "file": "editor.js", "names": ["größe"], "mappings": "AAAA,OCAA",
+        "sources": ["wphx://_sdk/Std.hx", f"wphx://{SLUG}/src/Site.hx", f"wphx://{SLUG}/src/Gone.hx", "wphx://_packages/kit/index.js"],
+        "x_wordpresshx": {"plugin": SLUG, "script": "editor/editor.js", "version": "0" * 20},
+    }
+    files = {
+        f"build/wordpress/{SLUG}/{SLUG}.php": "<?php\n",
+        f"build/wordpress/{SLUG}/editor/editor.js": script,
+        f"build/wordpress/{SLUG}/editor/extensions.js": extensions,
+        f"{SOURCE_MAPS}/editor/editor.js.map": json.dumps(source_map) + "\n",
+        "src/Site.hx": haxe,
+    }
+    for name, text in files.items():
+        (project / name).parent.mkdir(parents=True, exist_ok=True)
+        (project / name).write_text(text, encoding="utf-8")
+    generations = project / ".wphx/runtime/site.plugin"
+    generations.parent.mkdir(parents=True)
+    deployer = Deployer(program, generations, project, f"build/wordpress/{SLUG}")
+    try:
+        first = deployer.deploy()
+        copy = generations / first
+        assert sorted(str(path.relative_to(copy)) for path in copy.rglob("*") if path.is_file()) == [
+            "editor/editor.js", "editor/editor.js.map", "editor/extensions.js", f"{SLUG}.php"], first
+        # The comment is on a line of its own, so no place in the script moves.
+        assert (copy / "editor/editor.js").read_text() == script + "\n//# sourceMappingURL=editor.js.map\n"
+        assert (copy / "editor/extensions.js").read_text() == extensions
+        shown = json.loads((copy / "editor/editor.js.map").read_text(encoding="utf-8"))
+        assert shown == {**source_map, "sourcesContent": [None, haxe, None, None], "ignoreList": [0, 3]}, shown
+        # Another text of a source is another copy, although the plugin's own files are the same.
+        (project / "src/Site.hx").write_text(haxe + "\n", encoding="utf-8")
+        assert deployer.deploy() != first
+        # The published plugin and its map are as the build wrote them.
+        for name, text in files.items():
+            assert name == "src/Site.hx" or (project / name).read_text(encoding="utf-8") == text, name
+        assert sum(path.is_file() for path in plugin.rglob("*")) == 3
+    finally:
+        deployer.close()
+
+
 def run(root: Path) -> dict[str, object]:
     program = root / "program/main.js"
     # PluginGenerations uses the compile server's session, which reaches most of wphx: the class paths of profiles/wphx.hxml.
@@ -208,6 +257,7 @@ def run(root: Path) -> dict[str, object]:
         text=True,
     )
     assert compiled.returncode == 0, "the test program does not compile:\n" + compiled.stderr
+    check_developer_tools(program, root)
     project = root / "project"
     plugin_folder = f"build/wordpress/{SLUG}"
     runtime = project / ".wphx/runtime"

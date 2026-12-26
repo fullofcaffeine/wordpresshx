@@ -1179,7 +1179,9 @@ So the site never reads `build/wordpress/<slug>/`. After the ownership
 transaction has committed, and before it asks the browser to reload, `wphx dev`
 copies the plugin folder to `.wphx/runtime/<site>.plugin/g-<digest>/`, a folder
 that it never changes afterwards. The digest covers the path and the bytes of
-each file. Then it writes the name of the copy to
+each file. The copy has two things more than the plugin: a source map beside
+each script and a comment in the script that names it, for the [browser's
+developer tools](#the-haxe-line-of-an-error-in-the-browser). Then it writes the name of the copy to
 `.wphx/runtime/<site>.plugin/current`, and replaces that file with one rename.
 The site's containers see `.wphx/runtime/<site>.plugin/` read-only at
 `/opt/wordpresshx/plugin`. In the container, `wp-content/plugins/<slug>` is a
@@ -11139,10 +11141,16 @@ The version in a script's address (`?ver=`) is made from the script's bytes. So
 Without maps, before the first build, it ends with `WPHX1300`; `WPHX1302` is an
 empty or missing file, and `WPHX1303` a map that wphx did not write.
 
-The maps are ordinary Source Map v3 files. A browser's developer tools can load
-one by hand; that they do so by themselves in `wphx dev` is planned. Errors in PHP
-are not covered: the generated PHP is readable and names its functions after
-yours.
+**In `wphx dev` you need no command.** The site's copy of the plugin tells the
+browser's developer tools where the map is, and there the map has the text of
+your Haxe and TypeScript files. So the console shows `ChartViews.hx:8:10` where it
+showed `editor.js:1:3590`, a click opens the Haxe file, and you can set a
+breakpoint in it. Code of npm packages and of WordPressHx is marked as code that
+is not yours, so the tools fold it. `build/` and the ZIP have no part of this.
+The browser reads the map only while its developer tools are open.
+
+The maps are ordinary Source Map v3 files. Errors in PHP are not covered: the
+generated PHP is readable and names its functions after yours.
 
 `packages/cli/scripts/test-warm-editor.py` requires the same maps from
 `wphx dev` as from `wphx build`. `scripts/scaffold/test-npm-packages.py` makes

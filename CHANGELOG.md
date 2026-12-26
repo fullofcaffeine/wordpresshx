@@ -8,7 +8,8 @@ All notable project changes will be recorded here once versioning policy is acce
 
 - `wphx trace <file>` shows the Haxe line of an error in the browser. Each build
   writes the source maps that it reads to `dist/<slug>-source-maps/`, beside the
-  ZIP and not in it.
+  ZIP and not in it. In the site of `wphx dev`, the browser's developer tools
+  show Haxe by themselves.
 - The npm package of `wphx` has the licence texts of the work of others in it,
   in `third-party-licenses.txt`.
 - `wphx` runs from an npm package, on a computer that has no checkout of this

@@ -39,6 +39,9 @@ scripts of a plugin (`wordpresshx-g8.4`). Where it differs from the text below:
   the script's path and its `ver=` is the version of the script's bytes, which
   WordPress puts there. No digests of files are compared. Another version fails
   with exit code 3, as an integrity failure does below.
+- The site of `wphx dev` runs a copy of the plugin whose scripts name their maps,
+  and those maps have the text of the project's files. That site is on the
+  developer's own computer and answers only there. No other build has source text.
 - The command is `wphx trace <file or ->`. The commands below, with `--index`,
   stay for the fixtures of this repository.
 
