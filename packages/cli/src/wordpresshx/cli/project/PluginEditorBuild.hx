@@ -469,8 +469,9 @@ class PluginEditorBuild {
 			for (root in context.bootstrap.sourceRoots)
 				Path.resolve(context.bootstrap.root, root)
 		];
+		// `dump-path` is where Haxe writes its notes when it crashes; without it, that is the SDK's folder.
 		final arguments = sdkArguments(sdk).concat(laneArguments(context, apiRoot, context.bootstrap.root, sourceRoots))
-			.concat(defines) // Where Haxe writes its notes when it crashes; without this, in the SDK's folder.
+			.concat(defines)
 			.concat(["-D", "dump-path=" + Path.join(root, "dump")])
 			.concat(["-D", "wordpress-hx-editor-routes=" + routes, "-js", tsxEntry]);
 		final options:ChildProcessSpawnSyncOptions = {
