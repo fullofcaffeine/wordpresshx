@@ -470,7 +470,8 @@ class PluginEditorBuild {
 				Path.resolve(context.bootstrap.root, root)
 		];
 		final arguments = sdkArguments(sdk).concat(laneArguments(context, apiRoot, context.bootstrap.root, sourceRoots))
-			.concat(defines)
+			.concat(defines) // Where Haxe writes its notes when it crashes; without this, in the SDK's folder.
+			.concat(["-D", "dump-path=" + Path.join(root, "dump")])
 			.concat(["-D", "wordpress-hx-editor-routes=" + routes, "-js", tsxEntry]);
 		final options:ChildProcessSpawnSyncOptions = {
 			cwd: Path.join(sdk, "packages/gutenberg"),
