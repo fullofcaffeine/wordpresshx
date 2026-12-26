@@ -2,6 +2,8 @@
 
 Date: 2026-12-03. Tracker: `wordpresshx-khj.2` (P4 research epic). Status: research only; nothing here is scheduled, and none of it may displace the production goal (`wordpresshx-khj`, `wordpresshx-khj.1`).
 
+> **Later report, 2026-12-26.** [A complete port of WordPress, and Playground](wordpress-port-and-playground.md) continues part B. The conclusion holds. Section 4 there corrects four points: that a second port attempt would meet the same wall, the first experiment (a block parser that is also compiled to Rust and Go), the reason of a preview without PHP on WebAssembly, and that functions such as `wpautop` are no candidates.
+
 How to read this report: **[verified]** means I read the repository file or the cited source, or ran the count myself. **[inferred]** means it is my judgment from those facts. **[unverified]** means I could not confirm it and say so.
 
 ## 1. Executive summary

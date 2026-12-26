@@ -227,6 +227,9 @@ if ('script-debug' === $command && 3 === $argc && in_array($argv[2], array('on',
         $config = str_replace($anchor, $line . $anchor, $config);
     }
     file_put_contents($path, $config);
+    // Apache's opcode cache looks for a changed file only once in this many seconds;
+    // a request before that would still run without the change.
+    sleep((int) ini_get('opcache.revalidate_freq') + 1);
     echo wp_json_encode(array('scriptDebug' => 'on' === $argv[2])), "\n";
     exit(0);
 }

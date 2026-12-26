@@ -78,7 +78,7 @@ CI scans the full Git history for secrets, and the ZIPs of the three example plu
 
 Moderate and low npm advisories do not fail CI. CI does not scan Haxe libraries for known vulnerabilities.
 
-A high or critical advisory blocks a release when the affected code ships, or when `wphx build` or `wphx dev` loads it. Any other one may stay with a written reason and a review date. [Three accepted advisories block a release today](docs/security/wp70-build-tool-advisories.md#does-an-advisory-block-a-release).
+A high or critical advisory blocks a release when the affected code ships, or when `wphx build` or `wphx dev` loads it. Any other one may stay with a written reason and a review date. [No accepted advisory blocks a release today](docs/security/wp70-build-tool-advisories.md#does-an-advisory-block-a-release).
 
 The container images (WordPress, PHP, Node, MariaDB, MySQL and Playwright) are pinned by digest and are not scanned for known vulnerabilities. They serve development and tests: CI uses them, and `wphx dev` runs WordPress and MariaDB from them on your machine. No package, plugin or theme contains one.
 

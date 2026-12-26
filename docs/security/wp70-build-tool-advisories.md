@@ -22,15 +22,13 @@ when `wphx build` or `wphx dev` loads it. Any other one may stay with a written
 reason and a review date (owner decision of 2026-12-25,
 [ADR-019](../adr/019-security-and-unsafe-boundary-governance.md)).
 
-**Three of the 17 accepted advisories block a release today**, one in
-serialize-javascript and two in domutils. `wphx` loads both packages in every
-build of an editor or block script, but never calls the affected functions.
+**None of the 14 accepted advisories blocks a release today.** Three others
+did, one in serialize-javascript and two in domutils, because `wphx` loads both
+packages in every build of an editor or block script. On 2026-12-25 the build
+tools got the fixed versions (see the overrides below).
 
 | Package | Advisory | Ships | Loaded by `wphx build` or `wphx dev` | Blocks a release |
 | --- | --- | --- | --- | --- |
-| serialize-javascript 6.0.2 | GHSA-5c6j-r48x-rmvq | no | **yes**, not called | **yes** |
-| domutils 3.2.2 | GHSA-42h4-gpjh-8xhf | no | **yes**, not called | **yes** |
-| domutils 3.2.2 | GHSA-67qx-9g9r-35qr | no | **yes**, not called | **yes** |
 | webpack-dev-middleware 5.3.4 | GHSA-g84c-rxfj-3j2c | no | no | no |
 | adm-zip 0.5.18 | GHSA-7q85-xj36-vmfc | no | no | no |
 | adm-zip 0.5.18 | GHSA-rcw4-f5rp-g42v | no | no | no |
@@ -57,17 +55,8 @@ a clone. When a package of `wphx` brings them along, check this column again.
 `wphx dev` start the same two programs from these packages: `wp-scripts build`
 for each script, and TypeScript for a project with `.ts` or `.tsx` files. The
 trace of 2026-12-25 (Node 22.22.0) logged every module that `wp-scripts build`
-loaded for a small editor script with the configuration of `wphx`.
-`@wordpress/scripts` requires copy-webpack-plugin, which requires
-serialize-javascript. It also requires cssnano, which requires svgo, css-select
-and then domutils, also when there is no CSS. The trace counted no call of
-`serialize()`, `removeSubsets()` or `getFeed()`.
-
-To remove the block, either take fixed versions or let the owner change the
-rule. serialize-javascript is fixed in 7.0.3 and domutils in 4.1.0. Both are
-outside the ranges that copy-webpack-plugin (`^6.0.0`) and css-select
-(`^3.0.1`) declare, so each needs an override and a test that the bundles stay
-the same. domutils 4 is an ES module only. Nobody has tried either yet.
+loaded for a small editor script with the configuration of `wphx`. No package
+in this table was among them.
 
 The other two lock files below are not part of `wphx`, so their advisories do
 not block a release.
@@ -125,6 +114,19 @@ The fixes:
   1.12.0, axios, body-parser, brace-expansion, browserslist, compression,
   fast-uri, follow-redirects, http-proxy-middleware, ip-address, joi, js-yaml,
   launch-editor, nanoid, node-forge, source-map-js, svgo and ws.
+- Two `overrides` of 2026-12-25 for code that every `wp-scripts build` loads.
+  Each is outside the range that its parent declares:
+  - `serialize-javascript` 7.1.5 for copy-webpack-plugin, which asks for
+    `^6.0.0`. Version 14 of that plugin asks for `^7.0.3`.
+  - `css-select` 7.0.0 for svgo, which asks for `^5.1.0`. It brings domutils
+    4.1.2; css-select 5 does not work with domutils 4. Both are ES modules,
+    which every Node version that `wphx` supports can `require()`.
+
+  With the old and the new lock, a script with a style sheet that holds an SVG
+  with selectors gave the same files, for production and development, on Node
+  22.17.0, 24.24.0 and 26.1.0. The three example plugins built to the same
+  bytes. svgo gave the same result for 1,087 SVG files, and `serialize()` for
+  a value of each common type.
 - Three `overrides`, each the same API as the version it replaces:
   - `websocket-driver` 0.8.3 for sockjs, which asks for `^0.7.4`. 0.8 keeps
     the driver API and only stops accepting the obsolete draft-75/76 handshakes
@@ -156,9 +158,9 @@ reports it.
 
 The build commands were traced on 2026-12-22 (Node 22.22.0) by logging every
 module that `wp-scripts build` and `wp-scripts plugin-zip` load. Of the
-packages then in the tables, `build` loads only serialize-javascript, and
-`plugin-zip` loads only adm-zip. domutils was added later that day; `build`
-loads it too (trace of 2026-12-25, above).
+packages in the tables, `build` loads only serialize-javascript and domutils
+(trace of 2026-12-25), which are vulnerable only in the lock file of the
+benchmark, and `plugin-zip` loads only adm-zip.
 
 ### `packages/gutenberg/build-tooling/package-lock.json`
 
@@ -171,13 +173,11 @@ build`.
 | --- | --- | --- | --- |
 | webpack-dev-middleware 5.3.4 | `@wordpress/scripts > webpack-dev-server` | GHSA-g84c-rxfj-3j2c | Part of the development server, which starts only for `wp-scripts start --hot`. Nothing here runs it. |
 | adm-zip 0.5.18 | `@wordpress/scripts` | GHSA-7q85-xj36-vmfc, GHSA-rcw4-f5rp-g42v, GHSA-j5f4-cc29-5x44, GHSA-8238-w5pm-2374, GHSA-xcpc-8h2w-3j85 | Used only by `wp-scripts plugin-zip`; `wphx build` writes its own ZIP. The advisories concern reading untrusted archives. |
-| serialize-javascript 6.0.2 | `@wordpress/scripts > copy-webpack-plugin` | GHSA-5c6j-r48x-rmvq | `wp-scripts build` loads it: copy-webpack-plugin requires it, and uses it only for the cache keys of a copy pattern that sets `transform.cache` or `transformAll`. The `@wordpress/scripts` configuration sets neither, so it is never called. |
 | markdown-it 12.3.2 | `@wordpress/scripts > markdownlint-cli > markdownlint` | GHSA-r7fv-28h4-cvq7 | Used only by `wp-scripts lint-md-docs`. |
 | linkify-it 3.0.3 | `… > markdownlint > markdown-it` | GHSA-22p9-wv53-3rq4, GHSA-v245-v573-v5vm | Same: Markdown linting only. |
 | zod 3.23.8, 3.25.76 | `@wordpress/scripts > puppeteer-core > chromium-bidi`, and through `@wordpress/e2e-test-utils-playwright > lighthouse` | GHSA-mrhx-c7xc-m3w5 | Puppeteer and Lighthouse run only for `wp-scripts test-e2e` and Lighthouse checks; the repository drives browsers with Playwright directly. |
 | basic-ftp 5.3.1 | `… > lighthouse > puppeteer-core > @puppeteer/browsers > proxy-agent > … > get-uri` | GHSA-c475-qrg2-pj4r | Same Puppeteer browser download path. |
 | extract-zip 2.0.1 | `… > puppeteer-core > @puppeteer/browsers` | GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3 | Same; no fixed release exists. |
-| domutils 3.2.2 | `@wordpress/scripts > cssnano > … > svgo > css-select`, and through `@svgr/webpack` | GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr | The second flaw is in `getFeed()`, which reads RSS and Atom feeds: css-select, the only package here that needs domutils, never calls it. The first is slow `removeSubsets()` on many nodes. Every `wp-scripts build` loads domutils, but svgo gives css-select its own adapter with its own `removeSubsets`, so the one in domutils is never called: a counter on it stayed at 0 while svgo and cssnano minified SVG with selectors, and counted a direct css-select call. The CSS is the project's own. No fixed 3.x release exists, and css-select 5 needs domutils 3. |
 | parse5 7.3.0 | `@wordpress/scripts > jest-environment-jsdom > jsdom` | GHSA-wp8c-jm64-5g84 | The flaw is an uncaught exception on HTML with two low surrogates in a row. `wphx` never loads parse5: jsdom belongs to `wp-scripts test-unit-js`. In this repository, `verify-static-block-runtime.mjs` loads jsdom to parse a fixed empty page and the blocks that its own fixtures serialize; bad input there could only fail that test. |
 
 The other high entries that `npm audit` counts are parents flagged through
@@ -216,7 +216,7 @@ its ZIP stayed the same.
 | zod 3.23.8, 3.25.76 | `@wordpress/scripts > puppeteer-core > chromium-bidi`, and through `lighthouse` | GHSA-mrhx-c7xc-m3w5 | Only browser tests load it. The twin has none of its own: the WordPress check that opens it in a browser uses the Playwright of `build-tooling`. |
 | basic-ftp 5.3.1 | `… > @puppeteer/browsers > proxy-agent > … > get-uri` | GHSA-c475-qrg2-pj4r | It would list a directory of an FTP server while Puppeteer downloads a browser through a proxy script. The twin installs with `--ignore-scripts` and never starts Puppeteer. |
 | extract-zip 2.0.1 | `… > puppeteer-core > @puppeteer/browsers` | GHSA-jmr9-qjv8-65gv, GHSA-7pqw-9j4j-h8q3 | It would unpack a browser that Puppeteer downloaded. The twin never downloads one. |
-| domutils 3.2.2 | `@wordpress/scripts > cssnano > … > svgo > css-select`, and through `@svgr/webpack` | GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr | Only minified CSS and imported SVG files reach svgo, and the twin has neither. css-select never calls `getFeed()`, the feed reader of the second advisory, and svgo gives css-select its own `removeSubsets`, so the one in domutils is never called (tested for `build-tooling` above). |
+| domutils 3.2.2 | `@wordpress/scripts > cssnano > … > svgo > css-select`, and through `@svgr/webpack` | GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr | Only minified CSS and imported SVG files reach svgo, and the twin has neither. css-select never calls `getFeed()`, the feed reader of the second advisory, and svgo gives css-select its own `removeSubsets`, so the one in domutils is never called: on 2026-12-25 a counter on it stayed at 0 while svgo and cssnano minified SVG with selectors. |
 | parse5 7.3.0 | `@wordpress/scripts > jest-environment-jsdom > jsdom` | GHSA-wp8c-jm64-5g84 | Only `wp-scripts test-unit-js` loads jsdom, and the twin has no unit tests. |
 
 ## Checking it
