@@ -22,11 +22,11 @@ done < <(git diff --cached --name-only --diff-filter=ACMR -- '*.hx')
 if [[ "${#staged_haxe_files[@]}" -gt 0 ]]; then
   bash "${repository_root}/scripts/lint/hx-format-guard.sh" --tool-only
   echo "[pre-commit] Formatting staged Haxe files..."
-  format_args=()
+  format_files=()
   for haxe_file in "${staged_haxe_files[@]}"; do
-    format_args+=("-s" "${repository_root}/${haxe_file}")
+    format_files+=("${repository_root}/${haxe_file}")
   done
-  haxelib run formatter "${format_args[@]}"
+  bash "${repository_root}/scripts/lint/format-haxe-files.sh" "${format_files[@]}"
   git add -- "${staged_haxe_files[@]}"
 fi
 

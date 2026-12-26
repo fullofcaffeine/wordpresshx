@@ -306,6 +306,8 @@ All notable project changes will be recorded here once versioning policy is acce
 - `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
   libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
   with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin is gone too.
+- The commit hook no longer commits Haxe that Haxe Formatter 1.18.0 broke. A file whose markup the formatter would
+  take apart stays as its author wrote it, and the commit stops and names the form to write.
 
 ### Release status
 
