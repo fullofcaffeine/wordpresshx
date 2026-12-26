@@ -126,14 +126,18 @@ class InstalledTools {
 	/**
 		For `wphx doctor`: what `wphx setup` installs for this wphx, each with
 		its folder and whether it is there. Empty when the tools are beside
-		this wphx, which the build script of the repository puts there.
+		this wphx, which the build script of the repository puts there, and
+		for a wphx without an SDK, as in `require`.
 	**/
 	public static function state():Array<InstalledTool> {
 		final sdk = PluginEditorBuild.exposedSdk();
-		final bundler = sdk == null ? null : bundlerToInstall(sdk);
+		if (sdk == null) {
+			return [];
+		}
+		final bundler = bundlerToInstall(sdk);
 		final phpChecks = phpChecksToInstall();
 		final tools:Array<InstalledTool> = [];
-		if (sdk != null && bundler != null) {
+		if (bundler != null) {
 			tools.push({name: HAXE, folder: LixHaxeBinary.haxeRoot(), installed: haxeIsInstalled(sdk)});
 			tools.push({name: "bundler", folder: bundler, installed: Fs.existsSync(bundler)});
 		}
