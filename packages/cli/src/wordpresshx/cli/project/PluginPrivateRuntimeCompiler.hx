@@ -371,7 +371,7 @@ class PluginPrivateRuntimeCompiler {
 		}
 	}
 
-	static function packageOutput(context:ProjectContext, plan:PluginPlan, callbacks:Array<PrivateEntryMethod>, identity:PluginPrivateRuntimeIdentity,
+	static function packageOutput(context:ProjectContext, plan:PluginPlan, callbacks:Array<PrivateEntryMethod>, derived:PluginPrivateRuntimeIdentity,
 			outputRoot:String, libraryClasses:Array<String>):PluginPrivateRuntime {
 		requireDirectory(outputRoot, "stock Haxe output");
 		final topLevel = Fs.readdirSync(outputRoot);
@@ -389,6 +389,11 @@ class PluginPrivateRuntimeCompiler {
 		final runtimeRoot = Path.join(outputRoot, "runtime");
 		requireDirectory(runtimeRoot, "stock Haxe runtime");
 		final stockFiles = readTree(runtimeRoot);
+		final haxeNames = [
+			for (file in stockFiles)
+				if (HAXE_NAME.match(file.source)) file.relativePath => HAXE_NAME.matched(1)
+		];
+		final identity = derived.compiled([for (path => name in haxeNames) name => phpClassOf(path)]);
 		final entryRelative = identity.prefixPath + "/" + ENTRY_CLASS.split(".").join("/") + ".php";
 		final callbackFiles = callbackFileMethods(identity, callbacks);
 		final observedCallbackFiles = new Map<String, Bool>();
@@ -399,10 +404,11 @@ class PluginPrivateRuntimeCompiler {
 		final classmap = new Map<String, String>();
 		// The stock compile types the markup package by signature only (WordPress.markupLane);
 		// none of its classes may survive into this runtime.
-		final markupPath = identity.prefixPath + "/" + PluginMarkupCompiler.packageName(context).split(".").join("/") + "/";
+		final markupPackage = PluginMarkupCompiler.packageName(context) + ".";
 		for (file in stockFiles) {
 			validateNoLocalPath(context, file);
-			if (StringTools.startsWith(file.relativePath, markupPath)) {
+			final haxeName = haxeNames.get(file.relativePath);
+			if (haxeName != null && StringTools.startsWith(haxeName, markupPackage)) {
 				invalid("stock Haxe emitted a class of the markup package, which only reflaxe.php compiles: " + file.relativePath);
 			}
 			if (file.relativePath == entryRelative) {
@@ -430,15 +436,14 @@ class PluginPrivateRuntimeCompiler {
 			if (!StringTools.startsWith(file.relativePath, identity.prefixPath + "/")) {
 				invalid("stock Haxe runtime file escaped the derived private prefix: " + file.relativePath);
 			}
-			final className = file.relativePath.substr(0, file.relativePath.length - 4).split("/").join("\\");
+			final className = phpClassOf(file.relativePath);
 			if (!PHP_CLASS.match(className) || classmap.exists(className)) {
 				invalid("stock Haxe emitted an invalid or duplicate private class identity: " + className);
 			}
 			validateDeclaration(file, className);
 			classmap.set(className, file.relativePath);
 			final shipped = stopWithoutWordPress(file, className);
-			packaged.push(HAXE_NAME.match(file.source)
-				&& libraryClasses.contains(HAXE_NAME.matched(1)) ? withoutDocComments(shipped) : shipped);
+			packaged.push(haxeName != null && libraryClasses.contains(haxeName) ? withoutDocComments(shipped) : shipped);
 		}
 		var callbacksObserved = true;
 		for (relative in callbackFiles.keys()) {
@@ -495,11 +500,16 @@ class PluginPrivateRuntimeCompiler {
 			files);
 	}
 
+	/** The class that a stock PHP file declares, from the file's path. */
+	static function phpClassOf(relativePath:String):String {
+		return relativePath.substr(0, relativePath.length - ".php".length).split("/").join("\\");
+	}
+
 	/** Private runtime file of each callback class, with the callback methods it must declare. */
 	static function callbackFileMethods(identity:PluginPrivateRuntimeIdentity, callbacks:Array<PrivateEntryMethod>):Map<String, Array<String>> {
 		final files = new Map<String, Array<String>>();
 		for (callback in callbacks) {
-			final relative = identity.prefixPath + "/" + callback.className.split(".").join("/") + ".php";
+			final relative = identity.phpClass(callback.className).split("\\").join("/") + ".php";
 			final methods = files.get(relative);
 			if (methods == null) {
 				files.set(relative, [callback.methodName]);
