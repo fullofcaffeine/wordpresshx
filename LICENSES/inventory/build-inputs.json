@@ -26,7 +26,7 @@
     {
       "path": "docker/images.lock.json",
       "parser": "oci-image-lock",
-      "componentObservationCount": 9
+      "componentObservationCount": 10
     },
     {
       "path": "examples/editor-sidebar/.wphx/project.lock.json",
@@ -65127,6 +65127,29 @@
       ]
     },
     {
+      "id": "oci:wordpressCurrentPhp84@7.2.0-php8.4-apache#6b548d26b8117f45",
+      "ecosystem": "oci",
+      "name": "wordpressCurrentPhp84",
+      "version": "7.2.0-php8.4-apache",
+      "resolution": "docker.io/library/wordpress@sha256:0e2cddfaa14243973d6954a01d82f73e6c493cb350b4458a1a9230694118b311",
+      "declaredLicenses": [
+        "NOASSERTION"
+      ],
+      "licenseEvidenceStatus": "test-input-not-redistributed-no-license-conclusion",
+      "distributionClass": "test-runtime-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "docker/images.lock.json",
+          "locator": "/images/wordpressCurrentPhp84",
+          "scope": "test-runtime",
+          "declaredLicenses": []
+        }
+      ]
+    },
+    {
       "id": "oci:wordpressPhp74Apache@6.1.1-php7.4-apache#4f9b51dbe2913ee0",
       "ecosystem": "oci",
       "name": "wordpressPhp74Apache",
@@ -65529,8 +65552,8 @@
   "unresolvedLicenseEvidence": [],
   "summary": {
     "sourceCount": 27,
-    "componentObservationCount": 3753,
-    "uniqueComponentCount": 2081,
+    "componentObservationCount": 3754,
+    "uniqueComponentCount": 2082,
     "unresolvedLicenseEvidenceCount": 0
   }
 }
