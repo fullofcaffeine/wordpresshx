@@ -57,7 +57,7 @@ write Haxe  ->  wphx check --json  ->  code, place, fix  ->  repair  ->  wphx bu
  "source": {"path": "src/recipe/cards/Site.hx", "line": 25, "column": 4, "endLine": 25, "endColumn": 49}}
 ```
 
-- **Your agent starts with the rules.** A new project has an `AGENTS.md` that teaches it the commands, the API and the limits. Our tests compile every example in it.
+- **Your agent starts with the rules.** A new project has a short `AGENTS.md` with the commands and the rules, and a guide with one page for each kind of code. Our tests compile every example in it.
 - **Errors made to be acted on.** More than 350 mistakes have [their own code and fix](packages/cli/README.md#codes-of-the-compile-time-checks). No WordPress site has to run to find them.
 - **The unsafe shortcut does not compile.** A route without a permission, a plain string as HTML or as a link, a filter that returns the wrong type. A public route has to say `Public`, a word that a reviewer can search for.
 - **Output you can review.** The generated PHP registers with ordinary `add_filter` and `register_rest_route` calls. Two builds of the same source give the same bytes.
@@ -86,7 +86,7 @@ We wrote one plugin both ways and counted what a language model reads:
 | **All code of the plugin, without comments** | **1,771** | **3,979** |
 | **All code, with its comments** | **2,947** | **5,035** |
 
-Your agent also reads the `AGENTS.md` of the project, about 6,000 tokens once per session. On a plugin this small, that pays back at the third full read, and the guide does not grow with your plugin. An agent on plain WordPress reads instructions too: WordPress's own [agent skills](https://github.com/WordPress/agent-skills) for the same kind of work are about 4,500 tokens, before their reference files. This is one small plugin and one tokenizer: [how we counted, and how to repeat it](benchmarks/README.md#what-a-language-model-reads).
+Your agent also reads the `AGENTS.md` of the project, about 1,200 tokens once per session, and a page of the guide for each kind of code that it writes, 374 to 1,516 tokens. All of it together is about 6,300 tokens. On a plugin this small, that pays back at the fourth full read, and the guide does not grow with your plugin. An agent on plain WordPress reads instructions too: WordPress's own [agent skills](https://github.com/WordPress/agent-skills) for the same kind of work are about 4,500 tokens, before their reference files. This is one small plugin and one tokenizer: [how we counted, and how to repeat it](benchmarks/README.md#what-a-language-model-reads).
 
 ## Why not plain WordPress?
 
@@ -166,8 +166,8 @@ Not there yet: block themes, complete sites, and any WordPress version but 7.0. 
 
 - **We have not raced agents yet.** We measured the size of the code and tested the checks. We have not measured whether an agent finishes sooner, or gets more right, than with plain PHP and good tools. That comparison is the first work after the release candidate.
 - **A build step.** A clean build of Recipe Cards takes about 29 seconds, and a rebuild after an edit 4 to 6. Its hand-written twin needs 1.5 seconds and 0.1.
-- **A language to learn.** Your team learns Haxe, and AI models have seen less of it than of PHP. The `AGENTS.md` and the compiler's fixes are our answer; the comparison will show whether it is enough.
-- **A narrow reach into WordPress.** Plugin code reads and writes posts and its own post types, and reads its settings. For users, terms, options or any other WordPress function, you or your agent declare the PHP function in Haxe first, and `AGENTS.md` shows how. The compiler trusts such a declaration: whether it is right, and hand-written templates, stay outside the checks.
+- **A language to learn.** Your team learns Haxe, and AI models have seen less of it than of PHP. The guide and the compiler's fixes are our answer; the comparison will show whether it is enough.
+- **A narrow reach into WordPress.** Plugin code reads and writes posts and its own post types, and reads its settings. For users, terms, options or any other WordPress function, you or your agent declare the PHP function in Haxe first, and the guide shows how. The compiler trusts such a declaration: whether it is right, and hand-written templates, stay outside the checks.
 - **A larger plugin.** The Recipe Cards ZIP is 50 KB, and its twin 10 KB. Both make the same database queries, and request times show [no difference above one millisecond](benchmarks/costs.md).
 - **A young project.** If your trouble is ordinary PHP type errors in an existing plugin, PHPStan helps you today.
 
