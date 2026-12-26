@@ -42,7 +42,8 @@ class PluginProjectBuild {
 		]);
 		events.stageStarted(ProjectBuild.STAGES[1], payload());
 		final php = PluginEmitter.emitPhp(context, plan, editor == null ? [] : editor.blocks);
-		final phpEmission = PluginEmitter.assemble(plan, php, [], []);
+		final externPhp = ExternPhpFile.read(context, plan.externPhp);
+		final phpEmission = PluginEmitter.assemble(plan, php, externPhp, [], []);
 		events.stageCompleted(ProjectBuild.STAGES[1], reason("structured public PHP bootstrap emitted from the typed plugin plan"));
 		if (editor == null) {
 			final views = PluginEditorBuild.editorModules(context);
@@ -112,7 +113,7 @@ class PluginProjectBuild {
 			}
 			final summary = outcomes.join("; ");
 			events.stageCompleted(ProjectBuild.STAGES[5], reason(summary), built.reused.length > 0 ? summary : null);
-			PluginEmitter.assemble(plan, php, built.files, built.licenses);
+			PluginEmitter.assemble(plan, php, externPhp, built.files, built.licenses);
 		};
 		events.stageStarted(ProjectBuild.STAGES[6], payload());
 		if (editor != null) {

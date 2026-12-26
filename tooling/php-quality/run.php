@@ -18,6 +18,7 @@ const POLICY_PATHS = array(
 	'run.php',
 	'toolchain.json',
 );
+const EXTERN_CONFIGURATION = 'phpstan-extern-php.neon';
 // How long a run waits for another run that uses the same cache before it runs without the cache.
 const CACHE_LOCK_WAIT_SECONDS = 10;
 const PHPSTAN_MEMORY_LIMIT = '768M';
@@ -41,10 +42,10 @@ try {
 	if (PHP_VERSION_ID < 70400) {
 		throw new RuntimeException('the PHP quality runner requires PHP 7.4 or newer');
 	}
-	$usage = 'usage: php run.php <complete-plugin-stage> [--cache=<directory>] [--custom-capabilities=<name>,...]';
-	$options = array('cache' => null, 'custom-capabilities' => null);
+	$usage = 'usage: php run.php <complete-plugin-stage> [--cache=<directory>] [--custom-capabilities=<name>,...] [--extern-php=<directory>]';
+	$options = array('cache' => null, 'custom-capabilities' => null, 'extern-php' => null);
 	foreach (array_slice($argv, 2) as $argument) {
-		if (preg_match('/^--(cache|custom-capabilities)=(.+)$/Ds', $argument, $option) !== 1 || $options[$option[1]] !== null) {
+		if (preg_match('/^--(cache|custom-capabilities|extern-php)=(.+)$/Ds', $argument, $option) !== 1 || $options[$option[1]] !== null) {
 			throw new RuntimeException($usage);
 		}
 		$options[$option[1]] = $option[2];
@@ -65,6 +66,8 @@ try {
 			throw new RuntimeException($usage);
 		}
 	}
+	// PHP of other plugins, whose functions and classes the author's code uses. PHPStan reads it and does not check it.
+	$extern_root = $options['extern-php'] === null ? null : resolve_directory($options['extern-php'], 'extern PHP directory');
 	$toolchain_path = $tool_root . '/toolchain.json';
 	$toolchain = read_json_object($toolchain_path, 'PHP quality toolchain');
 	validate_toolchain($toolchain);
@@ -121,8 +124,12 @@ try {
 		$cache_lock = acquire_cache_lock($cache_option);
 		if ($cache_lock !== null) {
 			try {
-				with_errors_as_exceptions(static function () use ($stage_root, $cache_option, $tool_root, &$cache_stage, &$phpstan_cache): void {
-					$cache_stage = copy_stage($stage_root, $cache_option);
+				with_errors_as_exceptions(static function () use ($stage_root, $extern_root, $cache_option, $tool_root, &$cache_stage, &$phpstan_cache): void {
+					$cache_stage = copy_tree($stage_root, $cache_option, 'stage');
+					if ($extern_root !== null) {
+						remove_cache_path($cache_option, $cache_option . '/' . EXTERN_CONFIGURATION);
+						write_extern_configuration($cache_option, $tool_root . '/phpstan-private.neon', copy_tree($extern_root, $cache_option, 'extern-php'));
+					}
 					$phpstan_cache = prepare_phpstan_cache($cache_option, digest_files($tool_root, POLICY_PATHS));
 				});
 				$cache_root = $cache_option;
@@ -230,14 +237,18 @@ try {
 		'--no-progress',
 		'--memory-limit=' . PHPSTAN_MEMORY_LIMIT,
 		'--error-format=raw',
-		'--configuration=' . $tool_root . '/phpstan-private.neon',
 	);
 	$public_uncached = array_merge(
 		$public_phpstan,
 		$autoload_bootstrap === null ? array() : array('--autoload-file=' . $autoload_bootstrap),
 		array_values($public_files)
 	);
-	$private_uncached = array_merge($private_phpstan, array_values($private_files));
+	$private_configuration = $tool_root . '/phpstan-private.neon';
+	$private_uncached = array_merge(
+		$private_phpstan,
+		array('--configuration=' . ($extern_root === null ? $private_configuration : write_extern_configuration($temporary_root, $private_configuration, $extern_root))),
+		array_values($private_files)
+	);
 	// The same commands on the cache's copy of the stage, with PHPStan's
 	// tmpDir (sys_get_temp_dir() . '/phpstan') in the cache.
 	$public_cached = null;
@@ -259,7 +270,11 @@ try {
 				$cached_autoload === null ? array() : array('--autoload-file=' . $cached_autoload),
 				cache_stage_paths($cache_stage, $public_files)
 			);
-			$private_cached = array_merge($private_phpstan, cache_stage_paths($cache_stage, $private_files));
+			$private_cached = array_merge(
+				$private_phpstan,
+				array('--configuration=' . ($extern_root === null ? $private_configuration : $cache_root . '/' . EXTERN_CONFIGURATION)),
+				cache_stage_paths($cache_stage, $private_files)
+			);
 			$cache_environment = environment_with_temporary_directory($phpstan_cache);
 		} catch (Throwable $_cache_failure) {
 			$public_cached = null;
@@ -515,9 +530,10 @@ function run_phpstan_process(array $command, string $cwd, string $label, ?array 
 		'',
 		implode("\n", $lines) . "\n" . $stderr
 	));
-	// `?:?:<message>` is an error that belongs to no file.
+	// `?:?:<message>` is an error that belongs to no file. The findings are all that the author needs: on standard error
+	// PHPStan adds general advice when an AI agent runs it.
 	if (count(preg_grep('/^(?!\?:).+:\d+:/', $lines)) > 0) {
-		throw new RuntimeException($label . ' failed: ' . $transcript);
+		throw new RuntimeException($label . ' failed: ' . trim(implode("\n", $lines)));
 	}
 	if (preg_match('/Allowed memory size of|configured PHP memory limit/', $transcript) === 1) {
 		throw new NoVerdict(
@@ -936,10 +952,27 @@ function release_cache_lock($handle): void
 	}
 }
 
-/** Replace the cache's stage with a copy of the complete stage; returns the copy's root. */
-function copy_stage(string $source_root, string $cache_root): string
+/**
+ * The private analysis's configuration with the PHP in `$extern_root` to read, in `$directory`.
+ * PHPStan says nothing about a file that it cannot parse, and then knows none of its functions. So it reads PHP as
+ * new as the PHP that runs it, whose `php -l` the files have passed; that the generated PHP runs on PHP 7.4 is
+ * PHPCompatibility's to check.
+ * In the cache it has a fixed path, so PHPStan's compiled configuration stays warm.
+ */
+function write_extern_configuration(string $directory, string $base, string $extern_root): string
 {
-	$destination_root = $cache_root . '/stage';
+	$path = $directory . '/' . EXTERN_CONFIGURATION;
+	$flags = JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
+	// In a parameter, `%name%` stands for another parameter, and `%%` for a percent sign.
+	write_private_file($path, "includes:\n\t- " . json_encode($base, $flags)
+		. "\nparameters:\n\tphpVersion: " . PHP_VERSION_ID . "\n\tscanDirectories:\n\t\t- " . json_encode(str_replace('%', '%%', $extern_root), $flags) . "\n");
+	return $path;
+}
+
+/** Replace the cache's directory `$name` with a copy of the complete `$source_root`; returns the copy's root. */
+function copy_tree(string $source_root, string $cache_root, string $name): string
+{
+	$destination_root = $cache_root . '/' . $name;
 	if (file_exists($destination_root) || is_link($destination_root)) {
 		remove_cache_path($cache_root, $destination_root);
 	}
@@ -966,7 +999,7 @@ function copy_stage(string $source_root, string $cache_root): string
 		}
 		chmod($destination, 0600);
 	}
-	return resolve_directory($destination_root, 'cached plugin stage');
+	return resolve_directory($destination_root, 'cached ' . $name . ' directory');
 }
 
 /**

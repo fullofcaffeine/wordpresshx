@@ -92,6 +92,9 @@ class PluginPlanReader {
 			invalid("plugin source path is not the configured entry point");
 		}
 		forward(plan.location, "plugin");
+		if (Lambda.exists(plan.externPhp, path -> !PluginPlanRules.validExternPhpPath(path))) {
+			invalid("plugin externPhp has an entry that is not the path of a .php file");
+		}
 		// Settings first: hook callbacks, route handlers, and render functions may take settings classes as parameters.
 		final signatures = new Map<String, PluginHookCallback>();
 		checkSettingsPages(plan, context, signatures);

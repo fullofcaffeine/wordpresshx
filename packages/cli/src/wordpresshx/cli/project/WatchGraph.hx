@@ -66,6 +66,10 @@ class WatchGraph {
 	final pollers:Map<String, Stats->Stats->Void> = [];
 	var rules:Array<WatchRule> = [];
 	var restartFiles:Array<String> = [];
+
+	/** Files that a build reads and that are not effective inputs (`follow`), by their paths from the project root. */
+	var followed:Array<String> = [];
+
 	var ignored:Array<String> = [];
 	var closed = false;
 
@@ -139,6 +143,15 @@ class WatchGraph {
 		refreshPollers();
 		refreshChecked(context, desired);
 		return additions.length > 0 || removals.length > 0;
+	}
+
+	/**
+		From the next `refresh` on, also report each change of `paths`: the
+		`externPhp` files, which may lie outside the project, and which are
+		known only once the plugin's plan is.
+	**/
+	public function follow(paths:Array<String>):Void {
+		followed = paths.copy();
 	}
 
 	/**
@@ -483,6 +496,10 @@ class WatchGraph {
 				}
 			} catch (_:haxe.Exception) {}
 		}
+		for (relative in followed) {
+			// Also when it is missing: the build that failed for that reason is repeated once the file is back.
+			desired.set(Path.resolve(root, relative), relative);
+		}
 		final removals:Array<String> = [];
 		for (absolute => _ in pollers) {
 			if (!desired.exists(absolute)) {
@@ -505,7 +522,7 @@ class WatchGraph {
 					|| current.mtime.getTime() != previous.mtime.getTime()
 					|| current.ctime.getTime() != previous.ctime.getTime()
 					|| current.ino != previous.ino;
-				if (!closed && contentIdentityChanged && !isIgnored(relative)) {
+				if (!closed && contentIdentityChanged && (followed.indexOf(relative) != -1 || !isIgnored(relative))) {
 					onChange(relative);
 				}
 			};

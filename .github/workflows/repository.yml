@@ -644,6 +644,11 @@ jobs:
       - name: Check that wphx dev asks php about itself once, and again only when that can change
         if: matrix.lane == 'dev-php'
         run: python3 packages/cli/scripts/test-dev-php-probe.py "$PWD/packages/cli/build/wphx.js"
+      # Haxe code that calls the functions of another plugin (externPhp).
+      - name: Check that the PHP quality gate reads the PHP files of other plugins that a plugin names
+        if: matrix.lane == 'dev-php'
+        timeout-minutes: 8
+        run: python3 packages/cli/scripts/test-extern-php.py "$PWD/packages/cli/build/wphx.js"
       # A PHP quality gate past its time limit gives no verdict: wphx dev runs
       # it again after the next build, and wphx build fails with WPHX3402.
       # The check sets short limits and waits them out.

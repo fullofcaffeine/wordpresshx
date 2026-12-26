@@ -22,7 +22,8 @@ class DevEngine {
 	static inline final DEBOUNCE_MS = 100;
 	static inline final UNCHANGED_NO_RELOAD = "nothing was published: the generation equals the live one; no reload";
 	static inline final RECORDS_NO_RELOAD = "the plugin files did not change, only the build records; no reload";
-	static inline final QUALITY_REMEDIATION = "The dev site runs this PHP, but wphx build and wphx check refuse it until the gate passes. Generated PHP that fails the gate is a WordPressHx bug: report it with this message. The warning repeats after each build until a later save passes the gate.";
+	static inline final QUALITY_LIVE = "The dev site runs this PHP, but wphx build and wphx check refuse it until the gate passes.";
+	static inline final QUALITY_REMEDIATION = '$QUALITY_LIVE Generated PHP that fails the gate is a WordPressHx bug: report it with this message. The warning repeats after each build until a later save passes the gate.';
 	static var active:Null<DevEngine>;
 
 	final invocation:CliInvocation;
@@ -70,7 +71,13 @@ class DevEngine {
 	var livePhpStage:Null<String> = null;
 
 	/** The failing verdict of the background gate about the live PHP, repeated after each build until it is replaced or a later gate passes. */
-	var qualityFailure:Null<{stage:String, findings:String, buildId:String}> = null;
+	var qualityFailure:Null<{
+		stage:String,
+		code:String,
+		findings:String,
+		remediations:Array<String>,
+		buildId:String
+	}> = null;
 
 	/**
 		The background PHP quality gate of the live PHP that has no verdict
@@ -88,6 +95,13 @@ class DevEngine {
 		build stands on the live generation (ProjectBuild.commentsOnly).
 	**/
 	var liveBlind:Null<String> = null;
+
+	/**
+		The `externPhp` files with their SHA-256, as the last build read them.
+		They are no effective inputs, so the fingerprint does not show that one
+		of them changed (`changedExternPhp`).
+	**/
+	var externPhp:Map<String, String> = [];
 
 	/** `ProjectPackages.installed` when the last build began. */
 	var builtInstall:Null<String> = null;
@@ -300,10 +314,10 @@ class DevEngine {
 			return;
 		}
 		final effectivePaths = changedPaths(context, attempt, false);
-		final paths = effectivePaths.length == 0 ? observedPaths : effectivePaths;
+		final changedExtern = changedExternPhp();
+		final paths = effectivePaths.length == 0 ? observedPaths : effectivePaths.concat(changedExtern.filter(path -> effectivePaths.indexOf(path) < 0));
 		emitChanges(paths);
-
-		if (attempt.fingerprint() == context.fingerprint() && !reinstalled(attempt)) {
+		if (changedExtern.length == 0 && attempt.fingerprint() == context.fingerprint() && !reinstalled(attempt)) {
 			context = attempt;
 			events.stageSkipped("watching", "filesystem event did not change the authenticated effective-input fingerprint", "rebuild");
 			building = false;
@@ -321,6 +335,12 @@ class DevEngine {
 		// leaves the inputs as they were (returned above) lets the check finish.
 		cancelTypingCheck();
 		context = attempt;
+		for (path in changedExtern) {
+			// The live generation's verdict was about the old file, so no build may stand on it.
+			liveBlind = null;
+			// A build that fails before it reads the files has them behind it too: only a later change builds again.
+			externPhp.set(path, ExternPhpFile.digest(attempt.bootstrap.root, path));
+		}
 		compiler.ensure(attempt, (available, started) -> {
 			if (shuttingDown) {
 				return;
@@ -495,13 +515,21 @@ class DevEngine {
 					0, failure.stage, null, failure.remediations),
 					attempt.profileId(), buildId, "warning");
 			case Failed(failure):
-				final reported = new CliFailure("WPHX3400",
+				// PHP that the author's externs name (WPHX3404) is the author's to correct, and the failure says how.
+				final remediations = failure.code == "WPHX3400" ? [QUALITY_REMEDIATION] : failure.remediations.concat([QUALITY_LIVE]);
+				final reported = new CliFailure(failure.code,
 					"the plugin that "
 					+ buildId
 					+ " published runs on the dev site but fails the PHP quality gate, which wphx dev runs after publishing: "
 					+ failure.message,
-					6, "format-and-static-check", null, [QUALITY_REMEDIATION]);
-				qualityFailure = {stage: stage, findings: failure.message, buildId: buildId};
+					6, "format-and-static-check", null, remediations);
+				qualityFailure = {
+					stage: stage,
+					code: failure.code,
+					findings: failure.message,
+					remediations: remediations,
+					buildId: buildId
+				};
 				pendingQuality = null;
 				events.attention(reported, attempt.profileId(), buildId);
 		}
@@ -513,12 +541,12 @@ class DevEngine {
 		if (failing == null || failing.stage != livePhpStage) {
 			return;
 		}
-		events.attention(new CliFailure("WPHX3400",
+		events.attention(new CliFailure(failing.code,
 			"the live plugin still fails the PHP quality gate (first reported after "
 			+ failing.buildId
 			+ "): "
 			+ findingSummary(failing.findings), 6,
-			"format-and-static-check", null, [QUALITY_REMEDIATION]),
+			"format-and-static-check", null, failing.remediations),
 			attempt.profileId(), buildId);
 	}
 
@@ -566,6 +594,11 @@ class DevEngine {
 	}
 
 	function finishAttempt(attempt:ProjectContext):Void {
+		final read = PluginCompilationRegistry.takeExternPhp(attempt.bootstrap.root);
+		if (read != null) {
+			externPhp = read;
+		}
+		watcher.follow([for (path in externPhp.keys()) path]);
 		try {
 			watcher.inputsRead();
 			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
@@ -594,8 +627,20 @@ class DevEngine {
 				}
 			} catch (_:Exception) {}
 		}
+		for (path in changedExternPhp()) {
+			// Saved after the build read it, perhaps before anything followed it.
+			pending.set(path, true);
+		}
 		building = false;
 		schedulePending();
+	}
+
+	/** The `externPhp` files whose bytes are not those that the last build read. */
+	function changedExternPhp():Array<String> {
+		return [
+			for (path => sha256 in externPhp)
+				if (ExternPhpFile.digest(context.bootstrap.root, path) != sha256) path
+		];
 	}
 
 	/**

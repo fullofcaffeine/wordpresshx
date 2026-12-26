@@ -271,6 +271,7 @@ final class PrintAdapters {
 				keepDataOnUninstall: false
 			},
 			notices: [],
+			externPhp: [],
 			adminPages: []
 		};
 		// The settings object a callback gets, as PluginSettingsAdapter would build it.

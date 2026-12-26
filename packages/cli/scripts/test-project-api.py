@@ -3036,6 +3036,46 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7064: `hook-tracer/card` `style` is `assets/Card.css`, which is named `assets/card.css` on disk; wphx "
         'requires the exact letter case, as Linux does. Fix: Write `"assets/card.css"`.',
     ),
+    # The PHP of other plugins that externs name. The last two run with the project's asset roots, as wphx compiles a project.
+    "ExternPhpNotList": (
+        8,
+        '"stubs/old-shop.php"',
+        'WPHX7023: `externPhp` is `"stubs/old-shop.php"`, not an array literal. Fix: Write `externPhp` as an array '
+        'literal in the call, such as `externPhp: ["../old-shop/old-shop.php"]`.'
+    ),
+    "ExternPhpNotLiteral": (
+        10,
+        'ExternPhpNotLiteral.FILE',
+        'WPHX7008: An entry of `externPhp` is `ExternPhpNotLiteral.FILE`, not a string literal. Fix: Write it as a '
+        'string literal in quotes, such as `"../old-shop/old-shop.php"`.'
+    ),
+    "ExternPhpAbsolute": (
+        8,
+        '"/srv/old-shop/old-shop.php"',
+        'WPHX7068: `externPhp` names `/srv/old-shop/old-shop.php`, which is not a path of a `.php` file from the project '
+        'root. Fix: Write the path from the project root to a PHP file that declares the functions or classes '
+        'that your externs name, such as `"../old-shop/old-shop.php"`.'
+    ),
+    "ExternPhpParentInside": (
+        8,
+        '"stubs/../../old-shop.php"',
+        'WPHX7068: `externPhp` names `stubs/../../old-shop.php`, which is not a path of a `.php` file from the project '
+        'root. Fix: Write the path from the project root to a PHP file that declares the functions or classes '
+        'that your externs name, such as `"../old-shop/old-shop.php"`.'
+    ),
+    "ExternPhpMissing": (
+        8,
+        '"../missing-shop/old-shop.php"',
+        'WPHX7068: `externPhp` names `../missing-shop/old-shop.php`, which is not a file. '
+        'Fix: Write the path from the project root to a PHP file that declares the functions or classes '
+        'that your externs name, such as `"../old-shop/old-shop.php"`.'
+    ),
+    "ExternPhpCase": (
+        8,
+        '"../project-api/assets/Old-Shop.php"',
+        'WPHX7064: `externPhp` names `../project-api/assets/Old-Shop.php`, which is named `../project-api/assets/old-shop.php` '
+        'on disk; wphx requires the exact letter case, as Linux does. Fix: Write `"../project-api/assets/old-shop.php"`.'
+    ),
     # WordPress gives postId, postType and queryId with their own types and only under their own names.
     "BlocksContextCoreType": (
         5,
@@ -5519,6 +5559,8 @@ FIXTURE_DEFINES = {
     "negative.ThemeStylesheetCase": ["-D", "wordpress-hx-asset-roots=assets"],
     "negative.BlocksStyleMissing": ["-D", "wordpress-hx-asset-roots=assets"],
     "negative.BlocksStyleCase": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.ExternPhpMissing": ["-D", "wordpress-hx-asset-roots=assets"],
+    "negative.ExternPhpCase": ["-D", "wordpress-hx-asset-roots=assets"],
     "fixture.theme.ExternalTheme": ["-D", "wordpress-hx-asset-roots=assets"],
     # WordPress.checkMarkupCallbacks reads only the typed signatures, so the stock
     # compile of the same markup package checks them as the reflaxe.php compile does.
