@@ -312,6 +312,8 @@ All notable project changes will be recorded here once versioning policy is acce
   write as a value in an object; the error now names the function and what to write.
 - The commit hook no longer commits Haxe that Haxe Formatter 1.18.0 broke. A file whose markup the formatter would
   take apart stays as its author wrote it, and the commit stops and names the form to write.
+- Ctrl-C in `wphx dev` stops a running build in every case. Before, a Ctrl-C that came between two steps of a build
+  let it publish once more first.
 
 ### Release status
 
