@@ -29,7 +29,9 @@ class ScaffoldPublisher {
 		switch plan.mode {
 			case NewProject:
 				if (entryStats(plan.targetRoot) != null) {
-					collision(null, "new site target already exists");
+					throw new CliFailure("WPHX3007", "there is already something named " + Path.basename(plan.targetRoot), 2, "scaffold-preflight", null, [
+						"Choose another name, or move what is there: `wphx new` always makes a new folder."
+					]);
 				}
 			case ExistingProject:
 				preflightFiles(plan.targetRoot, plan.files);
@@ -45,7 +47,7 @@ class ScaffoldPublisher {
 			switch file.action {
 				case Create:
 					if (entryStats(absolute) != null) {
-						collision(file.relativePath, "CLI-owned path already exists");
+						collision(file.relativePath);
 					}
 				case UpdateMarker(beforeSha256):
 					validateExistingFile(absolute, file.relativePath, beforeSha256);
@@ -135,7 +137,7 @@ class ScaffoldPublisher {
 		switch file.action {
 			case Create:
 				if (entryStats(destination) != null) {
-					collision(file.relativePath, "scaffold-owned path appeared during publication");
+					collision(file.relativePath);
 				}
 				Fs.linkSync(staged, destination);
 				commits.push(Created(file));
@@ -148,7 +150,7 @@ class ScaffoldPublisher {
 				Fs.renameSync(destination, backup);
 				commits.push(Updated(file, backup));
 				if (entryStats(destination) != null) {
-					collision(file.relativePath, "hand-owned path appeared during marker publication");
+					collision(file.relativePath);
 				}
 				Fs.linkSync(staged, destination);
 				Fs.unlinkSync(staged);
@@ -339,10 +341,9 @@ class ScaffoldPublisher {
 		Fs.rmdirSync(absolute);
 	}
 
-	static function collision(relativePath:Null<String>, message:String):Void {
-		throw new CliFailure("WPHX3007", message, 5, "scaffold-preflight", relativePath, [
-			"Choose a new project directory or move the conflicting path; scaffolding never overwrites it."
-		]);
+	static function collision(relativePath:String):Void {
+		throw new CliFailure("WPHX3007", "there is already a file " + relativePath + ", which `wphx init` would write", 2, "scaffold-preflight", relativePath,
+			["Move the file, or use another folder: wphx never overwrites a file of yours."]);
 	}
 
 	static function entryStats(absolute:String):Null<Stats> {

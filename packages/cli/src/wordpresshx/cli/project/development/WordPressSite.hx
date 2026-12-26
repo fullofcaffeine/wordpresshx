@@ -148,7 +148,7 @@ class WordPressSite {
 			// The lock of a wphx dev that ended without stopping its site.
 			unlock(path);
 		}
-		throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not lock its development site", 7, "service-start", null,
+		throw new CliFailure("WPHX2330", "wphx dev could not write in .wphx/runtime to reserve its WordPress site", 7, "service-start", null,
 			["Check that .wphx/runtime is a writable directory, then restart wphx dev."]);
 	}
 
@@ -171,6 +171,8 @@ class WordPressSite {
 		} catch (_:Exception) {} catch (_:Error) {}
 	}
 
+	static inline final DOCKER_FIX = "Start Docker, or install it with Docker Compose v2. `wphx dev --services=none` builds without a WordPress site.";
+
 	/** Whether Docker has a volume with the site's Compose project label. **/
 	static function volumesExist(name:String, runtimeDirectory:String, environment:DynamicAccess<String>):Bool {
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("docker", [
@@ -188,8 +190,7 @@ class WordPressSite {
 			timeout: DOCKER_TIMEOUT_MS
 		});
 		if (result.error != null || result.status != 0) {
-			throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not list the Docker volumes of its development site", 7,
-				"service-start", null, ["Start Docker with Compose v2, or run with --services=none."]);
+			throw new CliFailure("WPHX2330", "wphx dev needs Docker for its WordPress site, and Docker did not answer", 7, "service-start", null, [DOCKER_FIX]);
 		}
 		return StringTools.trim(Std.string(result.stdout)).length > 0;
 	}
@@ -220,8 +221,7 @@ class WordPressSite {
 			timeout: DOCKER_TIMEOUT_MS
 		});
 		if (result.error != null || result.status != 0) {
-			throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not delete its development site for --fresh", 7, "service-start",
-				null, ["Start Docker with Compose v2, or run with --services=none."]);
+			throw new CliFailure("WPHX2330", "Docker could not delete the WordPress site that --fresh replaces", 7, "service-start", null, [DOCKER_FIX]);
 		}
 	}
 
@@ -289,7 +289,7 @@ class WordPressSite {
 	}
 
 	static function storeFailure():CliFailure {
-		return new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not store the development site passwords", 7, "service-start", null,
+		return new CliFailure("WPHX2330", "wphx dev could not write the passwords of its WordPress site to .wphx/runtime", 7, "service-start", null,
 			["Check that .wphx/runtime is a writable directory, then restart wphx dev."]);
 	}
 

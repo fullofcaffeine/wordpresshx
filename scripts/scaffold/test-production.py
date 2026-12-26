@@ -417,7 +417,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             runtime,
             collision_parent,
             ["new", "site", "existing-site", "--project", runtime.container(collision_parent)],
-            5,
+            2,
             "WPHX3007",
         )
 
@@ -428,7 +428,7 @@ def run(runtime_root: Path) -> dict[str, object]:
             runtime,
             init_collision,
             ["init", "--project", runtime.container(init_collision)],
-            5,
+            2,
             "WPHX3007",
         )
 

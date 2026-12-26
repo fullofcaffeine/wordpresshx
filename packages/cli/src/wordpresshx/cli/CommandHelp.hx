@@ -125,7 +125,8 @@ class CommandHelp {
 					uses: ["check [options]"],
 					about: [
 						"Does everything that a build checks: the Haxe, the PHP and the scripts. It leaves build/ and dist/ as they are.",
-						"It ends with status 0 when all is well, 5 when your code needs a change, and 6 when a tool is missing or did not start."
+						"It ends with status 0 when all is well, 5 when your code needs a change, 6 when a tool is missing or did not start,",
+						"3 when a file of the setup or a built file needs a repair, and 2 when there is no project here."
 					],
 					options: [PROJECT, JSON]
 				},
@@ -171,11 +172,12 @@ class CommandHelp {
 				{
 					name: "doctor",
 					overview: [
-						{use: "doctor", text: "Show the tools that wphx found, and how to repair what is wrong"}
+						{use: "doctor", text: "Check a project's setup and tools, and say how to repair what is wrong"}
 					],
 					uses: ["doctor [options]"],
 					about: [
-						"Checks the tools that a build runs and the project's setup, and says how to repair what is wrong. It changes nothing."
+						"Checks the setup of the project in this folder, its built files, and Node, npm, Haxe, Lix and what `wphx setup` installed.",
+						"It says how to repair what is wrong, and changes nothing. It does not check PHP, or the Docker that `wphx dev` uses."
 					],
 					options: [PROJECT, JSON]
 				},

@@ -147,6 +147,11 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Changed
 
+- The first errors that a new user meets say what to do in plain words: a name
+  that is taken, a folder whose name cannot be a project name, and `wphx dev`
+  without Docker. A name or a file that is taken ends `wphx new` and `wphx init`
+  with status 2, not 5. With `--json`, `reference` is `wphx doctor` only for an
+  error whose fix names that command; for others it links to the exit statuses.
 - **Breaking:** a type of markup helpers with a `static function __init__` is a compile
   error at that function. Before, it compiled and the function never ran. Call a
   static method from the code that needs it instead.

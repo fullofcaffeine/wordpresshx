@@ -58,12 +58,21 @@ class ScaffoldIdentity {
 		"while"
 	];
 
+	static inline final NAME_RULE = "A name has at most 64 lower-case letters, digits and single hyphens, and starts with a letter, such as recipe-cards.";
+
 	public static function projectId(value:String):String {
-		if (value.length > 64 || !SLUG.match(value)) {
-			throw new CliFailure("WPHX3003", "project name must be a lowercase hyphenated slug of at most 64 characters", 2, "scaffold-plan", null,
-				["Use a name such as acme-observatory."]);
-		}
-		return value;
+		return isProjectId(value) ? value : throw new CliFailure("WPHX3003", "this cannot be the name of a project: " + value, 2, "scaffold-plan", null,
+			[NAME_RULE]);
+	}
+
+	/** The name of a project that `wphx init` sets up without a name: that of its folder. */
+	public static function folderProjectId(folder:String):String {
+		return isProjectId(folder) ? folder : throw new CliFailure("WPHX3003", "this folder's name cannot be the name of a project: " + folder, 2,
+			"scaffold-plan", null, ["Give the project a name: `wphx init recipe-cards`.", NAME_RULE]);
+	}
+
+	static function isProjectId(value:String):Bool {
+		return value.length <= 64 && SLUG.match(value);
 	}
 
 	public static function profile(value:String):String {

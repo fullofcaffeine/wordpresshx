@@ -54,7 +54,7 @@ class ScaffoldRenderer {
 					case value: value;
 				}
 			case ExistingProject:
-				request.requestedProjectId == null ? ScaffoldIdentity.projectId(Path.basename(selectedRoot)) : request.requestedProjectId;
+				request.requestedProjectId == null ? ScaffoldIdentity.folderProjectId(Path.basename(selectedRoot)) : request.requestedProjectId;
 		};
 		final targetRoot = switch request.mode {
 			case NewProject: Path.join(selectedRoot, projectId);

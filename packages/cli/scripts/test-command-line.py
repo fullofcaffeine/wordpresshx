@@ -103,6 +103,28 @@ def check_new(wphx: Wphx) -> None:
                 assert path in ("build/", "dist/") or (root / path).exists(), f"{project}/README.md names {path}, which is not there"
 
 
+def check_names(wphx: Wphx) -> None:
+    """The name of a new project is taken, or is no name, or a file is in the way: the message names it, and nothing changes."""
+    taken = wphx.run("new", "plugin", "quiet-shop", status=2)
+    assert "there is already something named quiet-shop" in taken and "fix: Choose another name, or move what is there" in taken, taken
+    assert "this cannot be the name of a project: Quiet_Shop" in wphx.run("new", "plugin", "Quiet_Shop", status=2)
+    folder = wphx.folder / "My Shop"
+    folder.mkdir()
+    unnamed = wphx.run("init", folder=folder, status=2)
+    assert "this folder's name cannot be the name of a project: My Shop" in unnamed and "Give the project a name: `wphx init recipe-cards`." in unnamed, unnamed
+    (folder / "README.md").write_text("mine\n")
+    in_the_way = wphx.run("init", "my-shop", folder=folder, status=2)
+    assert "there is already a file README.md, which `wphx init` would write" in in_the_way and "fix: Move the file, or use another folder" in in_the_way, in_the_way
+    assert [(path.name, path.read_text()) for path in folder.iterdir()] == [("README.md", "mine\n")]
+
+
+def check_reference(wphx: Wphx) -> None:
+    """With --json, an error that `wphx doctor` cannot help with does not send its reader there."""
+    events = [json.loads(line) for line in wphx.run("check", "--json", status=2).splitlines() if line.startswith("{")]
+    diagnostics = [event["payload"].get("diagnostic") for event in events]
+    assert diagnostics and all(d["reference"].endswith("README.md#exit-statuses") for d in diagnostics if d), diagnostics
+
+
 def check_windows(wphx: Wphx) -> None:
     """On Windows `wphx setup` says what to do before it downloads anything. The test tells wphx that it runs there."""
     (wphx.folder / "windows.cjs").write_text('Object.defineProperty(process, "platform", {value: "win32"});\n')
@@ -208,6 +230,8 @@ def main() -> int:
         check_help(wphx)
         check_mistakes(wphx)
         check_new(wphx)
+        check_names(wphx)
+        check_reference(wphx)
         check_windows(wphx)
         check_closed_output(wphx)
         check_configuration_error(wphx)

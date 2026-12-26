@@ -54,18 +54,18 @@ class WordPressProvider {
 	public static function launch(project:DevelopmentProject, service:DevelopmentService, port:Int, workingDirectory:String,
 			environment:DynamicAccess<String>, reload:Null<WordPressReloadAdapter>, fresh:Bool):DevelopmentProcessLaunch {
 		if (project.profileId != "wp70-release") {
-			return invalid("the built-in WordPress provider has no exact image mapping for profile " + project.profileId);
+			return invalid("has no Docker image for the profile " + project.profileId);
 		}
 		for (name in service.environment) {
 			if (reservedEnvironment(name)) {
-				return invalid("runtime environment name " + name + " is reserved by the built-in WordPress provider");
+				return invalid("sets the environment variable " + name + " itself, so the project cannot set it");
 			}
 		}
 
 		final configuredPassword = environment.get("WP_DB_PASSWORD");
 		environment.remove("WP_DB_PASSWORD");
 		if (reload == null) {
-			return invalid("requires its derived browser reload adapter");
+			return invalid("has no connection for reloading the browser");
 		}
 		environment.set(INTERNAL_RELOAD_CLIENT, reload.clientUrl);
 		environment.set(INTERNAL_RELOAD_EVENTS, reload.eventsUrl);
@@ -152,12 +152,11 @@ class WordPressProvider {
 			}
 			final copyCause = copyFailure;
 			if (copyCause != null) {
-				throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider could not copy the published plugin for the site: " + copyCause, 7,
-					"service-start", null, [
-						"Free disk space or fix the permissions of .wphx/runtime and build/, then start wphx dev again."
-					]);
+				throw new CliFailure("WPHX2330", "wphx dev could not copy the built plugin for its WordPress site: " + copyCause, 7, "service-start", null, [
+					"Free disk space or fix the permissions of .wphx/runtime and build/, then start wphx dev again."
+				]);
 			}
-			return invalid("could not create its private generated Compose configuration");
+			return invalid("could not write its Docker Compose file in .wphx/runtime");
 		}
 		final live = generations;
 
@@ -291,7 +290,7 @@ class WordPressProvider {
 			generationsDirectory:String):JsonValue {
 		final plugin = project.deployablePlugin;
 		if (plugin == null) {
-			return invalid("lost its compiler-derived plugin before composing the development provider");
+			return invalid("has no built plugin to show");
 		}
 		final labels = object([
 			field("dev.wordpresshx.owned", text("true")),
@@ -557,8 +556,7 @@ class WordPressProvider {
 	}
 
 	static function invalid<T>(message:String):T {
-		throw new CliFailure("WPHX2330", "SDK-owned WordPress development provider " + message, 7, "service-start", null, [
-			"Use the exact wp70-release provider with a working Docker Compose v2 installation, or run with --services=none."
-		]);
+		throw new CliFailure("WPHX2330", "the WordPress site of wphx dev " + message, 7, "service-start", null,
+			["`wphx dev --services=none` builds without a WordPress site."]);
 	}
 }
