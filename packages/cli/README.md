@@ -985,8 +985,8 @@ requires each of those builds to publish what a cold `wphx build` publishes
 and the build after it to start a new server; after each real typing error
 it waits for the background check, which must keep the server.
 `packages/cli/scripts/test-dev-request-servers.py` does the same for the
-servers of the other compiles, and checks a slow start of one and Ctrl-C
-during it.
+servers of the other compiles, and checks a slow start of one, Ctrl-C
+during it, and a signal that ends no step of the build.
 
 Before every build, wphx runs the checks of `wphx doctor`: `haxe`, `npm` and
 `lix` on PATH must report the versions of the project lock, and the published
@@ -1307,9 +1307,11 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
   build that runs: a Haxe compile (typing, editor, markup or private PHP), the
   start of a compile server or `php -l`. The build stops at once with `WPHX2105`, which names that step,
   publishes nothing, and the shutdown follows. A build runs synchronously,
-  so a signal sent to the `wphx dev` process alone (`kill -INT <pid>`) takes
-  effect only when the running step ends; each step has a time limit (120 s
-  for the typing compile).
+  so a signal that ends no step, because it comes between two of them or goes
+  to the `wphx dev` process alone (`kill -INT <pid>`), takes effect when the
+  build is ready to publish. The build then stops with `WPHX2105` too, and
+  publishes nothing. Each step has a time limit (120 s for the typing
+  compile).
 - **Ctrl-C during the shutdown** (or SIGTERM, for example a second Ctrl-C)
   stops every process that `wphx dev` started at once with SIGKILL: the
   process group of each compile server, each service's process tree, and a
@@ -1866,7 +1868,8 @@ library, a macro exception that quotes absolute paths, code that only the
 private PHP compile sees, an error in the editor package, an override in the
 editor package whose note is in a Haxe library, and code that reflaxe.php
 refuses), each with a hand-written position in `source`, in the notes and on
-the terminal lines. In each run, no string of any JSON event may hold an
+the terminal lines. One more compile has the crash without a position that is
+described below. In each run, no string of any JSON event may hold an
 absolute path, the home folder or the test's temporary folder, and the same
 holds for `wphx doctor --json`, the JSON error of a command outside a project,
 and every `wphx test --json` run of `test-wphx-test.py`
@@ -1876,6 +1879,12 @@ a path).
 `packages/cli/scripts/test-wphx-test.py` checks the `source` of `wphx test`
 failures, including a static initializer that prints a `trace` before it
 throws.
+
+One error of Haxe 4.3.7 has no position: `Invalid_argument("List.map2")`. Haxe
+crashes at a `throw` that is a value in an object with another value after it,
+such as `{minutes: throw "later", servings: 2}`. The fix that wphx prints names
+the function; write the `throw` before the object. A `throw` that only runs
+sometimes, as in `minutes: found ?? throw "none"`, compiles.
 
 ### Codes of the compile-time checks
 

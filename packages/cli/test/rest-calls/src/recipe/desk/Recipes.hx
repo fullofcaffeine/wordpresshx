@@ -1,5 +1,6 @@
 package recipe.desk;
 
+import wordpresshx.WordPress;
 import wordpresshx.api.*;
 
 enum abstract Detail(String) {
@@ -27,8 +28,19 @@ typedef Note = {
 	final text:String;
 }
 
+typedef Shelf = {
+	final first:Null<Post>;
+	final titles:String;
+	final renamed:Bool;
+	final label:String;
+	final text:String;
+}
+
 /** The route handlers, which run on the server: the texts `server-only` must not be in a script. */
 final class Recipes {
+	/** Other plugins can change the label of the shelf. */
+	public static final shelfLabel:FilterHook<(label:String) -> String> = Hook.declareFilter("recipe_desk_shelf_label");
+
 	public static function find(id:Int, query:FindOptions):Null<Recipe> {
 		final post = Posts.find(Post, id);
 		return post == null ? null : {id: post.id, title: post.title, detail: query.detail};
@@ -57,5 +69,19 @@ final class Recipes {
 	/** Serves no route. */
 	public static function count():Note {
 		return {text: "server-only count"};
+	}
+
+	/** Serves no route. Each value but the last reads or writes on the server, in an object with more values after it. */
+	public static function shelf(id:Int):Shelf {
+		return {
+			first: Posts.find(Post, id),
+			titles: [for (post in Posts.list(Post, {perPage: 3})) post.title].join(", "),
+			renamed: switch Posts.update(Posts.find(Post, id), {title: "server-only shelf"}) {
+				case Updated(_): true;
+				case _: false;
+			},
+			label: shelfLabel.apply("server-only label"),
+			text: "server-only text"
+		};
 	}
 }
