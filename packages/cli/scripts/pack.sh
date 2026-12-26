@@ -10,7 +10,9 @@ set -euo pipefail
 # `wphx setup`. It has the files of this repository that a build of a project
 # reads: the compiled wphx, and below build/browser-sdk the Haxe sources, the
 # library pins and the bundler's configuration and lock. It has no tool of
-# another project: `wphx setup` downloads those (SetupCommand.hx).
+# another project: `wphx setup` downloads those (SetupCommand.hx). LICENSE is the
+# license of WordPressHx, and third-party-licenses.txt has those of the work of
+# others in the package; test-package.py says which files that is.
 #
 # Nothing here publishes; package.json stays "private".
 
@@ -31,12 +33,14 @@ stage="$(mktemp -d "${temporary_parent}/wordpresshx-package.XXXXXX")"
 trap 'rm -rf -- "${stage}"' EXIT
 
 mkdir -p "${stage}/build/browser-sdk"
-# build/ without its two links into the checkout.
-(cd "${package_root}" && find build -type f -print0 | tar -cf - --null -T -) | tar -xf - -C "${stage}"
+# build/ without its two links into the checkout, and without the list of files that Genes keeps for its next compile.
+(cd "${package_root}" && find build -type f ! -name '.genes-output-*' -print0 | tar -cf - --null -T -) | tar -xf - -C "${stage}"
 # Tracked files only, so that nothing else in a work folder gets into the package.
 (
   cd "${repository_root}"
   git ls-files -z -- \
+    compiler/reflaxe.php/COPYING \
+    compiler/reflaxe.php/LICENSE.md \
     compiler/reflaxe.php/src \
     packages/build/src \
     packages/gutenberg/.haxerc \
@@ -52,6 +56,21 @@ mkdir -p "${stage}/build/browser-sdk"
     | tar -cf - --null -T -
 ) | tar -xf - -C "${stage}/build/browser-sdk"
 cp -f "${repository_root}/LICENSE" "${stage}/LICENSE"
+notice() { # <project> <license> <where it is in the package> <file with its license text>
+  local rule="================================================================================"
+  printf '\n%s\n%s\nLicense: %s\n%s\n%s\n\n' "${rule}" "$1" "$2" "$3" "${rule}"
+  cat "$4"
+}
+texts="${repository_root}/LICENSES/evidence/licenses"
+{
+  echo "wphx is under GPL-2.0-or-later (LICENSE). This package also has work from the"
+  echo "projects below, each under its own license."
+  notice "Haxe 4.3.7, standard library" "MIT" "Compiled into build/." "${package_root}/assets/licenses/haxe-standard-library.txt"
+  notice "hxnodejs 10.0.0" "MIT" "Compiled into build/js/node/." "${texts}/hxnodejs-10.0.0-LICENSE"
+  notice "Genes 2.7.1" "MIT" "Compiled into build/genes/." "${texts}/genes-ts-2.7.1-LICENSE"
+  notice "WordPress 7.0" "GPL-2.0-or-later" "Names of its functions and hooks, and descriptions of the hooks, in the Haxe API." "${texts}/wordpress-7.0-license.txt"
+  notice "Gutenberg 23.4.0" "GPL-2.0-or-later; contributions since 2021-04-15 also MPL-2.0" "Names of its components and settings in the Haxe API." "${texts}/gutenberg-23.4.0-LICENSE.md"
+} > "${stage}/third-party-licenses.txt"
 # The build script and the trace-only wphx-sdk command belong to the checkout.
 node -e '
 const { readFileSync, writeFileSync } = require("node:fs");

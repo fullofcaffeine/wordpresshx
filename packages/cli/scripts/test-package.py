@@ -10,7 +10,8 @@ its libraries, npm's cache or the build tools, and with only the programs that
 docs/quick-start.md names (Node, Lix, PHP, curl).
 
 1. The package has no link, no tool of another project, and no path of this
-   computer. After the install its folder is read-only, as npm's global folder
+   computer. Each of its files is WordPressHx's or belongs to a project whose
+   license text is in third-party-licenses.txt, by the list in OWNERS. After the install its folder is read-only, as npm's global folder
    is for most users of a shared computer, and nothing may change in it.
 2. Before `wphx setup`, `wphx new` makes a project and names the command, and
    `wphx build` stops with WPHX1201, which names it too. Neither downloads
@@ -43,6 +44,28 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parents[3]
 CHECKOUT = REPOSITORY / "packages/cli/build/wphx.js"
 EXAMPLE = "examples/first-vertical"
+# Whose work the files of the package are, by the start of their path; the longest start counts. Written by hand: a file
+# with no owner here fails the test, so that a new library in wphx gets its license into the package.
+OURS = "WordPressHx"
+OWNERS = {
+    **dict.fromkeys(("package.json", "LICENSE", "README.md", "third-party-licenses.txt"), OURS),
+    **dict.fromkeys(("build/wphx.js", "build/wordpresshx/", "build/wordpress/hx/", "build/reflaxe/php/"), OURS),
+    **dict.fromkeys(("build/browser-sdk/compiler/reflaxe.php/", "build/browser-sdk/packages/"), OURS),
+    **{
+        f"build/{name}": "Haxe 4.3.7, standard library"
+        for name in ("haxe/", "js/Boot.js", *(f"{name}.js" for name in ("EReg", "HxOverrides", "Lambda", "Reflect", "Std", "StringBuf", "StringTools")))
+    },
+    "build/js/node/": "hxnodejs 10.0.0",
+    "build/genes/": "Genes 2.7.1",
+}
+# A line of each license text. WordPress's and Gutenberg's names and descriptions are inside our files.
+NOTICES = {
+    "Haxe 4.3.7, standard library": "Copyright (C)2005-2016 Haxe Foundation",
+    "hxnodejs 10.0.0": "Copyright (c) 2014 Haxe Foundation",
+    "Genes 2.7.1": "Copyright (c) 2019 Ben Merckx",
+    "WordPress 7.0": "Copyright 2011-2026 by the contributors",
+    "Gutenberg 23.4.0": "Copyright 2016-2026 by the contributors",
+}
 # Nothing listens there.
 NO_REGISTRY = {"npm_config_registry": "http://127.0.0.1:9/", "npm_config_fetch_retries": "0"}
 
@@ -69,9 +92,23 @@ def check_contents(package: Path) -> None:
             assert not {"node_modules", "vendor", ".git"} & set(path.parts), member.name
             stream = archive.extractfile(member)
             assert stream is not None and str(REPOSITORY).encode() not in stream.read(), f"{member.name} names the checkout"
-        names = archive.getnames()
-    for name in ("package.json", "LICENSE", "build/wphx.js"):
-        assert f"package/{name}" in names, name
+        names = [name.removeprefix("package/") for name in archive.getnames()]
+        notices = archive.extractfile("package/third-party-licenses.txt")
+        assert notices is not None
+        sections = notices.read().decode().split(f"\n{'=' * 80}\n")
+    for name in ("LICENSE", "build/wphx.js"):
+        assert name in names, name
+    owners = set()
+    for name in names:
+        starts = [start for start in OWNERS if name == start or (start.endswith("/") and name.startswith(start))]
+        assert starts, f"{name}: whose work is it? Add it to OWNERS, and its license to pack.sh"
+        owners.add(OWNERS[max(starts, key=len)])
+    assert owners == {OURS, *list(NOTICES)[:3]}, owners
+    # After the introduction, a heading and a text for each project.
+    texts = dict(zip([heading.split("\n")[0] for heading in sections[1::2]], sections[2::2]))
+    assert texts.keys() == NOTICES.keys(), list(texts)
+    for project, line in NOTICES.items():
+        assert line in texts[project], project
     print(f"✓ the package has {len(names)} files in {package.stat().st_size // 1024} KB, and no tool of another project", flush=True)
 
 

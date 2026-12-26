@@ -14,6 +14,11 @@ WordPressHx does not choose the licence of a plugin or theme that you build.
 [`GENERATED_OUTPUT.md`](GENERATED_OUTPUT.md) says which parts of the built files
 come from you and which from others.
 
+Each package that WordPressHx makes names the work of others in it, with the
+licence texts, in `third-party-licenses.txt`: the npm package of the CLI
+(`packages/cli/scripts/pack.sh`) and the ZIP of a plugin or theme. Tests compare
+the packed files with lists written by hand.
+
 ## What still stands before a first public package
 
 No package, release archive or WordPress.org submission is published, and the
@@ -22,9 +27,6 @@ Open today:
 
 - **Contributor rights.** Only the owner can confirm that nobody else holds
   rights in the work, such as an employer.
-- **Notices in the packages.** The npm package of the CLI has a `LICENSE` file,
-  but no notices for the work of others in it. (The ZIP of a plugin or theme has them, in
-  `third-party-licenses.txt`.)
 - **Generated files.** The parts of the SDK and of Haxe that reach a built
   plugin, theme or REST client package are not all listed with their licences,
   and there is no exception for the SDK's parts

@@ -86,7 +86,7 @@
     {
       "path": "packages/cli/dependency-lock.json",
       "parser": "haxe-or-browser-dependency-lock",
-      "componentObservationCount": 0
+      "componentObservationCount": 1
     },
     {
       "path": "packages/cli/package-lock.json",
@@ -834,6 +834,33 @@
         {
           "source": "packages/hxx/dependency-lock.json",
           "locator": "/dependencies/0",
+          "scope": "compile-time",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "haxelib:hxnodejs@10.0.0#9aabdef86b34fd7d",
+      "ecosystem": "haxelib",
+      "name": "hxnodejs",
+      "version": "10.0.0",
+      "resolution": "version:10.0.0",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [
+        "hxnodejs-10.0.0"
+      ],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/cli/dependency-lock.json",
+          "locator": "/nodeExterns",
           "scope": "compile-time",
           "declaredLicenses": [
             "MIT"
@@ -65734,8 +65761,8 @@
   "unresolvedLicenseEvidence": [],
   "summary": {
     "sourceCount": 27,
-    "componentObservationCount": 3755,
-    "uniqueComponentCount": 2092,
+    "componentObservationCount": 3756,
+    "uniqueComponentCount": 2093,
     "unresolvedLicenseEvidenceCount": 0
   }
 }

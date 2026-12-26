@@ -372,6 +372,34 @@
       "notes": "Parser dependency is prohibited from the generated runtime by ADR-011."
     },
     {
+      "id": "hxnodejs-10.0.0",
+      "name": "hxnodejs",
+      "version": "10.0.0",
+      "role": "node-types-of-the-cli",
+      "repository": "https://github.com/HaxeFoundation/hxnodejs",
+      "commit": null,
+      "tree": null,
+      "artifact": null,
+      "distribution": {
+        "sourceCopiedIntoRepository": false,
+        "bundledInCurrentPublicArtifact": false,
+        "plannedTreatment": "compiled-into-the-cli-package-with-its-notice"
+      },
+      "declaredLicense": "MIT",
+      "licenseEvidence": [
+        {
+          "kind": "exact-source-license",
+          "locator": "LICENSES/evidence/licenses/hxnodejs-10.0.0-LICENSE",
+          "blob": null,
+          "sha256": "3647db229a40bba72614f61936f12303a812bf10469ac174955b5bd385abcba2",
+          "observation": "MIT license text in the Haxelib package agrees with its metadata."
+        }
+      ],
+      "licenseConclusion": "verified-declaration",
+      "noticeStatus": "notice-in-the-cli-package",
+      "notes": "Types of Node's API for wphx. One small helper of it is compiled into wphx (build/js/node)."
+    },
+    {
       "id": "krdlab-setup-haxe-2.1.0",
       "name": "krdlab/setup-haxe",
       "version": "2.1.0",
