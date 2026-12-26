@@ -52,7 +52,8 @@ MAX_WORDS = {"plugin": 750, "theme": 3000}
 MAX_WORDS_WITH_GUIDE = 3300
 GUIDE = ".wphx/runtime/ide/guide/plugin"
 PAGE = re.compile(r"^\| `(\w+\.md)` \|", re.MULTILINE)
-SLUG = "agent-card"
+# `list` is a word that PHP reserves, so the classes of the package agent.list have another name in PHP.
+SLUG = "agent-list"
 BLOCK = re.compile(r"^```(\w*)\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 FILE_LINE = re.compile(r"(?:<\?php )?// ((?:src|test|assets)/[\w./-]+)\n")
 COMMAND = re.compile(r"`(wphx [^`\n]+)`")
@@ -146,7 +147,7 @@ def check_kind(entry: Path, kind: str, scratch: Path) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(source, encoding="utf-8")
 
-    site = project / "src/agent/card/Site.hx"
+    site = project / "src/agent/list/Site.hx"
     source = site.read_text(encoding="utf-8")
     right, wrong = MISTAKES[kind]
     assert source.count(right) == 1, f"the {kind}'s Site.hx no longer has {right}"
