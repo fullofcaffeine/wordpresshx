@@ -5,11 +5,13 @@
   </picture>
 </h1>
 
+## Give your AI agent a compiler for WordPress
+
 **WordPressHx is built to be the way to write WordPress with AI agents. Your agent writes less code, the compiler stops mistakes that WordPress lets through and says how to fix each one, and you review one short, typed source instead of PHP, JavaScript and JSON that must agree.**
 
 In the plugin that we wrote both ways, the code is [1,771 model tokens instead of 3,979](#fewer-tokens-and-code-that-you-want-to-read).
 
-You or your agent write a plugin, block or theme once, in [Haxe](https://haxe.org): a typed language with a syntax close to TypeScript, and with HTML-like markup built in. `wphx build` turns it into an ordinary plugin ZIP: plain PHP, JavaScript and `block.json` that installs like any other. The server needs no Haxe and no Node. WordPress itself is not forked, patched or replaced.
+You or your agent write a plugin, a block or a classic theme once, in [Haxe](https://haxe.org): a typed language with a syntax close to TypeScript, and with HTML-like markup built in. `wphx build` turns it into an ordinary plugin ZIP: plain PHP, JavaScript and `block.json` that installs like any other. The server needs no Haxe and no Node. WordPress itself is not forked, patched or replaced.
 
 > **Pre-release, to evaluate only.** Checked end to end in WordPress 7.0, the only version tested. No package is published, so do not ship with it.
 
