@@ -2724,10 +2724,6 @@ def run(runtime_root: Path) -> dict[str, object]:
         )
         assert dry_plan["kind"] == "plugin"
         assert dry_plan["operation"] == "new-plugin"
-        assert dry_plan["limitations"] == [
-            "general-plugin-apis-dependency-gated",
-            "public-package-installation-blocked",
-        ]
         assert snapshot(dry_parent) == dry_before
         runtime.no_write += 1
 

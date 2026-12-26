@@ -272,8 +272,10 @@ its self-digested exact lock, profile, package graph, HXML inputs, source and
 asset discovery roots, public build environment, and ownership state before it
 invokes a tool or writes an artifact.
 
-`wphx new plugin typed-news` creates the first native-producing scaffold. Its
-maintained application authority is only:
+`wphx --help` lists the commands, and `wphx <command> --help` shows what one
+does and its options.
+
+`wphx new plugin typed-news` makes a new plugin. All of its own code is:
 
 ```haxe
 import wordpresshx.WordPress;

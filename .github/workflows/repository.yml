@@ -443,10 +443,13 @@ jobs:
       # cli lane
       # The README quick start as written: build and link wphx, then run
       # wphx build, npm test and wphx dev in examples/first-vertical. The
-      # three checks after it use the wphx that it built.
+      # checks after it use the wphx that it built.
       - name: Run the README quick start
         if: matrix.lane == 'cli'
         run: bash scripts/examples/test-quick-start.sh
+      - name: Check the help, the errors about a command line and the output of wphx new
+        if: matrix.lane == 'cli'
+        run: python3 packages/cli/scripts/test-command-line.py "$PWD/packages/cli/build/wphx.js"
       - name: Check the results and exit statuses of wphx test
         if: matrix.lane == 'cli'
         run: python3 packages/cli/scripts/test-wphx-test.py "$PWD/packages/cli/build/wphx.js"

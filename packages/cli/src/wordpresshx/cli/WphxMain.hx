@@ -22,12 +22,13 @@ class WphxMain {
 			}
 			return;
 		}
-		if (arguments.length == 1 && (arguments[0] == "--help" || arguments[0] == "help")) {
-			help();
+		if (arguments.length == 1 && (arguments[0] == "--version" || arguments[0] == "-v")) {
+			nodeProcess.stdout.write("0.0.0\n");
 			return;
 		}
-		if (arguments.length == 1 && arguments[0] == "--version") {
-			nodeProcess.stdout.write("0.0.0\n");
+		final help = CommandHelp.asked(arguments);
+		if (help != null) {
+			nodeProcess.stdout.write(help);
 			return;
 		}
 		if (arguments.length > 0 && arguments[0] == "trace" && !ScriptTrace.accepts(arguments)) {
@@ -105,25 +106,5 @@ class WphxMain {
 		for (remediation in failure.remediations) {
 			NodeGlobals.process().stderr.write("  fix: " + remediation + "\n");
 		}
-	}
-
-	static function help():Void {
-		NodeGlobals.process()
-			.stdout.write('WordPressHx CLI 0.0.0\n\n'
-				+ 'Usage: wphx <command> [options]\n\n'
-				+ '  setup              Download what a build runs, once for this computer\n'
-				+ '  new site <name>    Create a minimal Haxe-owned site project\n'
-				+ '  new plugin <name>  Create a Haxe-owned native plugin project\n'
-				+ '  init [name]        Initialize the current existing directory\n'
-				+ '  build [--dry-run]  Type, validate, and atomically publish\n'
-				+ '  check              Run the complete no-publication gate\n'
-				+ '  test               Run the Haxe tests of the test roots\n'
-				+ '  inspect            Explain project, inputs, build, or provenance\n'
-				+ '  clean              Remove only exact manifest-owned files\n'
-				+ '  doctor             Diagnose exact pins without mutation\n'
-				+ '  dev [--fresh]      Development loop with a kept WordPress site; --fresh starts a new site\n'
-				+ '  generated-output   Explicit per-root Git deployment policy\n'
-				+ '  trace <file or ->  Show the Haxe lines of an error in the browser\n\n'
-				+ 'Options: --project <path> --profile <id> --json\n');
 	}
 }
