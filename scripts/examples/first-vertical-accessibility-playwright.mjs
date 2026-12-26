@@ -5,9 +5,10 @@
 // Each block is inserted from the paragraph below the title with WordPress's
 // slash command. The Tab key then reaches every control of the edit view, in
 // order, with its role and name and a visible focus; a control that is used
-// keeps the focus, and the text that it changes is in a live region. Only the
-// blocks' own markup is checked, not WordPress's editor. The arguments are the
-// site and the evidence file.
+// keeps the focus, and the text that it changes is in a live region. The
+// panel of a recipe's fields is read the same way, in the editor of the recipe
+// that the card shows. Only the plugin's own markup is checked, not
+// WordPress's editor. The arguments are the site and the evidence file.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
@@ -32,13 +33,29 @@ async function insert(title, search, name) {
   await page.goto(`${baseUrl}/wp-admin/post-new.php`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction((block) => window.wp?.blocks?.getBlockType(block) !== undefined, name, { timeout: 120_000 });
   await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
+  // Typed letters can get lost while the editor still loads. It is ready when it has a post and shows its own buttons.
+  await page.waitForFunction(() => Number.isInteger(window.wp.data.select("core/editor").getCurrentPostId()), undefined, { timeout: 60_000 });
+  await page.getByRole("button", { name: "Settings", exact: true }).waitFor({ state: "visible", timeout: 60_000 });
   const canvas = page.frameLocator('iframe[name="editor-canvas"]');
   await canvas.getByRole("textbox", { name: "Add title" }).focus();
   await page.keyboard.type(title);
   await page.keyboard.press("Enter");
   await page.keyboard.type(`/${search}`);
   // WordPress puts a hidden copy of the list into the canvas, beside the text, for screen readers.
-  await expect(canvas.getByRole("option", { name: search, exact: true })).toHaveAttribute("aria-selected", "true");
+  try {
+    await expect(canvas.getByRole("option", { name: search, exact: true })).toHaveAttribute("aria-selected", "true");
+  } catch (error) {
+    // What arrived of the typed text, what WordPress offers for it, and where the keyboard is.
+    const start = (elements) => elements.map((element) => element.outerHTML.slice(0, 300));
+    const seen = {
+      typed: `/${search}`,
+      paragraphs: await canvas.locator('[data-type="core/paragraph"]').allTextContents(),
+      options: await canvas.getByRole("option").evaluateAll((options) => options.map((option) => `${option.textContent}: aria-selected ${option.getAttribute("aria-selected")}`)),
+      focused: { page: await page.locator(":focus").evaluateAll(start), canvas: await canvas.locator(":focus").evaluateAll(start) },
+    };
+    console.error(JSON.stringify(seen, null, 2));
+    throw error;
+  }
   await page.keyboard.press("Enter");
   await page.waitForFunction((block) => window.wp.data.select("core/block-editor").getBlocks()[0]?.name === block, name);
   return page.frame({ name: "editor-canvas" });
@@ -58,39 +75,35 @@ async function publish() {
   await page.goto(link, { waitUntil: "load" });
 }
 
-const canvas = await insert("Plum cake", "Recipe card", "recipe-cards/recipe");
-const CARD = ".wp-block-recipe-cards-recipe";
-const dish = canvas.getByRole("textbox", { name: "Dish" });
-const longer = canvas.getByRole("button", { name: "Add 5 minutes" });
-const time = canvas.locator(`${CARD} [aria-live="polite"]`);
-// WordPress puts the focus into the first field of an inserted block.
-await expect(dish).toBeFocused();
-await page.keyboard.press("ControlOrMeta+a");
-await page.keyboard.type("Plum cake");
-await tabThrough(page, ['button "Add 5 minutes"'], { frame: canvas });
-await expect(time).toHaveText("Ready in 30 minutes");
-await page.keyboard.press("Enter");
-await expect(time).toHaveText("Ready in 35 minutes");
-await expect(longer).toBeFocused();
-await tabThrough(page, ['checkbox "Vegetarian"'], { frame: canvas });
-await page.keyboard.press("Space");
-await expect(canvas.getByRole("checkbox", { name: "Vegetarian" })).toBeChecked();
-await tabThrough(page, ['button "Add 5 minutes"', 'textbox "Dish"'], { frame: canvas, key: "Shift+Tab" });
+const canvas = await insert("Plum cake and more", "Recipe card", "recipe-cards/card");
+const CARD = ".wp-block-recipe-cards-card";
+const choice = canvas.getByRole("combobox", { name: "Recipe" });
+const says = canvas.locator(`${CARD} [aria-live="polite"]`);
+await expect(choice).toBeVisible();
+await expect(says).toHaveText("The card shows the recipe that you choose.");
+// The list comes from the plugin's REST route after WordPress gave the new block the focus, so the focus is on the block.
+await canvas.locator(CARD).focus();
+await tabThrough(page, ['combobox "Recipe"'], { frame: canvas });
+// The keyboard chooses by name. test-first-vertical.py and the editor script have added these recipes.
+await page.keyboard.type("Plum");
+await expect(says).toHaveText("Ready in 55 minutes");
+await expect(choice).toBeFocused();
+const recipe = await choice.inputValue();
 
 // Each check reports the fault that it is for.
 const controls = async () => {
-  await dish.focus();
-  await tabThrough(page, ['button "Add 5 minutes"', 'checkbox "Vegetarian"'], { frame: canvas });
+  await canvas.locator(CARD).focus();
+  await tabThrough(page, ['combobox "Recipe"'], { frame: canvas });
 };
 await controls();
-await failsWhileBroken(longer, "tabindex", "-1", 'not on button "Add 5 minutes"', controls);
-assert.deepEqual(await axeViolations(canvas, CARD), undecided(["textarea", "p", "button", "label"]));
-await axeReports(canvas, CARD, "label-content-name-mismatch", longer, "aria-label", "More time");
+await failsWhileBroken(choice, "tabindex", "-1", 'not on combobox "Recipe"', controls);
+assert.deepEqual(await axeViolations(canvas, CARD), undecided(["label", `#${await choice.getAttribute("id")}`, "p"]));
+await axeReports(canvas, CARD, "select-name", canvas.locator(`${CARD} label`), "for", "nothing");
 
 await publish();
 const card = page.locator("article.recipe-card");
 await expect(card.getByRole("heading", { name: "Plum cake", level: 2 })).toBeVisible();
-await expect(card).toContainText("Ready in 35 minutes");
+await expect(card).toContainText("Ready in 55 minutes");
 assert.deepEqual(await axeViolations(page, "article.recipe-card"), []);
 await axeReports(page, "article.recipe-card", "color-contrast", card.locator(".recipe-card__time"), "style", "color: #aaa; background: #fff");
 
@@ -109,6 +122,16 @@ assert.deepEqual(await axeViolations(latest, LATEST), undecided(["p", "button"])
 await publish();
 await expect(page.getByRole("heading", { name: "Latest recipes", level: 2 })).toBeVisible();
 assert.deepEqual(await axeViolations(page, "section.latest-recipes"), []);
+
+// The panel of the recipe's fields, in the settings sidebar of the recipe's editor.
+await page.goto(`${baseUrl}/wp-admin/post.php?post=${recipe}&action=edit`, { waitUntil: "domcontentloaded" });
+const toggle = page.getByRole("button", { name: "Recipe details", exact: true });
+await toggle.waitFor({ state: "visible", timeout: 120_000 });
+if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+await toggle.focus();
+await tabThrough(page, ['spinbutton "Cooking time in minutes"', 'spinbutton "Servings"', 'checkbox "Vegetarian"']);
+await toggle.locator("xpath=ancestor::*[contains(@class, 'components-panel__body')][1]").evaluate((element) => element.setAttribute("data-recipe-panel", ""));
+assert.deepEqual(await axeViolations(page, "[data-recipe-panel]"), []);
 
 assert.deepEqual(pageErrors, []);
 await browser.close();

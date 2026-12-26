@@ -1,24 +1,23 @@
-// Insert the Recipe Cards block (examples/first-vertical) in the real
-// WordPress editor through the block inserter, fill it in through its Haxe
-// edit view, publish, and read the public page; then change the attributes in
-// the editor, save, and read the page again. Expected values are written by
-// hand:
+// Write a recipe with Recipe Cards (examples/first-vertical) in the real
+// WordPress editor, put its card into a post, and read the public pages; then
+// change the recipe, and choose another one for the card. Expected values are
+// written by hand:
 //
+// - the title field asks for the "Name of the dish" (Kitchen.askForDish), the
+//   panel "Recipe details" has a control for each field of Recipe.hx, with its
+//   default (30, 4, off), and WordPress stores each value under the key
+//   _recipe_cards_<field>;
+// - the plugin's the_title filter (Kitchen.labelRecipe) shows the recipe
+//   "Plum cake" of 50 minutes as "Plum cake (50 min)" on its public page;
+// - the card's list has the published recipes by name, from GET /recipes, and
+//   the sentence below it comes from GET /recipes/<id>;
 // - Gutenberg stores a dynamic block as a self-closing comment with the
-//   attributes that differ from their block.json defaults (dish "Untitled
-//   dish", minutes 30, vegetarian false), in the attribute order of
-//   RecipeAttributes.hx (getCommentAttributes); serializeAttributes writes &
-//   as &;
-// - RecipeCard.render (markup/RecipeCard.hx) writes the dish as esc_html text
-//   and as the esc_attr value of data-dish, which write & as &amp;, the
-//   minutes as Int text, and the Vegetarian tag only when vegetarian is true;
-// - the plugin's the_title filter (Kitchen.labelRecipe) shows the post title
-//   "Recipe: Lemon pancakes" as "Lemon pancakes (recipe)";
-// - the editor's Undo and Redo buttons step through undo levels that
-//   WordPress 7.0's block editor makes: consecutive changes to the same
-//   attributes of one block share one level (isUpdatingSameBlockAttribute in
-//   the @wordpress/block-editor reducer), so a dish typed key by key is one
-//   level, and two clicks on "Add 5 minutes" in a row are one level.
+//   attributes that differ from their block.json defaults (recipe 0);
+// - RecipeCard.render (markup/RecipeCard.hx) draws the card from the stored
+//   recipe, so a change of the recipe shows in every card without a change of
+//   the post that holds the card;
+// - the editor's Undo and Redo buttons take back and repeat the choice, which
+//   is one undo level.
 //
 // test-first-vertical.py turns on SCRIPT_DEBUG for this run, so WordPress
 // loads the development build of React (wp-includes/js/dist/vendor/react.js),
@@ -35,31 +34,38 @@ import { chromium } from "playwright";
 const [baseUrl, evidencePath] = process.argv.slice(2);
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.ok(evidencePath, "evidence path is required");
-const blockName = "recipe-cards/recipe";
+const blockName = "recipe-cards/card";
 const latestName = "recipe-cards/latest-recipes";
+const recipeType = "recipe_cards_recipe";
 // The latest recipes block on a new page: inserted with the default count,
 // then "Show one more" once (3 + 1).
 const latestContent = '<!-- wp:recipe-cards/latest-recipes {"count":4} /-->';
 
-const postTitle = "Recipe: Lemon pancakes";
-const labelledTitle = "Lemon pancakes (recipe)";
-// The plugin's settings are at their defaults (test-first-vertical.py restores
-// them): the cooking time is shown and each card ends with the default footer.
-const footer = '<p class="recipe-card__footer">Cooked with Recipe Cards</p>';
-// Inserted with the defaults, then: dish typed, "Add 5 minutes" once (30 + 5),
-// and the Vegetarian switch (ToggleControl) turned on (false -> true).
-const firstContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon pancakes","minutes":35,"vegetarian":true} /-->';
-const firstCard =
-  '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon pancakes"><h2 class="recipe-card__dish">Lemon pancakes</h2>' +
-  '<p class="recipe-card__time">Ready in 35 minutes</p><p class="recipe-card__tag">Vegetarian</p>' + footer + '</article>';
-// Then: a dish with an ampersand, "Add 5 minutes" twice more (35 + 10), and
-// the Vegetarian switch turned off again (true -> false, the default, so the
-// comment leaves it out).
-const secondDish = "Lemon & ricotta pancakes";
-const secondContent = '<!-- wp:recipe-cards/recipe {"dish":"Lemon \\u0026 ricotta pancakes","minutes":45} /-->';
-const secondCard =
-  '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon &amp; ricotta pancakes"><h2 class="recipe-card__dish">Lemon &amp; ricotta pancakes</h2>' +
-  '<p class="recipe-card__time">Ready in 45 minutes</p>' + footer + '</article>';
+/** The card of a recipe on a public page. The plugin's settings are at their defaults (test-first-vertical.py restores them). */
+const card = ({ dish, slug, courses, minutes, servings, vegetarian }) =>
+  '<article class="recipe-card wp-block-recipe-cards-card">' +
+  `<h2 class="recipe-card__dish"><a href="${baseUrl}/?${recipeType}=${slug}">${dish}</a></h2>` +
+  (courses ? `<p class="recipe-card__courses">${courses}</p>` : "") +
+  `<p class="recipe-card__time">Ready in ${minutes} minutes</p><p class="recipe-card__servings">Serves ${servings} people</p>` +
+  (vegetarian ? '<p class="recipe-card__tag">Vegetarian</p>' : "") +
+  '<p class="recipe-card__footer">Cooked with Recipe Cards</p></article>';
+const plumCake = { dish: "Plum cake", slug: "plum-cake", courses: "Dessert", minutes: 50, servings: 8, vegetarian: true };
+// A recipe without stored fields, which first-vertical-wordpress.php added.
+const crepes = { dish: "Crepes without a pan", slug: "crepes-without-a-pan", courses: "", minutes: 30, servings: 4, vegetarian: false };
+// Every published recipe by name: those that first-vertical-wordpress.php and test-first-vertical.py added, and the plum
+// cake. A name is text, never markup.
+const choices = [
+  "Choose a recipe",
+  '<script>alert("latest")</script> & <img src=x onerror=alert(1)>',
+  "Crepes without a pan",
+  'Lemon <em>pancakes</em> & "syrup"',
+  "Lemon pancakes",
+  "Pancake basics",
+  "Plum cake",
+  "Secret soup",
+  "Syrup, three ways",
+  "Waffles for two",
+];
 
 // The locator assertions wait for the edit view to show a value; a loaded
 // machine can take longer than their default 5 seconds.
@@ -96,17 +102,19 @@ async function openEditor(path) {
   assert.deepEqual(react, ["/wp-includes/js/dist/vendor/react.js"], "the editor does not run React's development build");
 }
 
-async function save(id, type = "posts") {
+/** Publish or save what the editor shows; give the post as the database has it. */
+async function save(route) {
+  const id = await page.evaluate(() => {
+    window.wp.data.dispatch("core/editor").editPost({ status: "publish" });
+    return window.wp.data.select("core/editor").getCurrentPostId();
+  });
+  // savePost ends with the save. isEditedPostDirty does not tell: after Undo and Redo, WordPress 7.0 still calls the
+  // saved post changed, also with one of its own blocks, such as a Spacer.
   await page.evaluate(() => window.wp.data.dispatch("core/editor").savePost());
-  await page.waitForFunction(
-    () => !window.wp.data.select("core/editor").isSavingPost() && !window.wp.data.select("core/editor").isEditedPostDirty(),
-    undefined,
-    { timeout: 60_000 },
-  );
-  return page.evaluate(async ({ postId, route }) => {
-    const post = await window.wp.apiFetch({ path: `/wp/v2/${route}/${postId}?context=edit` });
-    return { content: post.content.raw, link: post.link, status: post.status, title: post.title.raw };
-  }, { postId: id, route: type });
+  assert.equal(await page.evaluate(() => window.wp.data.select("core/editor").didPostSaveRequestSucceed()), true, "the post was not saved");
+  const post = await page.evaluate((path) => window.wp.apiFetch({ path }), `/wp/v2/${route}/${id}?context=edit`);
+  assert.equal(post.status, "publish");
+  return { id, content: post.content.raw, link: post.link, title: post.title, meta: post.meta };
 }
 
 /** The public page's HTML as WordPress sent it. */
@@ -116,8 +124,9 @@ async function frontEnd(link) {
   return response.text();
 }
 
-function cards(html) {
-  return html.match(/<article class="recipe-card[ "][\s\S]*?<\/article>/g) ?? [];
+/** The cards of a public page are exactly `expected`. */
+function cardsAre(html, expected) {
+  assert.deepEqual(html.match(/<article class="recipe-card[ "][\s\S]*?<\/article>/g) ?? [], expected);
 }
 
 function attributes() {
@@ -129,27 +138,35 @@ function attributes() {
   );
 }
 
-/**
- * Wait until the recipe card, the only block, has the attributes `expected`,
- * then check that its edit view shows them: the dish in the Dish field, the
- * minutes in the cooking time, and the flag in the Vegetarian switch.
- */
-async function recipeShows(expected) {
-  // After a timeout, the assertion below fails with the attributes the block has.
-  await page
-    .waitForFunction(
-      (want) => {
-        const attributes = window.wp.data.select("core/block-editor").getBlocks()[0]?.attributes;
-        return attributes?.dish === want.dish && attributes.minutes === want.minutes && attributes.vegetarian === want.vegetarian;
-      },
-      expected,
-      { timeout: 10_000 },
-    )
-    .catch(() => undefined);
-  assert.deepEqual(await attributes(), [{ name: blockName, isValid: true, attributes: expected }]);
-  await expect(canvas.getByLabel("Dish")).toHaveValue(expected.dish);
-  await expect(canvas.getByText(`Ready in ${expected.minutes} minutes`, { exact: true })).toBeVisible();
-  await expect(vegetarian).toBeChecked({ checked: expected.vegetarian });
+/** Insert a block the way an author does: the inserter, a search, a click. */
+async function insert(title) {
+  await page.getByRole("button", { name: "Block Inserter", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search" }).fill(title);
+  await page.getByRole("option", { name: title }).click();
+}
+
+/** Open a panel of the editor's settings sidebar when it is closed. */
+async function openPanel(title) {
+  const toggle = page.getByRole("button", { name: title, exact: true });
+  await toggle.waitFor({ state: "visible", timeout: 30_000 });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
+const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+// The controls of the panel "Recipe details".
+const minutes = page.getByRole("spinbutton", { name: "Cooking time in minutes", exact: true });
+const servings = page.getByRole("spinbutton", { name: "Servings", exact: true });
+const vegetarian = page.getByRole("checkbox", { name: "Vegetarian", exact: true });
+// The card's list, and the sentence that says what the card shows.
+const choice = canvas.getByRole("combobox", { name: "Recipe", exact: true });
+const says = canvas.locator('.recipe-card-editor [aria-live="polite"]');
+
+/** The card, the only block, shows the recipe `id`: in its attribute, its list and its sentence. */
+async function cardShows(id, sentence) {
+  await expect(choice).toHaveValue(String(id));
+  await expect(says).toHaveText(sentence);
+  assert.deepEqual(await attributes(), [{ name: blockName, isValid: true, attributes: { recipe: id } }]);
 }
 
 function history() {
@@ -159,113 +176,83 @@ function history() {
   }));
 }
 
-await openEditor("/wp-admin/post-new.php");
-const canvas = page.frameLocator('iframe[name="editor-canvas"]');
-// The switch is the checkbox that ToggleControl labels with its label prop.
-const vegetarian = canvas.getByRole("checkbox", { name: "Vegetarian", exact: true });
-await canvas.getByRole("textbox", { name: "Add title" }).fill(postTitle);
-
-// Insert the block the way an author does: the inserter, a search, a click.
-await page.getByRole("button", { name: "Block Inserter", exact: true }).click();
-await page.getByRole("searchbox", { name: "Search" }).fill("Recipe card");
-await page.getByRole("option", { name: "Recipe card" }).click();
-const inserted = await attributes();
-assert.deepEqual(inserted, [
-  { name: blockName, isValid: true, attributes: { dish: "Untitled dish", minutes: 30, vegetarian: false } },
-]);
-
-await canvas.getByLabel("Dish").fill("Lemon pancakes");
-await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
-// check() clicks the switch and fails unless it ends up checked.
-assert.equal(await vegetarian.isChecked(), false, "the Vegetarian switch does not start off");
+// A new recipe: its name, its fields in the plugin's panel, and its course.
+await openEditor(`/wp-admin/post-new.php?post_type=${recipeType}`);
+await canvas.getByRole("textbox", { name: "Name of the dish" }).fill(plumCake.dish);
+await openPanel("Recipe details");
+await expect(minutes).toHaveValue("30");
+await expect(servings).toHaveValue("4");
+await expect(vegetarian).not.toBeChecked();
+await minutes.fill("50");
+await servings.fill("8");
 await vegetarian.check();
-await page.waitForFunction(
-  () => window.wp.data.select("core/block-editor").getBlocks()[0]?.attributes.vegetarian === true,
-  null,
-  { timeout: 10_000 },
-);
-const postId = await page.evaluate(() => {
-  window.wp.data.dispatch("core/editor").editPost({ status: "publish" });
-  return window.wp.data.select("core/editor").getCurrentPostId();
-});
-const first = await save(postId);
-assert.equal(first.status, "publish");
-assert.equal(first.title, postTitle);
+await openPanel("Courses");
+await page.getByRole("checkbox", { name: plumCake.courses, exact: true }).check();
+const recipe = await save(recipeType);
+assert.deepEqual(recipe.title, { raw: "Plum cake", rendered: "Plum cake (50 min)" });
+assert.deepEqual(recipe.meta, { _recipe_cards_minutes: 50, _recipe_cards_servings: 8, _recipe_cards_vegetarian: true });
+assert.ok((await frontEnd(recipe.link)).includes("Plum cake (50 min)"), "the recipe's page does not show its name through the_title");
+
+// A post with the card of that recipe, chosen from the list.
+await openEditor("/wp-admin/post-new.php");
+await canvas.getByRole("textbox", { name: "Add title" }).fill("Sunday baking");
+await insert("Recipe card");
+await cardShows(0, "The card shows the recipe that you choose.");
+assert.deepEqual(await choice.locator("option").allTextContents(), choices);
+await choice.selectOption({ label: plumCake.dish });
+await cardShows(recipe.id, "Ready in 50 minutes");
+const first = await save("posts");
+const firstContent = `<!-- wp:recipe-cards/card {"recipe":${recipe.id}} /-->`;
 assert.equal(first.content, firstContent);
-const firstPage = await frontEnd(first.link);
-assert.ok(firstPage.includes(firstCard), `the public page lacks the server-rendered card: ${JSON.stringify(cards(firstPage))}`);
-assert.ok(firstPage.includes(labelledTitle), "the public page does not show the title through the plugin's the_title filter");
+cardsAre(await frontEnd(first.link), [card(plumCake)]);
 
-// Reopen the post and change the attributes through the edit view: type a
-// new dish key by key over the selected old one, add ten minutes, and turn the
-// Vegetarian switch off.
-await openEditor(`/wp-admin/post.php?post=${postId}&action=edit`);
-const stored = { dish: "Lemon pancakes", minutes: 35, vegetarian: true };
-const edited = { dish: secondDish, minutes: 45, vegetarian: false };
-await recipeShows(stored);
+// The recipe takes longer: the panel shows the stored fields, and the card follows without a change of its post.
+await openEditor(`/wp-admin/post.php?post=${recipe.id}&action=edit`);
+await openPanel("Recipe details");
+await expect(minutes).toHaveValue("50");
+await expect(servings).toHaveValue("8");
+await expect(vegetarian).toBeChecked();
+await minutes.fill("55");
+await save(recipeType);
+cardsAre(await frontEnd(first.link), [card({ ...plumCake, minutes: 55 })]);
+
+// Another recipe for the card, then Undo and Redo.
+await openEditor(`/wp-admin/post.php?post=${first.id}&action=edit`);
+await cardShows(recipe.id, "Ready in 55 minutes");
 assert.deepEqual(await history(), { undo: false, redo: false });
-const dish = canvas.getByLabel("Dish");
-await dish.selectText();
-await dish.pressSequentially(secondDish);
-await recipeShows({ ...stored, dish: secondDish });
-await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
-await recipeShows({ ...stored, dish: secondDish, minutes: 40 });
-await canvas.getByRole("button", { name: "Add 5 minutes" }).click();
-await recipeShows({ ...stored, dish: secondDish, minutes: 45 });
-await vegetarian.uncheck();
-await recipeShows(edited);
+await choice.selectOption({ label: crepes.dish });
+await expect(says).toHaveText("Ready in 30 minutes");
+const crepesId = Number(await choice.inputValue());
+assert.ok(crepesId > 0 && crepesId !== recipe.id);
+await cardShows(crepesId, "Ready in 30 minutes");
+await page.getByRole("button", { name: "Undo", exact: true }).click();
+await cardShows(recipe.id, "Ready in 55 minutes");
+assert.deepEqual(await history(), { undo: false, redo: true }, "the choice made more than one undo level");
+await page.getByRole("button", { name: "Redo", exact: true }).click();
+await cardShows(crepesId, "Ready in 30 minutes");
+const second = await save("posts");
+assert.equal(second.content, `<!-- wp:recipe-cards/card {"recipe":${crepesId}} /-->`);
+await openEditor(`/wp-admin/post.php?post=${first.id}&action=edit`);
+await cardShows(crepesId, "Ready in 30 minutes");
+cardsAre(await frontEnd(second.link), [card(crepes)]);
 
-// Undo the three levels with the editor's Undo button, newest first, then
-// redo them with its Redo button. Each step changes one attribute back or
-// forward, in the block and in the edit view, and leaves the others.
-const undo = page.getByRole("button", { name: "Undo", exact: true });
-const redo = page.getByRole("button", { name: "Redo", exact: true });
-await undo.click();
-await recipeShows({ dish: secondDish, minutes: 45, vegetarian: true });
-await undo.click();
-await recipeShows({ dish: secondDish, minutes: 35, vegetarian: true });
-await undo.click();
-await recipeShows(stored);
-assert.deepEqual(await history(), { undo: false, redo: true }, "the edits made more than three undo levels");
-await redo.click();
-await recipeShows({ dish: secondDish, minutes: 35, vegetarian: true });
-await redo.click();
-await recipeShows({ dish: secondDish, minutes: 45, vegetarian: true });
-await redo.click();
-await recipeShows(edited);
-assert.deepEqual(await history(), { undo: true, redo: false });
-
-// Save the redone values and reload the editor: the post stores them, the
-// block opens valid with them, and the public page shows them.
-const second = await save(postId);
-assert.equal(second.content, secondContent);
-await openEditor(`/wp-admin/post.php?post=${postId}&action=edit`);
-await recipeShows(edited);
-assert.deepEqual(await history(), { undo: false, redo: false });
-const secondPage = await frontEnd(second.link);
-assert.ok(secondPage.includes(secondCard), `the public page did not follow the edited attributes: ${JSON.stringify(cards(secondPage))}`);
-assert.equal(cards(secondPage).length, 1, "the public page shows more than one card");
-
-// The latest recipes block, on a page so that the page is no blog post the block lists.
+// The latest recipes block, on a page.
 await openEditor("/wp-admin/post-new.php?post_type=page");
 await canvas.getByRole("textbox", { name: "Add title" }).fill("Latest recipes in the editor");
-await page.getByRole("button", { name: "Block Inserter", exact: true }).click();
-await page.getByRole("searchbox", { name: "Search" }).fill("Latest recipes");
-await page.getByRole("option", { name: "Latest recipes" }).click();
+await insert("Latest recipes");
 assert.deepEqual(await attributes(), [{ name: latestName, isValid: true, attributes: { count: 3 } }]);
 await canvas.getByText("Latest recipes: 3").waitFor({ state: "visible" });
 await canvas.getByRole("button", { name: "Show one more" }).click();
 await canvas.getByText("Latest recipes: 4").waitFor({ state: "visible" });
-const latestId = await page.evaluate(() => {
-  window.wp.data.dispatch("core/editor").editPost({ status: "publish" });
-  return window.wp.data.select("core/editor").getCurrentPostId();
-});
-const latest = await save(latestId, "pages");
-assert.equal(latest.status, "publish");
+const latest = await save("pages");
 assert.equal(latest.content, latestContent);
-const latestPage = await frontEnd(latest.link);
-// The site has more than four published blog posts by now, so the block lists four.
-assert.equal((latestPage.match(/<li class="latest-recipes__item">/g) ?? []).length, 4, "the public page does not list four recipes");
+const items = (await frontEnd(latest.link)).match(/<li class="latest-recipes__item">.*?<\/li>/g) ?? [];
+// The site has more than four published recipes by now, so the block lists four, the plum cake first.
+assert.equal(items.length, 4, "the public page does not list four recipes");
+assert.equal(
+  items[0],
+  `<li class="latest-recipes__item"><a href="${baseUrl}/?${recipeType}=plum-cake">Plum cake</a> <span class="latest-recipes__time">55 min</span></li>`,
+);
 
 assert.deepEqual(pageErrors, [], "editor raised page errors");
 assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
@@ -274,8 +261,8 @@ await browser.close();
 fs.writeFileSync(
   evidencePath,
   `${JSON.stringify({
-    check: "wordpresshx-first-vertical-editor-v1",
-    postId,
+    check: "wordpresshx-first-vertical-editor-v2",
+    recipe: recipe.id,
     link: second.link,
     firstContent: first.content,
     secondContent: second.content,

@@ -12,9 +12,9 @@ The language is [Haxe](https://haxe.org): it reads much like TypeScript, has HTM
 > **Pre-release, to evaluate only.** Checked end to end in WordPress 7.0, the only version tested. No package is published, and the repository has [no licence grant yet](LICENSES/README.md), so do not ship with it.
 
 <p align="center">
-  <img src="docs/assets/recipe-card-demo.gif" width="800" alt="In the WordPress block editor, somebody types /recipe, inserts the Recipe card block, names the dish Lemon ricotta pancakes, adds five minutes and switches on Vegetarian. The card changes at each step.">
+  <img src="docs/assets/recipe-card-demo.gif" width="800" alt="In the WordPress block editor, somebody types /recipe, inserts the Recipe card block, and chooses the recipe Lemon ricotta pancakes from its list. The card then says: Ready in 35 minutes.">
 </p>
-<p align="center"><em>The Recipe card block from our <a href="examples/first-vertical/README.md">example plugin</a>, written in Haxe, in the WordPress 7.0 editor.</em></p>
+<p align="center"><em>The Recipe card block from our <a href="examples/first-vertical/README.md">example plugin</a>, written in Haxe, in the WordPress 7.0 editor. It asks the plugin's own REST routes for the recipes.</em></p>
 
 ## A mistake that WordPress lets through
 
@@ -34,7 +34,7 @@ routes: [Rest.get("/convert/{grams}", Kitchen.convert)]
 ```
 
 ```text
-src/recipe/cards/Site.hx:25:4: wphx WPHX7202 [haxe-typing-and-plan]: `Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.
+src/recipe/cards/Site.hx:34:4: wphx WPHX7202 [haxe-typing-and-plan]: `Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.
   fix: Pass `Public` or `UserCan` as the second argument, such as `Rest.get("/convert/{grams}", UserCan(EditPosts), Kitchen.convert)`.
 ```
 
@@ -54,27 +54,33 @@ Good tools catch a part of this: the WordPress Coding Standards report a missing
 ## A whole plugin, declared once
 
 ```haxe
+// A recipe is a post type. Each field is a custom field, with its type and default.
+@:structInit final class Recipe {
+	@:label("Cooking time in minutes") public final minutes = 30;
+	@:label("Vegetarian") public final vegetarian = false;
+}
+
 WordPress.plugin({
+	postTypes: [PostTypes.of(Recipe, {urlSlug: "recipes", hasArchive: true})],
 	hooks: [Hook.filter(Hooks.theTitle, Kitchen.labelRecipe)],
-	routes: [Rest.get("/convert/{grams}", Public, Kitchen.convert)],
+	routes: [Rest.get("/recipes/{id}", Public, Kitchen.recipe)],
 	settings: [SettingsPage.of(CardSettings)],
 	blocks: [
-		Blocks.dynamicBlock(Recipe, {title: "Recipe card", category: Widgets, edit: RecipeEditor.edit, render: RecipeCard.render})
-	]
+		Blocks.dynamicBlock(Card, {title: "Recipe card", category: Widgets, edit: CardEditor.edit, load: BlockRecipes.chosen, render: RecipeCard.render})
+	],
+	editor: [Editor.metaPanel(Recipe, {title: "Recipe details"})]
 });
 
-// The block on the page. Every value is escaped for you.
-public static function render(recipe:Recipe):ServerMarkup {
-	return <article class="recipe-card" data-dish={recipe.dish}>
-		<h2>{recipe.dish}</h2>
-		<if {recipe.vegetarian}><p>{tr("Vegetarian")}</p></if>
-	</article>;
-}
+// The card on the page. Every value is escaped for you.
+return <article class="recipe-card">
+	<h2><a href={recipe.link}>{recipe.dish}</a></h2>
+	<if {recipe.vegetarian}><p>{tr("Vegetarian")}</p></if>
+</article>;
 ```
 
 | The card that `render` writes on the page | The settings page that `CardSettings` declares |
 | --- | --- |
-| <img src="docs/assets/recipe-card-public.png" alt="A published post with the card: Lemon ricotta pancakes, Ready in 35 minutes, Vegetarian, From the Lemon Table kitchen."> | <img src="docs/assets/recipe-cards-settings.png" alt="The Recipe Cards settings page in wp-admin, with a Card footer text field, a Show cooking time checkbox and a Save Changes button."> |
+| <img src="docs/assets/recipe-card-public.png" alt="A published post with the card: Lemon ricotta pancakes, Breakfast, Ready in 35 minutes, Serves 2 people, Vegetarian, From the Lemon Table kitchen."> | <img src="docs/assets/recipe-cards-settings.png" alt="The Recipe Cards settings page in wp-admin, with a Card footer text field, a Show cooking time checkbox and a Save Changes button."> |
 
 The card has no style of its own: the font is the default theme's, and the border is a WordPress Group block around it. Its last line comes from the settings page.
 
@@ -92,7 +98,7 @@ write Haxe  ->  wphx check --json  ->  code, place, fix  ->  repair  ->  wphx bu
 {"code": "WPHX7202",
  "problem": "`Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.",
  "fix": "Pass `Public` or `UserCan` as the second argument, such as ...",
- "source": {"path": "src/recipe/cards/Site.hx", "line": 25, "column": 4, "endLine": 25, "endColumn": 49}}
+ "source": {"path": "src/recipe/cards/Site.hx", "line": 34, "column": 4, "endLine": 34, "endColumn": 49}}
 ```
 
 - **Your agent starts with the rules.** A new project has an `AGENTS.md` that teaches your agent the commands, the API and the limits. Our tests compile every example in it.
@@ -101,7 +107,7 @@ write Haxe  ->  wphx check --json  ->  code, place, fix  ->  repair  ->  wphx bu
 - **Less to write and keep in step.** In the one plugin we measured, the Haxe source is [about 0.7 times the size](benchmarks/README.md) of its hand-written twin, and 0.4 times for the settings page.
 - **Output you can review.** The generated PHP registers with ordinary `add_filter` and `register_rest_route` calls. Two builds of the same source give the same bytes.
 
-Not claimed: we have not measured agents with WordPressHx against agents with plain PHP, so we claim the checks, not a success rate. A clean build of Recipe Cards takes about 29 seconds, and a rebuild after an edit 4 to 6. Hand-written templates and PHP functions that you declare yourself stay outside the checks.
+Not claimed: we have not measured agents with WordPressHx against agents with plain PHP, so we claim the checks, not a success rate. A clean build of that measured plugin takes about 29 seconds, and a rebuild after an edit 4 to 6. Hand-written templates and PHP functions that you declare yourself stay outside the checks.
 
 ## What you can build today
 
@@ -139,7 +145,7 @@ It takes about two minutes, plus the first Docker download. `wphx new plugin my-
 
 - **A narrow reach into WordPress.** Plugin code reads and writes posts and its own post types, and reads its settings. For users, terms, options or any other WordPress function, you write the binding yourself.
 - **A build step and a new language.** Your team and your tools have to learn Haxe, and a clean build takes about 29 seconds where a hand-written plugin needs 1.5.
-- **A larger plugin.** The Recipe Cards ZIP is 50 KB, and its hand-written twin 10 KB. Both make the same database queries, and request times show [no difference above one millisecond](benchmarks/costs.md).
+- **A larger plugin.** The ZIP of the plugin we measured is 50 KB, and its hand-written twin 10 KB. Both make the same database queries, and request times show [no difference above one millisecond](benchmarks/costs.md).
 - **A young project.** If your trouble is ordinary PHP type errors in an existing plugin, PHPStan helps you today.
 
 ## Where this can go

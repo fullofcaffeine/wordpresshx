@@ -31,8 +31,9 @@ Do not look at the screen.
 - [ ] Settings page: change a field and save. Write down whether "Settings
   saved." is read. WordPress prints that notice without a role on every
   settings page.
-- [ ] Block editor: insert a Recipe card, change its dish and its time, and
-  turn its switch on. Each control is named, and you know the new value.
+- [ ] Block editor: write a recipe, and set its cooking time and its switch in
+  the Recipe details panel. In a post, insert a Recipe card and choose the recipe.
+  Each control is named, and you know the new value.
 - [ ] Public page: the card's headings and texts make sense in the order in
   which they are read.
 

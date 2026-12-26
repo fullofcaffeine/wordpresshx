@@ -13,43 +13,46 @@ repository's pinned images and, in order:
    (recipe-cards-de_DE.po) with `wp i18n make-mo`;
 1. installs dist/recipe-cards.zip the way Plugins > Add New Plugin > Upload
    Plugin does (Plugin_Upgrader, run as the web server user) and activates it;
-2. over HTTP from this process, checks each part of the plugin: the public
-   REST route for a visitor; the editors-only route for a visitor, a
-   subscriber and an administrator, whose answer shows that the init action
-   ran; the the_title filter on a post's REST title and public page; and the
-   settings page for an administrator and a subscriber, including a save with
-   a valid nonce and a refused forged nonce; and the three routes whose
-   handlers read WordPress through wordpresshx.api (Posts and SiteInfo),
-   after the helper has stored published (one with a password), draft,
-   pending, scheduled, private and trashed posts, a page, an attachment, a
-   revision and a post of a custom type, also for an author and for the
-   administrator's cookies without a REST nonce;
+2. over HTTP from this process, checks each part of the plugin: the Recipe
+   post type and the Course taxonomy as core REST describes them, and an
+   author's write of a recipe's fields through core REST; the three public
+   REST routes, the recipe card and the latest recipes block, after the
+   helper has stored published recipes (one with a password), draft, pending,
+   scheduled, private and trashed ones and a blog post, for a visitor, a
+   subscriber, an author, an administrator, and the administrator's cookies
+   without a REST nonce; the the_title filter on a recipe's REST title and
+   public page; and the settings page for an administrator and a subscriber,
+   including a save with a valid nonce and a refused forged nonce;
 3. in Playwright (the pinned image of the blocks lane, with the Gutenberg
-   build tooling's playwright package), inserts the block through the block
-   inserter, fills it in through its Haxe edit view, publishes, reads the
-   public page, edits the block, undoes and redoes the edits with the
-   editor's Undo and Redo buttons, saves, reloads the editor and reads the
-   page again (first-vertical-playwright.mjs), with SCRIPT_DEBUG on so that
-   React's development build reports its warnings, and no error or warning
-   in the console;
+   build tooling's playwright package), writes a recipe in the block editor
+   with its fields and its course, inserts a recipe card into a post through
+   the block inserter, chooses the recipe from the list that the plugin's own
+   route answers, publishes, reads the public pages, chooses another recipe,
+   undoes and redoes that with the editor's Undo and Redo buttons, saves,
+   reloads the editor and reads the page again
+   (first-vertical-playwright.mjs), with SCRIPT_DEBUG on so that React's
+   development build reports its warnings, and no error or warning in the
+   console;
    then inserts and uses both blocks with the keyboard alone, and runs
    axe-core on their edit views and public pages
    (first-vertical-accessibility-playwright.mjs);
    then, with the German translation installed where language packs go and
-   the site language German, reads a card, a labelled title and the settings
+   the site language German, reads a card, a recipe's title and the settings
    page in German, with `<b>` and `&` of the translations shown as text and
    no `_doing_it_wrong` report (first-vertical-observer.php records them),
    so no translation loaded too early;
 4. deactivates and deletes the plugin as the Plugins screen does, and checks
-   that its files, its two settings options, its route, its block output and
-   its title filter are gone, while an option of a plugin with the same option
-   prefix (recipe_cards_pro_license) and the site title are kept.
-5. for the wphx build only: installs a second build whose block is named
-   acme-kitchen/recipe (test-first-vertical-build.build_namespace_variant,
+   that its files, its two settings options, its routes and its block output
+   are gone, while the recipes, with their fields and courses, an option of a
+   plugin with the same option prefix (recipe_cards_pro_license) and the site
+   title are kept;
+5. installs a second build whose card block is named acme-kitchen/card
+   (test-first-vertical-build.build_namespace_variant,
    which checks that its block.json still names the slug recipe-cards as its
    textdomain) and reads its edit view in German in Playwright: WordPress
-   gives the block's editor script the translations of that textdomain;
-6. for the wphx build only: starts a second fresh site, WordPress 7.0 on PHP
+   gives the block's editor script the translations of that textdomain. The
+   kept recipes are there again, with the same fields;
+6. starts a second fresh site, WordPress 7.0 on PHP
    7.4 (docker/wordpress/php-floor.Dockerfile), the lowest PHP that the
    plugin's header accepts, and runs steps 1, 2 and 4 there on the same ZIP.
    Every HTTP answer must come from PHP 7.4.33, and PHP must log no error,
@@ -57,16 +60,16 @@ repository's pinned images and, in order:
    that the check fails on PHP 8 syntax, on a notice and on stray output. The
    editor (step 3) and the German translation are not repeated.
 
-For the wphx build, a Node script also calls the plugin's REST routes through
+A Node script also calls the plugin's REST routes through
 the client package that the build wrote (first-vertical-client.mjs), as a
 visitor and with the administrator's cookies and REST nonce: after step 2 the
 routes of Recipe Cards, and after step 5 those of the plugin of
 test-rest-client.py, which takes a write, query values and a path with
 slashes.
 
-For the wphx build, step 2 also sends hostile requests, in both PHP versions:
-the URL of every PHP file of the plugin, hostile and mistyped block attributes
-to the block editor's preview route, and a changed settings form. Step 6 ends
+Step 2 also sends hostile requests, in both PHP versions: the URL of every PHP
+file of the plugin, a recipe whose name is markup and a mistyped block
+attribute to the block editor's preview route, and a changed settings form. Step 6 ends
 with a copy of the ZIP without its protections, where each of them gets
 through.
 
@@ -147,17 +150,14 @@ ROUTE_CASES = (
             },
         },
     ),
-    # UserCan(EditPosts): 401 for a visitor, 403 for a
-    # subscriber; an administrator gets Kitchen.status, whose open flag only
-    # Kitchen.open, the init action, sets.
-    (None, "/recipe-cards/v1/kitchen", 401, {**FORBIDDEN, "data": {"status": 401}}),
-    ("subscriber", "/recipe-cards/v1/kitchen", 403, {**FORBIDDEN, "data": {"status": 403}}),
-    ("admin", "/recipe-cards/v1/kitchen", 200, {"open": True}),
 )
 
-RECIPE_TITLE = "Recipe: Lemon pancakes"
-LABELLED_TITLE = "Lemon pancakes (recipe)"
-PLAIN_TITLE = "Pancake tips"
+POST_TYPE = "recipe_cards_recipe"
+TAXONOMY = "recipe_cards_course"
+# The recipe that check_titles writes through core REST, and that the cards of the later steps show.
+DISH = "Lemon pancakes"
+# Kitchen.labelRecipe: the name, then the cooking time.
+LABELLED_DISH = "Lemon pancakes (35 min)"
 
 # options.php trims the submitted text, then Kitchen.cleanFooter keeps the
 # first 60 characters and trims again. esc_attr and esc_html write & as &amp;.
@@ -166,7 +166,6 @@ STORED_FOOTER = "Made in the Recipe Cards test kitchen & lab, with flour, but"
 ESCAPED_FOOTER = "Made in the Recipe Cards test kitchen &amp; lab, with flour, but"
 # The defaults that CardSettings declares.
 DEFAULT_FOOTER = "Cooked with Recipe Cards"
-CARD_CONTENT = '<!-- wp:recipe-cards/recipe {"dish":"Lemon pancakes","minutes":35,"vegetarian":true} /-->'
 
 
 def text_field(value: str) -> str:
@@ -191,15 +190,27 @@ def page_start(escaped_footer: str, show_time: bool) -> str:
     return '<div class="wrap"><h1>Recipe Cards</h1>' + intro(escaped_footer, show_time) + '<form action="options.php" method="post">'
 
 
+def recipe_link(slug: str) -> str:
+    """get_permalink of a published recipe on a site with plain permalinks: the post type's name is its query variable."""
+    return f"http://{HOST}/?{POST_TYPE}={slug}"
+
+
+def card_content(recipe: int) -> str:
+    return f'<!-- wp:recipe-cards/card {{"recipe":{recipe}}} /-->'
+
+
 def card(escaped_footer: str, show_time: bool) -> str:
-    """RecipeCard.render (markup/RecipeCard.hx) for CARD_CONTENT: the cooking time while it is shown, then the footer unless empty.
+    """RecipeCard.render (markup/RecipeCard.hx) for the recipe of check_titles: its course, the cooking time while it is shown, and the footer unless empty.
 
     The root's class is followed by the generated class, as get_block_wrapper_attributes() merges a
     render.php's own class for a block that sets no other supports.
     """
     return (
-        '<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="Lemon pancakes"><h2 class="recipe-card__dish">Lemon pancakes</h2>'
+        '<article class="recipe-card wp-block-recipe-cards-card">'
+        f'<h2 class="recipe-card__dish"><a href="{recipe_link("lemon-pancakes")}">{DISH}</a></h2>'
+        '<p class="recipe-card__courses">Dessert</p>'
         + ('<p class="recipe-card__time">Ready in 35 minutes</p>' if show_time else "")
+        + '<p class="recipe-card__servings">Serves 2 people</p>'
         + '<p class="recipe-card__tag">Vegetarian</p>'
         + (f'<p class="recipe-card__footer">{escaped_footer}</p>' if escaped_footer else "")
         + "</article>"
@@ -338,8 +349,9 @@ class Session:
         require(status == 200 and re.fullmatch(r"[0-9a-f]{10}", nonce) is not None, f"no REST nonce for {user[0]}: {status} {nonce!r}")
         self.rest_nonce = nonce
 
-    def rest(self, method: str, route: str, body: object = None) -> tuple[int, object]:
-        status, _, content = self.request(method, "/?rest_route=" + urllib.parse.quote(route, safe="/"), body=body)
+    def rest(self, method: str, route: str, body: object = None, query: str = "") -> tuple[int, object]:
+        """Call a REST route; `query` holds its query parameters, such as "course=dessert"."""
+        status, _, content = self.request(method, "/?rest_route=" + urllib.parse.quote(route, safe="/") + (f"&{query}" if query else ""), body=body)
         try:
             # json.loads would accept stray white space around the answer.
             if content != content.strip():
@@ -396,224 +408,223 @@ def check_routes(sessions: dict[str | None, Session]) -> list[dict[str, object]]
 
 # The site title that docker/wordpress/install.php gives wp_install.
 SITE_NAME = "WordPressHx SDK Harness"
-# The titles first-vertical-wordpress.php stores, oldest first, with KSES off,
-# so they are stored as written. Posts reads the raw stored title: the newest
-# one keeps "Recipe: " although Kitchen.labelRecipe, a the_title filter,
-# would show it as "Lemon <em>pancakes</em> & \"syrup\" (recipe)".
-SEEDED_TITLES = [
-    "Pancake basics",
-    "Waffles for two",
-    "Crepes without a pan",
-    "Syrup, three ways",
-    "Batter that rests",
-    'Recipe: Lemon <em>pancakes</em> & "syrup"',
-]
-# The slugs WordPress gives those titles when it stores them published:
-# sanitize_title drops the tags and the punctuation and joins the words with
-# hyphens. wp_insert_post gives a draft no slug.
-SEEDED_SLUGS = [
-    "pancake-basics",
-    "waffles-for-two",
-    "crepes-without-a-pan",
-    "syrup-three-ways",
-    "batter-that-rests",
-    "recipe-lemon-pancakes-syrup",
-]
-# Kitchen.post returns null for a post that Posts.find does not return, and the
+# Kitchen.recipe returns null for an ID that Posts.find does not give, and the
 # generated adapter answers 404 wordpresshx_not_found.
 NOT_FOUND = {"code": "wordpresshx_not_found", "message": "Not found.", "data": {"status": 404}}
+# The oldest published recipe but one, as a user with unfiltered_html may store it: markup and an event handler in a name.
+HOSTILE_NAME = '<script>alert("latest")</script> & <img src=x onerror=alert(1)>'
+ESCAPED_HOSTILE_NAME = "&lt;script&gt;alert(&quot;latest&quot;)&lt;/script&gt; &amp; &lt;img src=x onerror=alert(1)&gt;"
+
+# The published recipes that first-vertical-wordpress.php stores, newest
+# first, with KSES off, so the names are stored as written: (key, name as
+# stored, name through esc_html, slug, minutes, servings, vegetarian, courses).
+# Recipe's initializers give 30 minutes, 4 servings and not vegetarian to a
+# recipe without stored fields. The slug is sanitize_title of the name, which
+# drops tags and punctuation. WordPress filters a term's name with KSES, which
+# stores & as &amp;, and gives a post's terms by name.
+PUBLISHED = (
+    ("lemon", 'Lemon <em>pancakes</em> & "syrup"', "Lemon &lt;em&gt;pancakes&lt;/em&gt; &amp; &quot;syrup&quot;", "lemon-pancakes-syrup", 35, 4, True, "Breakfast &amp; brunch, Dessert"),
+    ("syrup", "Syrup, three ways", "Syrup, three ways", "syrup-three-ways", 1, 1, True, ""),
+    ("crepes", "Crepes without a pan", "Crepes without a pan", "crepes-without-a-pan", 30, 4, False, ""),
+    ("waffles", "Waffles for two", "Waffles for two", "waffles-for-two", 25, 2, False, "Breakfast &amp; brunch"),
+    ("pancakes", "Pancake basics", "Pancake basics", "pancake-basics", 20, 4, False, ""),
+    ("hostile", HOSTILE_NAME, ESCAPED_HOSTILE_NAME, "alertlatest", 30, 4, False, ""),
+    # Published with a password: WordPress lists it with its name.
+    ("protected", "Secret soup", "Secret soup", "secret-soup", 30, 4, False, ""),
+)
 
 
-def post(post_id: int, post_type: str, status: str, title: str, slug: str, day: int, author: int = 0) -> dict[str, object]:
-    """A wordpresshx.api.Post as a route answers it: the enum abstracts type and status are their WordPress names. The site is on UTC.
-
-    A draft that nobody gave a date has none: WordPress stores the date of its last save, and sets the date when it is published.
-    The helper runs without a user, so a post that it gives no author has the author 0. A new post was last saved on its own date.
-    """
-    # get_permalink on a site with plain permalinks; a page has its own query variable.
-    link = f"http://{HOST}/?{'page_id' if post_type == 'page' else 'p'}={post_id}"
-    saved = f"2020-01-{day:02}T12:00:00Z"
-    return {
-        "id": post_id,
-        "type": post_type,
-        "status": status,
-        "title": title,
-        "slug": slug,
-        "link": link,
-        "date": "" if status == "draft" else saved,
-        "authorId": author,
-        "parentId": 0,
-        "menuOrder": 0,
-        "modified": saved,
-    }
+def facts(post_id: int, dish: str, link: str, minutes: int = 30, servings: int = 4, vegetarian: bool = False, courses: str = "") -> dict[str, object]:
+    """A RecipeFacts as a route answers it."""
+    return {"id": post_id, "dish": dish, "link": link, "courses": courses, "minutes": minutes, "servings": servings, "vegetarian": vegetarian}
 
 
-def check_wordpress_api(site: Site, sessions: dict[str | None, Session]) -> dict[str, object]:
-    """Kitchen.latest, Kitchen.drafts and Kitchen.post (Posts and SiteInfo) over HTTP, against stored posts.
+def check_model(sessions: dict[str | None, Session], ids: dict[str, object]) -> dict[str, object]:
+    """The post type and the taxonomy, as core REST describes them to the block editor, and what an author may save."""
+    admin = sessions["admin"]
+    status, post_type = admin.rest("GET", f"/wp/v2/types/{POST_TYPE}", query="context=edit")
+    require(
+        status == 200
+        and {name: post_type.get(name) for name in ("name", "slug", "hierarchical", "has_archive", "icon", "rest_base", "taxonomies")}
+        == {
+            "name": "Recipes",
+            "slug": POST_TYPE,
+            "hierarchical": False,
+            "has_archive": True,
+            "icon": "dashicons-carrot",
+            "rest_base": POST_TYPE,
+            "taxonomies": [TAXONOMY],
+        }
+        and {name for name, on in post_type["supports"].items() if on} == {"title", "editor", "excerpt", "thumbnail", "custom-fields", "autosave"},
+        f"core REST describes the post type as {status} {post_type!r}",
+    )
+    status, taxonomy = admin.rest("GET", f"/wp/v2/taxonomies/{TAXONOMY}", query="context=edit")
+    require(
+        status == 200 and (taxonomy["name"], taxonomy["hierarchical"], taxonomy["types"]) == ("Courses", True, [POST_TYPE]),
+        f"core REST describes the taxonomy as {status} {taxonomy!r}",
+    )
+    # An author's own draft. Kitchen.atLeastOne raises both numbers to 1; a text is no integer.
+    author = sessions["author"]
+    draft = f"/wp/v2/{POST_TYPE}/{ids['authorDraft']}"
+    status, saved = author.rest("POST", draft, {"meta": {"_recipe_cards_minutes": 0, "_recipe_cards_servings": -3}})
+    require(
+        status == 200 and saved["meta"] == {"_recipe_cards_minutes": 1, "_recipe_cards_servings": 1, "_recipe_cards_vegetarian": False},
+        f"the author's fields were saved as {status} {saved!r}",
+    )
+    status, refused = author.rest("POST", draft, {"meta": {"_recipe_cards_minutes": "soon"}})
+    require((status, refused.get("code")) == (400, "rest_invalid_type"), f"a text for the minutes answered {status} {refused!r}")
+    # The visitor and the subscriber may read the published recipes, and save nothing.
+    for who, expected in ((None, 401), ("subscriber", 403)):
+        status, refused = sessions[who].rest("POST", f"/wp/v2/{POST_TYPE}/{ids['published']['lemon']}", {"meta": {"_recipe_cards_minutes": 5}})
+        require((status, refused.get("code")) == (expected, "rest_cannot_edit"), f"{who or 'visitor'} saving a recipe: {status} {refused!r}")
+    # WordPress's own pages: the archive has every published recipe, and the page of a course only its own.
+    visitor = sessions[None]
+    for page, there, missing in (
+        (f"http://{HOST}/?post_type={POST_TYPE}", ("Waffles for two", "Pancake basics"), ("Draft: author's bread",)),
+        (f"http://{HOST}/?{TAXONOMY}=breakfast-brunch", ("Waffles for two",), ("Pancake basics",)),
+    ):
+        content = public_page(visitor, page)
+        require(all(name in content for name in there) and not any(name in content for name in missing), f"{page} lists other recipes")
+    return {"postType": POST_TYPE, "taxonomy": TAXONOMY}
+
+
+def check_recipes(site: Site, sessions: dict[str | None, Session]) -> dict[str, object]:
+    """Kitchen.recipes and Kitchen.recipe over HTTP, and the two blocks on public pages, against stored recipes.
 
     Besides the visitor, the subscriber and the administrator, it uses an
-    author, who owns two drafts, and the administrator's cookies without a
-    REST nonce, which WordPress treats as a visitor (rest_cookie_check_errors).
+    author, who owns a draft, and the administrator's cookies without a REST
+    nonce, which WordPress treats as a visitor (rest_cookie_check_errors).
     """
-    _, ids = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "posts", *AUTHOR)
-    require(ids["titles"] == SEEDED_TITLES, f"the helper stored other titles: {ids['titles']!r}")
-    require(ids["hostileTitle"] == HOSTILE_TITLE, f"the helper stored another hostile title: {ids['hostileTitle']!r}")
+    _, ids = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "recipes", *AUTHOR)
+    require(ids["names"] == {key: name for key, name, *_ in PUBLISHED}, f"the helper stored other names: {ids['names']!r}")
     require(ids["author"] == {"roles": ["author"], "editPosts": True, "editOthersPosts": False}, f"unexpected author: {ids['author']!r}")
-    # The kinds of post that Posts must never return, as WordPress stored them.
+    # The kinds of post that a visitor must never get, as WordPress stored them.
     require(
         ids["stored"]
         == {
-            "draft": "post/draft",
-            "pending": "post/pending",
-            "future": "post/future",
-            "private": "post/private",
-            "trashed": "post/trash",
+            "authorDraft": f"{POST_TYPE}/draft",
+            "staffDraft": f"{POST_TYPE}/draft",
+            "pending": f"{POST_TYPE}/pending",
+            "future": f"{POST_TYPE}/future",
+            "private": f"{POST_TYPE}/private",
+            "trashed": f"{POST_TYPE}/trash",
+            "blogPost": "post/publish",
             "page": "page/publish",
-            "attachment": "attachment/inherit",
-            "revision": "revision/inherit",
-            "custom": "wphx_cookbook/publish",
-            "protected": "post/publish",
         },
         f"the helper stored other posts: {ids['stored']!r}",
     )
-    require(ids["protectedPassword"] == "lemon", f"the helper stored no password: {ids['protectedPassword']!r}")
     author = Session(sessions[None].port, sessions[None].php_version)
     author.log_in(AUTHOR)
     no_nonce = Session(sessions[None].port, sessions[None].php_version)
     no_nonce.cookies = dict(sessions["admin"].cookies)
     users = {**sessions, "author": author, "admin-no-nonce": no_nonce}
 
-    # Posts.list(Post, {perPage: 5}): the five newest published blog posts, newest
-    # first. The drafts and the private post are newer but not published, and
-    # the trashed post is not published either; the page is another type.
-    latest = {
-        "site": SITE_NAME,
-        "posts": [post(ids["published"][index], "post", "publish", SEEDED_TITLES[index], SEEDED_SLUGS[index], index + 1) for index in (5, 4, 3, 2, 1)],
+    published = {
+        key: facts(ids["published"][key], name, recipe_link(slug), minutes, servings, vegetarian, courses)
+        for key, name, _, slug, minutes, servings, vegetarian, courses in PUBLISHED
+    }
+    # Posts.list with orderBy Title: by name, < before the letters. Only published recipes, for every user.
+    by_name = ("hostile", "crepes", "lemon", "pancakes", "protected", "syrup", "waffles")
+    lists = {
+        "": by_name,
+        "course=breakfast-brunch": ("lemon", "waffles"),
+        "course=dessert": ("lemon",),
+        # An empty value, as a form's "All" sends it, is no filter; a course that does not exist has no recipes.
+        "course=": by_name,
+        "course=soup": (),
     }
     for who, session in users.items():
-        status, body = session.rest("GET", "/recipe-cards/v1/latest")
-        require((status, body) == (200, latest), f"{who or 'visitor'} GET /latest: {status} {body!r}")
+        for query, keys in lists.items():
+            answer = session.rest("GET", "/recipe-cards/v1/recipes", query=query)
+            require(answer == (200, [published[key] for key in keys]), f"{who or 'visitor'} GET /recipes?{query}: {answer!r}")
 
-    # Posts.list(Post, {status: Draft, perPage: 2}) behind UserCan(EditPosts).
-    # WP_Query's perm=editable keeps others' drafts only for a user who can
-    # edit others' posts, so the author gets a full page of their own two
-    # drafts, not the two newer drafts by others that read_post would drop.
-    drafts = {
-        None: (401, {**FORBIDDEN, "data": {"status": 401}}),
-        "admin-no-nonce": (401, {**FORBIDDEN, "data": {"status": 401}}),
-        "subscriber": (403, {**FORBIDDEN, "data": {"status": 403}}),
-        "author": (
-            200,
-            [
-                post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", "", 6, ids["authorId"]),
-                post(ids["authorDrafts"][0], "post", "draft", "Draft: author's soup", "", 5, ids["authorId"]),
-            ],
-        ),
-        "admin": (
-            200,
-            [
-                post(ids["staffDraft"], "post", "draft", "Draft: staff menu", "", 10, 1),
-                post(ids["draft"], "post", "draft", "Draft: tomorrow", "", 8),
-            ],
-        ),
-    }
-    for who, expected in drafts.items():
-        answer = users[who].rest("GET", "/recipe-cards/v1/drafts")
-        require(answer == expected, f"{who or 'visitor'} GET /drafts: {answer!r}")
+    # Posts.find(Recipe, id): a published recipe for everyone; another one only for a user that read_post
+    # allows: the administrator, and the author for their own draft. A trashed recipe, a blog post, a page and
+    # an ID that is no post answer 404 for the administrator too. get_permalink gives a post that has no address
+    # yet the plain form with its ID.
+    def unpublished(key: str, dish: str) -> dict[str, object]:
+        return facts(ids[key], dish, f"http://{HOST}/?post_type={POST_TYPE}&p={ids[key]}")
 
-    # Posts.find(Post, id) ?? Posts.find(Page, id): published posts and pages for everyone; a draft or a
-    # private post only for a user that read_post allows: the administrator,
-    # and the author for their own draft. Never a trashed post, an attachment,
-    # a revision, a custom type or a missing id, not even for the administrator:
-    # those answer 404.
-    visible: list[tuple[int, dict[str, object], tuple[str | None, ...]]] = [
-        (ids["published"][5], post(ids["published"][5], "post", "publish", SEEDED_TITLES[5], SEEDED_SLUGS[5], 6), tuple(users)),
-        (ids["published"][0], post(ids["published"][0], "post", "publish", SEEDED_TITLES[0], SEEDED_SLUGS[0], 1), tuple(users)),
-        (ids["page"], post(ids["page"], "page", "publish", "About the kitchen", "about-the-kitchen", 12), tuple(users)),
-        (ids["authorDrafts"][1], post(ids["authorDrafts"][1], "post", "draft", "Draft: author's bread", "", 6, ids["authorId"]), ("author", "admin")),
-        (ids["draft"], post(ids["draft"], "post", "draft", "Draft: tomorrow", "", 8), ("admin",)),
-        (ids["staffDraft"], post(ids["staffDraft"], "post", "draft", "Draft: staff menu", "", 10, 1), ("admin",)),
-        (ids["private"], post(ids["private"], "post", "private", "Private: family recipe", "private-family-recipe", 9), ("admin",)),
+    visible: list[tuple[dict[str, object], tuple[str | None, ...]]] = [
+        *((recipe, tuple(users)) for recipe in published.values()),
+        (unpublished("authorDraft", "Draft: author's bread"), ("author", "admin")),
+        (unpublished("staffDraft", "Draft: staff menu"), ("admin",)),
+        (unpublished("pending", "Pending: chef review"), ("admin",)),
+        (unpublished("future", "Scheduled: spring menu"), ("admin",)),
+        (facts(ids["private"], "Private: family recipe", recipe_link("private-family-recipe")), ("admin",)),
     ]
-    nobody = [ids["trashed"], ids["attachment"], ids["revision"], ids["custom"], 999999]
     observed = 0
     for who, session in users.items():
-        expected = {post_id: ((200, body) if who in readers else (404, NOT_FOUND)) for post_id, body, readers in visible}
-        for post_id in nobody:
+        expected = {recipe["id"]: ((200, recipe) if who in readers else (404, NOT_FOUND)) for recipe, readers in visible}
+        for post_id in (ids["trashed"], ids["blogPost"], ids["page"], 0, 999999):
             expected[post_id] = (404, NOT_FOUND)
         for post_id, expected_answer in expected.items():
-            answer = session.rest("GET", f"/recipe-cards/v1/posts/{post_id}")
-            require(answer == expected_answer, f"{who or 'visitor'} GET /posts/{post_id}: {answer!r}")
+            answer = session.rest("GET", f"/recipe-cards/v1/recipes/{post_id}")
+            require(answer == expected_answer, f"{who or 'visitor'} GET /recipes/{post_id}: {answer!r}")
             observed += 1
-    latest_recipes = check_latest_recipes(users, ids["protected"])
-    return {"latest": len(latest["posts"]), "draftAnswers": len(drafts), "postLookups": observed, "latestRecipes": latest_recipes}
+    model = check_model(users, ids)
+    blocks = check_blocks(users, ids)
+    return {"lists": len(users) * len(lists), "lookups": observed, "model": model, "blocks": blocks, "ids": ids}
 
 
-# The oldest published post that the posts helper stores, as a user with
-# unfiltered_html may: markup and an event handler in a title.
-HOSTILE_TITLE = '<script>alert("latest")</script> & <img src=x onerror=alert(1)>'
-# The eight published blog posts as the latest recipes block lists them,
-# newest first: each stored title through esc_html, written by hand. The last
-# is password-protected; its title is listed as core REST lists it, which
-# check_latest_recipes compares.
-LATEST_ITEMS = [
-    "Recipe: Lemon &lt;em&gt;pancakes&lt;/em&gt; &amp; &quot;syrup&quot;",
-    "Batter that rests",
-    "Syrup, three ways",
-    "Crepes without a pan",
-    "Waffles for two",
-    "Pancake basics",
-    "&lt;script&gt;alert(&quot;latest&quot;)&lt;/script&gt; &amp; &lt;img src=x onerror=alert(1)&gt;",
-    "Secret soup",
-]
-
-
-def latest_recipes(items: list[str]) -> str:
-    """The latest recipes block (markup/LatestRecipesList.hx) for these already-escaped titles.
+def latest_recipes(items: list[tuple[str, str, int]], show_time: bool = True) -> str:
+    """The latest recipes block (markup/LatestRecipesList.hx) for these (already escaped name, slug, minutes).
 
     The root's class is followed by the generated class: get_block_wrapper_attributes() puts the
     render function's own class first and the classes of core's block supports after it.
     """
-    listed = "".join(f'<li class="latest-recipes__item">{item}</li>' for item in items)
+    listed = "".join(
+        f'<li class="latest-recipes__item"><a href="{recipe_link(slug)}">{name}</a>'
+        + (f' <span class="latest-recipes__time">{minutes} min</span>' if show_time else "")
+        + "</li>"
+        for name, slug, minutes in items
+    )
     return (
         '<section class="latest-recipes wp-block-recipe-cards-latest-recipes"><h2 class="latest-recipes__title">Latest recipes</h2>'
         f'<ul class="latest-recipes__list">{listed}</ul></section>'
     )
 
 
-def check_latest_recipes(users: dict[str | None, Session], protected: int) -> dict[str, object]:
-    """The latest recipes block on public pages: Kitchen.newest reads Posts.list(Post, {perPage: count}).
+def check_blocks(users: dict[str | None, Session], ids: dict[str, object]) -> dict[str, object]:
+    """Both blocks on public pages, whose loaders read Posts.list: every user, the administrator too, sees only published recipes.
 
-    Pages hold the blocks, so the block's own pages are not blog posts it
-    could list. Every user gets the same list: only published blog posts,
-    with the password-protected one, never the drafts (not even the author's
-    own, or the administrator's), the pending or scheduled post, the private
-    post, the trashed post, the page or the custom type. The titles are the
-    raw stored ones, escaped as text.
+    The names are the raw stored ones, escaped as text.
     """
     admin = users["admin"]
-    # Core REST lists the password-protected post with its title, without the
-    # "Protected:" label of the_title (Posts.hx says Posts does the same).
-    status, listed = users[None].rest("GET", f"/wp/v2/posts/{protected}")
-    require(status == 200 and listed["title"]["rendered"] == LATEST_ITEMS[-1], f"core REST lists the protected post as {status} {listed!r}")
-    pages = {
+    items = [(escaped, slug, minutes) for _, _, escaped, slug, minutes, *_ in PUBLISHED]
+    list_pages = {
         # The default count, 3.
-        "default": ("<!-- wp:recipe-cards/latest-recipes /-->", LATEST_ITEMS[:3]),
-        # More than there are: all eight, the hostile and the protected title last.
-        "ten": ('<!-- wp:recipe-cards/latest-recipes {"count":10} /-->', LATEST_ITEMS),
+        "default": ("<!-- wp:recipe-cards/latest-recipes /-->", items[:3]),
+        # More than there are: all seven, the hostile and the protected name last.
+        "ten": ('<!-- wp:recipe-cards/latest-recipes {"count":10} /-->', items),
         # Posts.list reads at least one post.
-        "zero": ('<!-- wp:recipe-cards/latest-recipes {"count":0} /-->', LATEST_ITEMS[:1]),
+        "zero": ('<!-- wp:recipe-cards/latest-recipes {"count":0} /-->', items[:1]),
         # An additional CSS class, which WordPress gives every block (supports.customClassName),
         # reaches the server-rendered wrapper element.
-        "compact": ('<!-- wp:recipe-cards/latest-recipes {"className":"is-compact"} /-->', LATEST_ITEMS[:3]),
+        "compact": ('<!-- wp:recipe-cards/latest-recipes {"className":"is-compact"} /-->', items[:3]),
     }
+    # A card for each kind of post that it must not show, then no choice, then an ID that is no post.
+    hidden = [ids[key] for key in ("authorDraft", "staffDraft", "pending", "future", "private", "trashed", "blogPost", "page")] + [0, 999999]
+    contents = {name: content for name, (content, _) in list_pages.items()}
+    contents["cards"] = "".join(card_content(post_id) for post_id in (*hidden, ids["published"]["hostile"], ids["published"]["syrup"]))
     links: dict[str, str] = {}
-    for name, (content, _) in pages.items():
-        status, created = admin.rest("POST", "/wp/v2/pages", {"title": f"Latest recipes {name}", "status": "publish", "content": content})
-        require(status == 201, f"creating the latest recipes page {name}: {status} {created!r}")
+    for name, content in contents.items():
+        status, created = admin.rest("POST", "/wp/v2/pages", {"title": f"Blocks {name}", "status": "publish", "content": content})
+        require(status == 201, f"creating the page {name}: {status} {created!r}")
         links[name] = created["link"]
+    # RecipeCard.render: a recipe of no course has no line for it, and one minute and one person are singular.
+    shown_cards = [
+        '<article class="recipe-card wp-block-recipe-cards-card">'
+        f'<h2 class="recipe-card__dish"><a href="{recipe_link("alertlatest")}">{ESCAPED_HOSTILE_NAME}</a></h2>'
+        '<p class="recipe-card__time">Ready in 30 minutes</p><p class="recipe-card__servings">Serves 4 people</p>'
+        f'<p class="recipe-card__footer">{DEFAULT_FOOTER}</p></article>',
+        '<article class="recipe-card wp-block-recipe-cards-card">'
+        f'<h2 class="recipe-card__dish"><a href="{recipe_link("syrup-three-ways")}">Syrup, three ways</a></h2>'
+        '<p class="recipe-card__time">Ready in 1 minute</p><p class="recipe-card__servings">Serves 1 person</p><p class="recipe-card__tag">Vegetarian</p>'
+        f'<p class="recipe-card__footer">{DEFAULT_FOOTER}</p></article>',
+    ]
     for who, session in users.items():
-        for name, (_, items) in pages.items():
+        for name, (_, listed) in list_pages.items():
             page = public_page(session, links[name])
             sections = re.findall(r'<section class="latest-recipes[ "].*?</section>', page, re.S)
             if name == "compact" and len(sections) == 1:
@@ -626,13 +637,13 @@ def check_latest_recipes(users: dict[str | None, Session], protected: int) -> di
                     f"{who or 'visitor'} latest recipes page {name} has the classes {tokens!r}",
                 )
                 sections = [sections[0].replace(f'class="{classes.group(1)}"', 'class="latest-recipes wp-block-recipe-cards-latest-recipes"', 1)]
-            require(sections == [latest_recipes(items)], f"{who or 'visitor'} latest recipes page {name}: {sections!r}")
-            require("<script>alert(" not in page and "<img src=x" not in page, f"{who or 'visitor'} page {name} shows the hostile title as markup")
-            require(
-                "Pending: chef review" not in page and "Scheduled: spring menu" not in page,
-                f"{who or 'visitor'} latest recipes page {name} lists a pending or scheduled post",
-            )
-    return {"pages": len(pages), "users": len(users), "link": links["ten"]}
+            require(sections == [latest_recipes(listed)], f"{who or 'visitor'} latest recipes page {name}: {sections!r}")
+            require("<script>alert(" not in page and "<img src=x" not in page, f"{who or 'visitor'} page {name} shows the hostile name as markup")
+        page = public_page(session, links["cards"])
+        cards = re.findall(r'<article class="recipe-card[ "].*?</article>', page, re.S)
+        require(cards == shown_cards, f"{who or 'visitor'} page with cards: {cards!r}")
+        require("<script>alert(" not in page and "<img src=x" not in page, f"{who or 'visitor'} card shows the hostile name as markup")
+    return {"pages": len(contents), "users": len(users), "hiddenCards": len(hidden), "link": links["ten"]}
 
 
 def public_page(session: Session, link: str) -> str:
@@ -643,21 +654,24 @@ def public_page(session: Session, link: str) -> str:
     return content
 
 
-def check_title_filter(admin: Session, visitor: Session) -> dict[str, object]:
-    """Kitchen.labelRecipe on the_title: the stored title stays as written; WordPress shows the labelled one."""
+def check_titles(admin: Session, visitor: Session, dessert: int) -> dict[str, object]:
+    """Kitchen.labelRecipe on the_title: the stored name stays as written, and WordPress shows it with the cooking time. Other titles stay as they are."""
+    paragraph = "<!-- wp:paragraph --><p>Whisk, rest, fry.</p><!-- /wp:paragraph -->"
+    meta = {"_recipe_cards_minutes": 35, "_recipe_cards_servings": 2, "_recipe_cards_vegetarian": True}
     created = {}
-    for title in (RECIPE_TITLE, PLAIN_TITLE):
-        status, post = admin.rest("POST", "/wp/v2/posts", {"title": title, "status": "publish", "content": "<!-- wp:paragraph --><p>Whisk, rest, fry.</p><!-- /wp:paragraph -->"})
-        require(status == 201 and post["title"]["raw"] == title, f"creating {title!r}: {status} {post!r}")
-        created[title] = post
-    expected = {RECIPE_TITLE: LABELLED_TITLE, PLAIN_TITLE: PLAIN_TITLE}
-    for title, post in created.items():
-        status, public = visitor.rest("GET", f"/wp/v2/posts/{post['id']}")
-        require(status == 200 and public["title"]["rendered"] == expected[title], f"REST title of {title!r}: {public.get('title')!r}")
-        page = public_page(visitor, post["link"])
-        require(expected[title] in page, f"the public page of {title!r} does not show {expected[title]!r}")
-    require(RECIPE_TITLE not in public_page(visitor, created[RECIPE_TITLE]["link"]).split("<body", 1)[1], "the unlabelled title reached the page body")
-    return {"recipePost": created[RECIPE_TITLE]["id"], "link": created[RECIPE_TITLE]["link"]}
+    for name, route, fields, shown in (
+        ("recipe", POST_TYPE, {"title": DISH, "meta": meta, TAXONOMY: [dessert]}, LABELLED_DISH),
+        ("post", "posts", {"title": "Pancake tips"}, "Pancake tips"),
+    ):
+        status, post = admin.rest("POST", f"/wp/v2/{route}", {**fields, "status": "publish", "content": paragraph})
+        require(status == 201 and post["title"] == {"raw": fields["title"], "rendered": shown}, f"creating the {name}: {status} {post!r}")
+        status, public = visitor.rest("GET", f"/wp/v2/{route}/{post['id']}")
+        require(status == 200 and public["title"]["rendered"] == shown, f"REST title of the {name}: {public.get('title')!r}")
+        require(shown in public_page(visitor, post["link"]).split("<body", 1)[1], f"the public page of the {name} does not show {shown!r}")
+        created[name] = post
+    require(created["recipe"]["link"] == recipe_link("lemon-pancakes"), f"unexpected link {created['recipe']['link']!r}")
+    require(" min)" not in public_page(visitor, created["post"]["link"]), "the blog post's title has a cooking time")
+    return {"recipe": created["recipe"]["id"]}
 
 
 def nonce(page: str) -> str:
@@ -674,27 +688,29 @@ def save_settings(session: Session, page_nonce: str, fields: list[tuple[str, str
     )
 
 
-def check_settings(site: Site, admin: Session, subscriber: Session, visitor: Session) -> list[str]:
+def check_settings(site: Site, admin: Session, subscriber: Session, visitor: Session, recipe: int) -> list[str]:
     """The Settings > Recipe Cards page, from WordPress 7.0's Settings API and options.php behavior, and its readers."""
 
     def stored() -> object:
         return site.php("/opt/wordpresshx/first-vertical-wordpress.php", "options", *OPTIONS)[1]
 
-    # A published post with a recipe card, whose public page the settings change.
-    status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Card settings", "status": "publish", "content": CARD_CONTENT})
+    # A published post with a recipe card and a list, whose public page the settings change.
+    content = card_content(recipe) + '<!-- wp:recipe-cards/latest-recipes {"count":1} /-->'
+    status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Card settings", "status": "publish", "content": content})
     require(status == 201, f"creating the card post: {status} {post!r}")
 
-    def readers() -> tuple[object, str]:
-        """What the public card route answers, and the card on the post's public page."""
-        status, answer = visitor.rest("GET", "/recipe-cards/v1/card")
-        require(status == 200, f"the card route answered {status}: {answer!r}")
-        return answer, public_page(visitor, post["link"])
+    def require_shown(escaped_footer: str, show_time: bool, when: str) -> None:
+        """The card, the list and the recipe's title in public follow the settings."""
+        page = public_page(visitor, post["link"])
+        require(card(escaped_footer, show_time) in page, f"{when}, the card differs: {re.findall('<article.*?</article>', page, re.S)!r}")
+        require(latest_recipes([(DISH, "lemon-pancakes", 35)], show_time) in page, f"{when}, the list differs")
+        status, public = visitor.rest("GET", f"/wp/v2/{POST_TYPE}/{recipe}")
+        title = LABELLED_DISH if show_time else DISH
+        require(status == 200 and public["title"]["rendered"] == title, f"{when}, the title is {public.get('title')!r}")
 
-    # Before anything is saved, the route, the block, the page and its fields
+    # Before anything is saved, the blocks, the title, the page and its fields
     # show the declared defaults: the default footer and the cooking time.
-    answer, page = readers()
-    require(answer == {"footer": DEFAULT_FOOTER, "showTime": True}, f"the card route answered {answer!r} before saving")
-    require(card(DEFAULT_FOOTER, True) in page, "the card does not show the default footer and cooking time")
+    require_shown(DEFAULT_FOOTER, True, "before saving")
     status, _, page = admin.request("GET", SETTINGS_PAGE)
     require(status == 200, f"administrator got {status} for the settings page")
     require("<a href='options-general.php?page=recipe-cards'" in page and ">Recipe Cards</a>" in page, "Settings menu entry is missing")
@@ -715,19 +731,14 @@ def check_settings(site: Site, admin: Session, subscriber: Session, visitor: Ses
     require(text_field(ESCAPED_FOOTER) in page and checkbox_field(False) in page, "saved fields differ")
     require(page_start(ESCAPED_FOOTER, False) in page, "the intro does not show the saved values")
     require(STORED_FOOTER not in page, "the footer reached the page without escaping")
-    # The public card shows the saved footer, escaped, and no cooking time.
-    answer, public = readers()
-    require(answer == {"footer": STORED_FOOTER, "showTime": False}, f"the card route answered {answer!r} after saving")
-    require(card(ESCAPED_FOOTER, False) in public, "the card does not show the saved footer without the cooking time")
-    require(STORED_FOOTER not in public, "the footer reached the public page without escaping")
+    # The public card shows the saved footer, escaped, and nothing shows the cooking time.
+    require_shown(ESCAPED_FOOTER, False, "after saving")
 
     # Ticking the box again shows the cooking time again.
     status, location, _ = save_settings(admin, nonce(page), [("recipe_cards_footer", STORED_FOOTER), ("recipe_cards_show_time", "1")])
     require(status == 302, f"second save returned {status} {location}")
     require(stored() == {"recipe_cards_footer": STORED_FOOTER, "recipe_cards_show_time": "1"}, f"second save stored {stored()!r}")
-    answer, public = readers()
-    require(answer == {"footer": STORED_FOOTER, "showTime": True}, f"the card route answered {answer!r} after ticking the box")
-    require(card(ESCAPED_FOOTER, True) in public, "the card does not show the cooking time again")
+    require_shown(ESCAPED_FOOTER, True, "after ticking the box")
 
     # check_admin_referer refuses a forged nonce before anything is stored.
     status, _, content = save_settings(admin, "0123456789", [("recipe_cards_footer", "forged"), ("recipe_cards_show_time", "1")])
@@ -745,12 +756,12 @@ def check_settings(site: Site, admin: Session, subscriber: Session, visitor: Ses
     status, _, page = admin.request("GET", SETTINGS_PAGE)
     status, location, _ = save_settings(admin, nonce(page), [("recipe_cards_footer", DEFAULT_FOOTER), ("recipe_cards_show_time", "1")])
     require(status == 302, f"restoring the defaults returned {status} {location}")
-    answer, public = readers()
-    require(answer == {"footer": DEFAULT_FOOTER, "showTime": True} and card(DEFAULT_FOOTER, True) in public, "the defaults were not restored")
+    require_shown(DEFAULT_FOOTER, True, "after restoring the defaults")
     return [
-        "route-block-page-and-fields-show-defaults",
+        "blocks-title-page-and-fields-show-defaults",
         "valid-nonce-saves-sanitized-values-intro-follows",
-        "card-shows-saved-footer-escaped-and-time-toggles",
+        "card-shows-saved-footer-escaped",
+        "card-list-and-title-follow-the-time-setting",
         "forged-nonce-refused",
         "subscriber-refused-page",
         "subscriber-refused-options-php",
@@ -762,13 +773,16 @@ wp_i18n = import_module("wp_i18n")
 GERMAN_PO = ROOT / "scripts/examples/recipe-cards-de_DE.po"
 
 # Hand-written from the example's source: each translatable
-# message as (msgctxt, msgid, msgid_plural). RecipeCard.render and
-# SettingsIntro.render (markup lane), Kitchen.labelRecipe (stock Haxe lane),
-# and the settings page title, menu title and field labels (the generated
-# adapter).
-SHARED_MESSAGES = {
-    ("post title", "%1$s (recipe)", None),
+# message as (msgctxt, msgid, msgid_plural). RecipeCard.render,
+# LatestRecipesList.render and SettingsIntro.render (markup lane),
+# Kitchen.labelRecipe and Kitchen.askForDish (stock Haxe lane), and the
+# settings page title, menu title and field labels (the generated adapter).
+SERVER_MESSAGES = {
+    ("post title", "%1$s (%2$d min)", None),
+    (None, "Name of the dish", None),
     (None, "Ready in %1$d minute", "Ready in %1$d minutes"),
+    (None, "Serves %1$d person", "Serves %1$d people"),
+    (None, "%1$d min", None),
     (None, "Vegetarian", None),
     (None, "Card footer:", None),
     (None, "Show cooking time:", None),
@@ -785,13 +799,43 @@ GENERATED_MESSAGES = {
     (None, "%1$s: the submitted value is not text; the saved value was kept.", None),
     (None, "%1$s: the submitted value is not a checkbox value; the saved value was kept.", None),
 }
-# The block's edit view, in the editor script: RecipeEditor.edit (tr and trn,
-# compiled by Genes). Its cooking time is the card's "Ready in" message and its Vegetarian switch's label is the card's
-# tag, so make-pot merges each pair.
+# WordPress's labels of a post type and of a hierarchical taxonomy (WP_Post_Type::get_default_labels and
+# WP_Taxonomy::get_default_labels), with Recipe and Course in place of Post and Category.
+LABELS = {
+    (None, label, None)
+    for label in (
+        "Recipes", "Recipe", "Add Recipe", "Edit Recipe", "New Recipe", "View Recipe", "View Recipes", "Search Recipes",
+        "No recipes found.", "No recipes found in Trash.", "All Recipes", "Recipe Archives", "Recipe Attributes", "Insert into recipe",
+        "Uploaded to this recipe", "Filter recipes list", "Recipes list navigation", "Recipes list", "Recipe published.",
+        "Recipe published privately.", "Recipe reverted to draft.", "Recipe trashed.", "Recipe scheduled.", "Recipe updated.", "Recipe Link",
+        "Courses", "Course", "Search Courses", "All Courses", "Parent Course", "Parent Course:", "Edit Course", "View Course", "Update Course",
+        "Add Course", "New Course Name", "No courses found.", "No courses", "Filter by course", "Courses list navigation", "Courses list",
+        "&larr; Go to Courses", "Course Link",
+    )
+}
+# The card's edit view, in the editor script: CardEditor.edit (tr and trn, compiled by Genes). Its cooking time is
+# the card's "Ready in" message and its label "Recipe" is the post type's, so make-pot merges each pair. Then the
+# panel of a recipe's fields (Editor.metaPanel): its title, the labels of Recipe's fields but "Vegetarian", which is
+# the card's tag, and the generated help text of a number field.
 EDITOR_MESSAGES = {
-    (None, "Dish", None),
-    (None, "Dish name", None),
-    (None, "Add 5 minutes", None),
+    (None, "Loading the recipes.", None),
+    (None, "Loading the recipe.", None),
+    (None, "Choose a recipe", None),
+    (None, "The card shows the recipe that you choose.", None),
+    (None, "There is no such recipe any more. Choose another one.", None),
+    (None, "Recipe details", None),
+    (None, "Cooking time in minutes", None),
+    (None, "Servings", None),
+    (None, "Enter a whole number from -2147483648 to 2147483647.", None),
+}
+# Every message with a translators: comment, with the comment: tr names a value by its last field
+# (markup/RecipeCard.hx), or takes the text as its `comment` option (markup/SettingsIntro.hx).
+COMMENTS = {
+    "Ready in %1$d minute": "translators: %1$d: minutes",
+    "Serves %1$d person": "translators: %1$d: servings",
+    "%1$d min": "translators: %1$d: minutes",
+    "yes": "translators: whether cards show the cooking time",
+    **{message[1]: "translators: %1$s: the label of a settings field" for message in GENERATED_MESSAGES},
 }
 
 
@@ -802,32 +846,18 @@ def check_extraction(package: Path, scratch: Path) -> dict[str, object]:
         archive.extractall(work)
     entries, warnings_text, pot = wp_i18n.make_pot(work, SLUG)
     found = set(entries)
-    expected = SHARED_MESSAGES | EDITOR_MESSAGES | GENERATED_MESSAGES
+    expected = SERVER_MESSAGES | LABELS | EDITOR_MESSAGES | GENERATED_MESSAGES
     require(found == expected, f"make-pot found other messages:\n  missing {sorted(expected - found, key=str)}\n  extra {sorted(found - expected, key=str)}")
-    # make-pot gives a translators: comment to every call on the comment's line and the next.
-    commented = {message[1] for message, comments in entries.items() if any(comment.startswith("translators: ") for comment in comments)}
-    expected_commented = {"yes", "Ready in %1$d minute"} | {message[1] for message in GENERATED_MESSAGES}
-    require(commented == expected_commented, f"make-pot found translators: comments for {sorted(commented)}, not {sorted(expected_commented)}")
-    # A plain tr after a commented one in the same template gets no comment: "Vegetarian" after the cooking
-    # time in RecipeCard.render, and "no" after "yes" in SettingsIntro.render, each printed on one PHP line
-    # before reflaxe.php put a commented call on its own line after its comment.
-    for msgid in ("Vegetarian", "no"):
-        comments = next(comments for message, comments in entries.items() if message[1] == msgid)
-        require(comments == [], f"the plain {msgid!r} got the translators: comment of an earlier text: {comments!r}")
-    # The comment tr writes for a value, named by its last field (markup/RecipeCard.hx), and the
-    # `comment` option of tr("yes", ...) (markup/SettingsIntro.hx).
-    for msgid, comment in (
-        ("Ready in %1$d minute", "translators: %1$d: minutes"),
-        ("yes", "translators: whether cards show the cooking time"),
-    ):
-        comments = next(comments for message, comments in entries.items() if message[1] == msgid)
-        require(comments == [comment], f"the translators: comment of {msgid!r} is {comments!r}")
+    # make-pot gives a translators: comment to every call on the comment's line and the next, so a plain tr after a
+    # commented one, such as "Vegetarian" after the servings and "no" after "yes", must be on a line of its own.
+    commented = {message[1]: comments for message, comments in entries.items() if any(comment.startswith("translators: ") for comment in comments)}
+    require(commented == {msgid: [comment] for msgid, comment in COMMENTS.items()}, f"make-pot found other translators: comments: {commented!r}")
     # make-pot warns about a text with placeholders and no translators: comment
     # before it. Stock Haxe cannot write one for the title filter's text in the
     # private runtime (wordpresshx-khj.1.54); every other text has one.
     warnings = [line for line in warnings_text.splitlines() if "translators:" in line]
     require(
-        len(warnings) == 1 and '"%1$s (recipe)"' in warnings[0],
+        len(warnings) == 1 and '"%1$s (%2$d min)"' in warnings[0],
         f"make-pot translators: warnings differ from the expected one:\n{warnings_text}",
     )
     return {"messages": len(found), "missingTranslatorsComments": len(warnings), "pot": pot}
@@ -840,8 +870,9 @@ def make_german(scratch: Path, pot: Path) -> dict[str, object]:
     (work / pot.name).write_bytes(pot.read_bytes())
     compiled = wp_i18n.translate(work, work / pot.name, GERMAN_PO, SLUG)
     # make-json writes one file for each script, named after the md5 of its path in the plugin, where
-    # load_script_textdomain() looks: the generated editor/editor.js.
-    expected = [work / "compiled" / f"{SLUG}-de_DE-{hashlib.md5(b'editor/editor.js').hexdigest()}.json"]
+    # load_script_textdomain() looks: the generated scripts of the blocks and of the recipe's panel.
+    scripts = (b"editor/editor.js", b"editor/extensions.js")
+    expected = sorted(work / "compiled" / f"{SLUG}-de_DE-{hashlib.md5(script).hexdigest()}.json" for script in scripts)
     require(compiled["json"] == expected, f"make-json wrote {compiled['json']}, not {expected}")
     return {"plugin": compiled["mo"], "json": compiled["json"], "core": wp_i18n.core_mo(scratch / "core-language")}
 
@@ -859,7 +890,7 @@ def doing_it_wrong(site: Site) -> list[str]:
     return site.run("exec", "--no-TTY", SERVICE, "sh", "-c", f"cat {OBSERVER_LOG} 2>/dev/null; rm -f {OBSERVER_LOG}").splitlines()
 
 
-def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo: dict[str, object], latest_link: str) -> list[str]:
+def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo: dict[str, object], recipes: dict[str, object]) -> list[str]:
     """In German, every translated text shows, and < > and & in a translation show as text where server HXX or the settings code prints it."""
     install_german(site, mo)
     _, language = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "de_DE")
@@ -874,20 +905,20 @@ def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo
             status == 200 and any(line.startswith("_load_textdomain_just_in_time: ") and "recipe-cards" in line for line in control),
             f"the observer did not record a too-early translation load: {status} {control!r}",
         )
-        status, post = admin.rest(
-            "POST",
-            "/wp/v2/posts",
-            {"title": "Recipe: Tofu", "status": "publish", "content": '<!-- wp:recipe-cards/recipe {"dish":"Tofu","minutes":1,"vegetarian":true} /-->'},
-        )
+        # The recipe "Syrup, three ways": one minute, one person, vegetarian.
+        syrup = recipes["ids"]["published"]["syrup"]
+        status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Tofu", "status": "publish", "content": card_content(syrup)})
         require(status == 201, f"creating the German card post: {status} {post!r}")
         page = public_page(visitor, post["link"])
         for expected in (
-            # _n chooses the singular form for one minute.
+            # _n chooses the singular form for one.
             '<p class="recipe-card__time">Fertig in 1 Minute</p>',
+            '<p class="recipe-card__servings">Für 1 Person</p>',
             '<p class="recipe-card__tag">&lt;b&gt;Vegetarisch&lt;/b&gt;</p>',
-            "Tofu (Rezept)",
         ):
             require(expected in page, f"the German card page lacks {expected!r}")
+        status, public = visitor.rest("GET", f"/wp/v2/{POST_TYPE}/{syrup}")
+        require(status == 200 and public["title"]["rendered"] == "Syrup, three ways (1 Min.)", f"the German title is {public.get('title')!r}")
         status, _, settings = admin.request("GET", SETTINGS_PAGE)
         require(status == 200, f"the German settings page returned {status}")
         for expected in (
@@ -899,12 +930,16 @@ def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo
             "<p>Kochzeit zeigen: <strong>ja</strong></p>",
         ):
             require(expected in settings, f"the German settings page lacks {expected!r}")
-        latest = public_page(visitor, latest_link)
-        require('<h2 class="latest-recipes__title">Neueste Rezepte</h2>' in latest, "the German latest recipes page lacks its heading")
+        latest = public_page(visitor, recipes["blocks"]["link"])
+        for expected in ('<h2 class="latest-recipes__title">Neueste Rezepte</h2>', '<span class="latest-recipes__time">1 Min.</span>'):
+            require(expected in latest, f"the German latest recipes page lacks {expected!r}")
+        # The names of the post type and the taxonomy in the admin menu.
+        for expected in (">Rezepte</div>", ">Gänge &amp; mehr</a>"):
+            require(expected in settings, f"the German admin menu lacks {expected!r}")
         for name, content in (("card page", page), ("settings page", settings)):
             require("<b>" not in content, f"a translation's <b> reached the {name} as markup")
         # The block's edit view in the editor, from the editor script's JSON translation.
-        editor = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "german-editor", [str(post["id"]), "recipe-cards/recipe"])
+        editor = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "german-editor", [str(post["id"]), "recipe-cards/card"])
         # Creating the post, the card page and the settings page: no translations loaded too early, nothing else done wrong.
         reports = doing_it_wrong(site)
         require(reports == [], f"WordPress reported _doing_it_wrong with the plugin active: {reports!r}")
@@ -916,7 +951,8 @@ def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo
         "card-singular-and-tag-escaped",
         "title-filter",
         "settings-title-menu-labels-intro-escaped",
-        "latest-recipes-heading",
+        "latest-recipes-heading-and-time",
+        "admin-menu-post-type-and-taxonomy",
         "edit-view-german-escaped",
         "no-doing-it-wrong-reports",
     ]
@@ -932,31 +968,33 @@ def install_german(site: Site, mo: dict[str, object]) -> None:
         site.copy(json_file, f"/var/www/html/wp-content/languages/plugins/{json_file.name}")
 
 
-def check_namespace_variant(site: Site, scratch: Path, admin: Session, package: Path, mo: dict[str, object]) -> str:
-    """Recipe Cards with its block named acme-kitchen/recipe: its edit view is German, because block.json names the slug.
+def check_namespace_variant(site: Site, scratch: Path, admin: Session, package: Path, mo: dict[str, object], recipe: int) -> str:
+    """Recipe Cards with its card block named acme-kitchen/card: its edit view is German, because block.json names the slug.
 
     WordPress gives the block's editor script the translations of block.json's
     textdomain; with the namespace there instead of the slug, the edit view
     would stay English. Deleting the main plugin removed its language files,
-    so they are installed again.
+    so they are installed again. It kept the recipes, so this second
+    installation has them.
     """
     install_and_activate(site, package)
+    answer = admin.rest("GET", f"/recipe-cards/v1/recipes/{recipe}")
+    require(answer == (200, facts(recipe, DISH, recipe_link("lemon-pancakes"), 35, 2, True, "Dessert")), f"the recipe did not come back: {answer!r}")
+    status, _ = admin.rest("POST", f"/wp/v2/{POST_TYPE}/{recipe}", {"meta": {"_recipe_cards_minutes": 1}})
+    require(status == 200, f"setting one minute returned {status}")
     install_german(site, mo)
     _, language = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "de_DE")
     require(language == {"WPLANG": "de_DE"}, f"setting the site language failed: {language!r}")
     try:
-        status, post = admin.rest(
-            "POST",
-            "/wp/v2/posts",
-            {"title": "Tofu", "status": "draft", "content": '<!-- wp:acme-kitchen/recipe {"dish":"Tofu","minutes":1,"vegetarian":true} /-->'},
-        )
+        content = card_content(recipe).replace("recipe-cards/card", "acme-kitchen/card")
+        status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Tofu", "status": "draft", "content": content})
         require(status == 201, f"creating the namespace variant's post: {status} {post!r}")
-        evidence = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "namespace-editor", [str(post["id"]), "acme-kitchen/recipe"])
-        require(evidence.get("editView") == "german-escaped", f"German edit view of acme-kitchen/recipe: {evidence!r}")
+        evidence = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "namespace-editor", [str(post["id"]), "acme-kitchen/card"])
+        require(evidence.get("editView") == "german-escaped", f"German edit view of acme-kitchen/card: {evidence!r}")
     finally:
         site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "default")
         site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
-    return "acme-kitchen-recipe-edit-view-german"
+    return "recipe-back-and-acme-kitchen-card-edit-view-german"
 
 
 def call_client(site: Site, project: Path, slug: str, admin: Session) -> str:
@@ -1026,7 +1064,17 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
 DECOY_OPTION = ("recipe_cards_pro_license", "pro-license-key")
 
 
-def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link: str) -> str:
+def remove_and_check(site: Site, visitor: Session, recipe: int, card_link: str) -> str:
+    def kept() -> object:
+        return site.php("/opt/wordpresshx/first-vertical-wordpress.php", "stored", str(recipe))[1]
+
+    # The recipe of check_titles, as the database has it.
+    stored = {
+        "post": f"{POST_TYPE}/publish/{DISH}",
+        "meta": {"_recipe_cards_minutes": ["35"], "_recipe_cards_servings": ["2"], "_recipe_cards_vegetarian": ["1"]},
+        "courses": [f"{TAXONOMY}/dessert/Dessert"],
+    }
+    require(kept() == stored, f"the recipe is stored as {kept()!r}")
     _, decoy = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "decoy", *DECOY_OPTION)
     require(decoy == dict([DECOY_OPTION]), f"unexpected decoy option: {decoy!r}")
     watched = (*OPTIONS, DECOY_OPTION[0], "blogname")
@@ -1060,16 +1108,16 @@ def remove_and_check(site: Site, visitor: Session, recipe_post: int, editor_link
         after == {OPTIONS[0]: None, OPTIONS[1]: None, DECOY_OPTION[0]: DECOY_OPTION[1], "blogname": SITE_NAME},
         f"deleting the plugin left or removed the wrong options: {after!r}",
     )
-    # With the plugin gone, its route no longer exists, the title shows as
-    # stored, and the block comment renders nothing (WordPress renders an
-    # unregistered self-closing block as its empty inner HTML).
-    status, body = visitor.rest("GET", "/recipe-cards/v1/convert/250")
-    require((status, body) == (404, NO_ROUTE), f"the route survived removal: {status} {body!r}")
-    status, post = visitor.rest("GET", f"/wp/v2/posts/{recipe_post}")
-    require(status == 200 and post["title"]["rendered"] == RECIPE_TITLE, f"the title filter survived removal: {post.get('title')!r}")
-    page = public_page(visitor, editor_link)
+    # The recipes are the site owner's own: they stay, with their fields and courses.
+    require(kept() == stored, f"deleting the plugin changed the recipe: {kept()!r}")
+    # With the plugin gone, its route and its post type no longer exist, and the block comment renders nothing
+    # (WordPress renders an unregistered self-closing block as its empty inner HTML).
+    for route in ("/recipe-cards/v1/convert/250", f"/wp/v2/{POST_TYPE}/{recipe}"):
+        status, body = visitor.rest("GET", route)
+        require((status, body) == (404, NO_ROUTE), f"{route} survived removal: {status} {body!r}")
+    page = public_page(visitor, card_link)
     require('class="recipe-card__dish"' not in page, "the block still renders after removal")
-    return "deactivated-deleted-options-route-filter-block-gone"
+    return "deactivated-deleted-options-routes-block-gone-recipes-kept"
 
 
 def direct_php_requests(session: Session, package: Path) -> list[str]:
@@ -1090,12 +1138,7 @@ def direct_php_requests(session: Session, package: Path) -> list[str]:
     return [name for name, answer in answers.items() if answer != (200, "", "")]
 
 
-# A dish that an author sends as a block attribute: it closes the attribute and the element, and adds two of its own.
-HOSTILE_DISH = '"><script>alert(1)</script><img src=x onerror=alert(2)>'
-ESCAPED_DISH = "&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=alert(2)&gt;"
-
-
-def hostile_failures(site: Site, visitor: Session, admin: Session, package: Path) -> dict[str, str]:
+def hostile_failures(site: Site, visitor: Session, admin: Session, package: Path, hostile: int) -> dict[str, str]:
     """Send hostile requests to the installed plugin; return what each one got, for those that got through.
 
     It leaves the settings at their defaults.
@@ -1107,19 +1150,21 @@ def hostile_failures(site: Site, visitor: Session, admin: Session, package: Path
         failures["direct-php-files"] = " ".join(direct)
 
     # The block editor's preview route renders a block with the attributes of the request, for any user who
-    # may edit posts. An author may not post unfiltered HTML.
+    # may edit posts, such as an author.
     author = Session(visitor.port, visitor.php_version)
     author.log_in(AUTHOR)
-    preview = "/wp/v2/block-renderer/recipe-cards/recipe"
-    answer = author.rest("POST", preview, {"context": "edit", "attributes": {"dish": HOSTILE_DISH, "minutes": 1}})
+    preview = "/wp/v2/block-renderer/recipe-cards/card"
+    # The recipe whose name is markup: a script and an image with an event handler.
+    answer = author.rest("POST", preview, {"context": "edit", "attributes": {"recipe": hostile}})
     rendered = (
-        f'<article class="recipe-card wp-block-recipe-cards-recipe" data-dish="{ESCAPED_DISH}"><h2 class="recipe-card__dish">{ESCAPED_DISH}</h2>'
-        f'<p class="recipe-card__time">Ready in 1 minute</p><p class="recipe-card__footer">{DEFAULT_FOOTER}</p></article>'
+        f'<article class="recipe-card wp-block-recipe-cards-card"><h2 class="recipe-card__dish"><a href="{recipe_link("alertlatest")}">{ESCAPED_HOSTILE_NAME}</a></h2>'
+        '<p class="recipe-card__time">Ready in 30 minutes</p><p class="recipe-card__servings">Serves 4 people</p>'
+        f'<p class="recipe-card__footer">{DEFAULT_FOOTER}</p></article>'
     )
     if answer != (200, {"rendered": rendered}):
-        failures["block-attribute-markup"] = repr(answer)
+        failures["recipe-name-markup"] = repr(answer)
     # The attribute types of block.json, which WordPress checks: an object for the Int.
-    status, body = author.rest("POST", preview, {"context": "edit", "attributes": {"minutes": {"more": 1}}})
+    status, body = author.rest("POST", preview, {"context": "edit", "attributes": {"recipe": {"more": 1}}})
     if (status, body.get("code")) != (400, "rest_invalid_param"):
         failures["block-attribute-type"] = f"{status} {body!r}"
 
@@ -1149,11 +1194,11 @@ def hostile_failures(site: Site, visitor: Session, admin: Session, package: Path
     return failures
 
 
-HOSTILE_CHECKS = ["block-attribute-markup", "block-attribute-type", "direct-php-files", "oversize-setting", "undeclared-setting"]
+HOSTILE_CHECKS = ["block-attribute-type", "direct-php-files", "oversize-setting", "recipe-name-markup", "undeclared-setting"]
 
 
-def check_hostile_requests(site: Site, visitor: Session, admin: Session, package: Path) -> list[str]:
-    failures = hostile_failures(site, visitor, admin, package)
+def check_hostile_requests(site: Site, visitor: Session, admin: Session, package: Path, hostile: int) -> list[str]:
+    failures = hostile_failures(site, visitor, admin, package, hostile)
     require(failures == {}, f"hostile requests got through: {failures!r}")
     return HOSTILE_CHECKS
 
@@ -1165,10 +1210,9 @@ WEAKENINGS = (
     ("/includes/register-adapters.php", "if ( ! defined( 'ABSPATH' ) ) {\n\treturn;\n}\n", ""),
     ("/includes/runtime.php", "if ( ! defined( 'ABSPATH' ) ) {\n\treturn false;\n}\n", ""),
     ("/recipe/cards/Kitchen.php", "if (!\\defined('ABSPATH')) return;\n", ""),
-    # The card prints the dish as it is, and block.json admits an object for the minutes.
-    ("/10_RecipeCard.php", "\\esc_attr( $recipe['dish'] )", "$recipe['dish']"),
+    # The card prints the name as it is, and block.json admits an object for the recipe's ID.
     ("/10_RecipeCard.php", "\\esc_html( $recipe['dish'] )", "$recipe['dish']"),
-    ("/blocks/recipe/block.json", '"type":"integer"', '"type":["integer","object"]'),
+    ("/blocks/card/block.json", '"type":"integer"', '"type":["integer","object"]'),
     # The settings page saves the footer as it came, and two options that it does not own.
     ("/includes/PrivateBridge.php", "recipe\\cards\\Kitchen::cleanFooter( $value )", None),
     (
@@ -1231,14 +1275,11 @@ def use_over_http(site: Site, package: Path) -> tuple[Session, Session, dict[str
     admin.log_in(ADMIN)
     subscriber.log_in(SUBSCRIBER)
     sessions = {None: visitor, "admin": admin, "subscriber": subscriber}
-    used = {
-        "install": installed,
-        "routes": check_routes(sessions),
-        "wordpressApi": check_wordpress_api(site, sessions),
-        "titles": check_title_filter(admin, visitor),
-        "settings": check_settings(site, admin, subscriber, visitor),
-        "hostileRequests": check_hostile_requests(site, visitor, admin, package),
-    }
+    used = {"install": installed, "routes": check_routes(sessions), "recipes": check_recipes(site, sessions)}
+    ids = used["recipes"]["ids"]
+    used["titles"] = check_titles(admin, visitor, ids["dessert"])
+    used["settings"] = check_settings(site, admin, subscriber, visitor, used["titles"]["recipe"])
+    used["hostileRequests"] = check_hostile_requests(site, visitor, admin, package, ids["published"]["hostile"])
     return visitor, admin, used
 
 
@@ -1265,11 +1306,11 @@ def check_php_floor(package: Path, scratch: Path) -> dict[str, object]:
             f"the plugin's header says Requires PHP: {requires_php}, but this site runs {site.php_version}",
         )
         # The page whose card must be gone after removal; on PHP 8.4 the editor check publishes it.
-        status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Card", "status": "publish", "content": CARD_CONTENT})
+        status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Card", "status": "publish", "content": card_content(used["titles"]["recipe"])})
         require(status == 201 and card(DEFAULT_FOOTER, True) in public_page(visitor, post["link"]), f"the card is not on its page: {status} {post!r}")
-        removal = remove_and_check(site, visitor, used["titles"]["recipePost"], post["link"])
+        removal = remove_and_check(site, visitor, used["titles"]["recipe"], post["link"])
         require_no_php_errors(site, "while the plugin was installed, used and removed")
-        controls = check_floor_controls(site, visitor, admin, package, scratch)
+        controls = check_floor_controls(site, visitor, admin, package, scratch, used["recipes"]["ids"]["published"]["hostile"])
     except BaseException:
         # PHP's log often names the cause, and it goes away with the container.
         print("PHP's log on the PHP floor site when the check failed:", file=sys.stderr, flush=True)
@@ -1289,7 +1330,7 @@ def failure_of(check: Callable[[], object]) -> str:
     return ""
 
 
-def check_floor_controls(site: Site, visitor: Session, admin: Session, package: Path, scratch: Path) -> list[str]:
+def check_floor_controls(site: Site, visitor: Session, admin: Session, package: Path, scratch: Path, hostile: int) -> list[str]:
     """Show that the PHP floor check and the hostile requests can fail.
 
     The first three controls are the same ZIP with one more line in the
@@ -1332,7 +1373,7 @@ def check_floor_controls(site: Site, visitor: Session, admin: Session, package: 
 
     weakened = weakened_copy(package, scratch)
     install_and_activate(site, weakened)
-    failures = hostile_failures(site, visitor, admin, weakened)
+    failures = hostile_failures(site, visitor, admin, weakened, hostile)
     require(sorted(failures) == HOSTILE_CHECKS, f"the weakened copy passed {sorted(set(HOSTILE_CHECKS) - set(failures))}: {failures!r}")
     # The loader fails with the runtime file it requires.
     direct = failures["direct-php-files"].split(" ")
@@ -1340,7 +1381,7 @@ def check_floor_controls(site: Site, visitor: Session, admin: Session, package: 
         len(direct) == 4 and {name.rsplit("/", 1)[1] for name in direct} == {"Kitchen.php", "autoload.php", "register-adapters.php", "runtime.php"},
         f"other files of the weakened copy failed: {direct!r}",
     )
-    require("<script>alert(1)</script>" in failures["block-attribute-markup"], f"the weakened card holds no script: {failures!r}")
+    require('<script>alert("latest")</script>' in failures["recipe-name-markup"], f"the weakened card holds no script: {failures!r}")
     remove()
     return ["php8-syntax", "notice", "stray-output", "without-protections"]
 
@@ -1371,11 +1412,11 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
             editor = run_editor(site, scratch)
             run_playwright(site, scratch, "first-vertical-accessibility-playwright.mjs", "accessibility", [])
             lap("editor")
-            german = check_german(site, scratch, admin, visitor, mo, used["wordpressApi"]["latestRecipes"]["link"])
+            german = check_german(site, scratch, admin, visitor, mo, used["recipes"])
             lap("german")
-            removal = remove_and_check(site, visitor, used["titles"]["recipePost"], editor["link"])
+            removal = remove_and_check(site, visitor, used["titles"]["recipe"], editor["link"])
             lap("removal")
-            namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo)
+            namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo, used["titles"]["recipe"])
             lap("namespace")
             clients[rest_client.SLUG] = check_write_client(site, built["clientProject"], admin)
             lap("writeClient")
@@ -1388,11 +1429,11 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
         "build": built["summary"],
         "install": used["install"],
         "routes": used["routes"],
-        "wordpressApi": used["wordpressApi"],
+        "recipes": used["recipes"],
         "titleFilter": "labelled-in-rest-and-page",
         "settings": used["settings"],
         "hostileRequests": used["hostileRequests"],
-        "editor": {"firstContent": editor["firstContent"], "secondContent": editor["secondContent"], "latestContent": editor["latestContent"]},
+        "editor": {name: editor[name] for name in ("recipe", "firstContent", "secondContent", "latestContent")},
         "extraction": extraction,
         "german": german,
         "removal": removal,

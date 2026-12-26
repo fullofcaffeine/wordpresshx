@@ -92,17 +92,18 @@ PHPStan or Psalm check the PHP. TypeScript checks the browser code. Each stops a
 
 ## 2. What the same code looks like in WordPressHx
 
-Recipe Cards declares its hooks, routes and settings page in one call, in [`Site.hx`](../examples/first-vertical/src/recipe/cards/Site.hx):
+Recipe Cards declares its post type, hooks, routes and settings page in one call, in [`Site.hx`](../examples/first-vertical/src/recipe/cards/Site.hx):
 
 ```haxe
 WordPress.plugin({
+	postTypes: [PostTypes.of(Recipe, {/* its addresses and its place in the menu */})],
 	hooks: [
-		Hook.action(Hooks.init, Kitchen.open),
-		Hook.filter(Hooks.theTitle, Kitchen.labelRecipe)
+		Hook.filter(Hooks.theTitle, Kitchen.labelRecipe),
+		Hook.filter(CoreHooks.enterTitleHere, Kitchen.askForDish)
 	],
 	routes: [
 		Rest.get("/convert/{grams}", Public, Kitchen.convert),
-		Rest.get("/kitchen", UserCan(EditPosts), Kitchen.status)
+		Rest.get("/recipes/{id}", Public, Kitchen.recipe)
 	],
 	settings: [/* shown below */]
 });
@@ -173,7 +174,7 @@ A handler parameter that the path does not name fails the same way, at the handl
 
 The return type `Conversion` is a record of typed fields. An answer may also be an `Array`, hold nested records and arrays, and use enum abstracts over `String` or `Int`, so a route returns a `wordpresshx.api.Post` or an `Array<Post>` directly. The build refuses a value type it cannot encode as JSON, and the generated adapter checks every value inside the answer, at every depth, before WordPress sends it.
 
-The generated PHP declares `grams` to WordPress as an integer argument and checks it again before it calls `convert`. In WordPress 7.0, `convert/250` answers `{"grams":250,"ounces":9}`, `convert/flour` is a 404, and a number above Haxe's 32-bit `Int` range is a 400 ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 3).
+The generated PHP declares `grams` to WordPress as an integer argument and checks it again before it calls `convert`. In WordPress 7.0, `convert/250` answers `{"grams":250,"ounces":9}`, `convert/flour` is a 404, and a number above Haxe's 32-bit `Int` range is a 400 (`scripts/examples/test-first-vertical.py`).
 
 ### A route without a permission does not compile
 
@@ -181,23 +182,21 @@ The generated PHP declares `grams` to WordPress as an integer argument and check
 WPHX7202: `Rest.get` route `GET hook-tracer/v1/todos/{id}` declares no permission. Fix: Pass `Public` or `UserCan` as the second argument, such as `Rest.get("/todos/{id}", UserCan(EditPosts), NegativeTodos.show)`.
 ```
 
-A public route is still possible. You have to write `Public`, so it is a decision that a reviewer can see. The build then writes the `permission_callback` itself: `__return_true` for `Public`, and a `current_user_can` check for `UserCan`. `Capability` is one closed type of reviewed capabilities, such as `EditPosts`, shared with settings pages, so a misspelt capability does not compile; `Capability.custom("manage_recipes")` names one that the type does not list. The expected PHP lines are written by hand in `scripts/scaffold/test-plugin-rest.py`, which also calls the routes over HTTP. For Recipe Cards, `/kitchen` answers 401 to a visitor, 403 to a subscriber and `{"open":true}` to an administrator ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 3).
+A public route is still possible. You have to write `Public`, so it is a decision that a reviewer can see. The build then writes the `permission_callback` itself: `__return_true` for `Public`, and a `current_user_can` check for `UserCan`. `Capability` is one closed type of reviewed capabilities, such as `EditPosts`, shared with settings pages, so a misspelt capability does not compile; `Capability.custom("manage_recipes")` names one that the type does not list. The expected PHP lines are written by hand in `scripts/scaffold/test-plugin-rest.py`, which also calls the routes over HTTP as a visitor and as users with and without the capability.
 
 ### Markup is escaped by where a value appears
 
-The front end of the Recipe Cards block, from [`RecipeCard.hx`](../examples/first-vertical/src/recipe/cards/markup/RecipeCard.hx):
+The front end of the Recipe card block, shortened from [`RecipeCard.hx`](../examples/first-vertical/src/recipe/cards/markup/RecipeCard.hx):
 
 ```haxe
-public static function render(recipe:Recipe):ServerMarkup {
-	return <article class="recipe-card" data-dish={recipe.dish}>
-		<h2 class="recipe-card__dish">{recipe.dish}</h2>
-		<p class="recipe-card__time">Ready in {recipe.minutes} minutes</p>
-		<if {recipe.vegetarian}><p class="recipe-card__tag">Vegetarian</p></if>
-	</article>;
-}
+return <article class="recipe-card">
+	<h2 class="recipe-card__dish"><a href={recipe.link}>{recipe.dish}</a></h2>
+	<p class="recipe-card__time">Ready in {recipe.minutes} minutes</p>
+	<if {recipe.vegetarian}><p class="recipe-card__tag">Vegetarian</p></if>
+</article>;
 ```
 
-This is server HXX. It compiles to one PHP string expression in which each value goes through the WordPress escaper for its position. The test fixture's block, which has the same shape, compiles to this PHP, and `scripts/scaffold/test-plugin-dynamic-block.py` compares it with a copy reviewed by hand:
+This is server HXX. It compiles to one PHP string expression in which each value goes through the WordPress escaper for its position. A test fixture's block compiles to this PHP, and `scripts/scaffold/test-plugin-dynamic-block.py` compares it with a copy reviewed by hand:
 
 ```php
 /**
@@ -218,7 +217,7 @@ You do not choose the escaper, and there is no way to leave it out:
 - `<script>`, `onclick`, inline `style` and raw HTML attributes are compile errors;
 - a function that hands markup to WordPress must return `ServerMarkup`, and a `String` cannot be turned into one.
 
-`packages/hxx/scripts/test-server.sh` checks the compile errors and the generated PHP. `packages/hxx/scripts/test-server-wordpress.sh` renders hostile input in every position in WordPress 7.0. For Recipe Cards, the editor test types a dish name with `&` and finds it escaped on the public page ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 6).
+`packages/hxx/scripts/test-server.sh` checks the compile errors and the generated PHP. `packages/hxx/scripts/test-server-wordpress.sh` renders hostile input in every position in WordPress 7.0. For Recipe Cards, a recipe named `<script>alert("latest")</script> & <img src=x onerror=alert(1)>` shows as text on the public pages and in the editor ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", steps 3, 6 and 7).
 
 The guarantee has a stated boundary: it holds for code the WordPressHx compiler compiles. A project's own compiler macros, or a library that replaces SDK modules, are outside it ([ADR-012](adr/012-output-context-safety.md)). Server HXX is also still small: text, integers, attributes, URLs written as literals, `<if>`, and `<for>` over a list of strings. In a plugin, a loader cannot return an `Array<String>` to markup yet; it returns a list of records ([What works today](what-works.md)).
 
@@ -228,32 +227,31 @@ The block is one entry of `WordPress.plugin` in [`Site.hx`](../examples/first-ve
 
 ```haxe
 blocks: [
-	Blocks.dynamicBlock(Recipe, {
-		title: "Recipe card",
+	Blocks.dynamicBlock(LatestRecipes, {
+		title: "Latest recipes",
 		category: Widgets,
-		edit: RecipeEditor.edit,
-		render: RecipeCard.render
+		edit: LatestRecipesEditor.edit,
+		load: BlockRecipes.newest,
+		render: LatestRecipesList.render
 	})
 ]
 ```
 
-[`Recipe.hx`](../examples/first-vertical/src/recipe/cards/Recipe.hx) is the only place that lists the attributes, and its name gives the block's name, `recipe-cards/recipe`:
+[`LatestRecipes.hx`](../examples/first-vertical/src/recipe/cards/LatestRecipes.hx) is the only place that lists the attributes, and its name gives the block's name, `recipe-cards/latest-recipes`:
 
 ```haxe
-@:structInit final class Recipe {
-	public final dish = "Untitled dish";
-	public final minutes = 30;
-	public final vegetarian = false;
+@:structInit final class LatestRecipes {
+	public final count = 3;
 }
 ```
 
-Each initializer gives the attribute's type and its default: `minutes` is an `Int` with default `30`. The fields are `final`, so the edit view cannot change an attribute by assigning to it. An initializer that is neither a literal nor an inline constant, such as `10 * 3`, is a compile error at the initializer, and so is a field with no default, a private field, a method, or a field type that a stored attribute could not safely fill, such as `ServerMarkup`.
+Each initializer gives the attribute's type and its default: `count` is an `Int` with default `3`. The fields are `final`, so the edit view cannot change an attribute by assigning to it. An initializer that is neither a literal nor an inline constant, such as `10 * 3`, is a compile error at the initializer, and so is a field with no default, a private field, a method, or a field type that a stored attribute could not safely fill, such as `ServerMarkup`.
 
 Three things use it:
 
 - **`block.json`** is generated from it. The Recipe Cards build test compares the generated file with a hand-written copy (`scripts/examples/test-first-vertical-build.py`).
-- **The editor view** receives `EditProps<Recipe>`, so `attributes.minutes` is an `Int`, and `EditAttributes.set(props, {minutes: attributes.minutes + 5})` is checked field by field against the class. It compiles to WordPress's own `props.setAttributes({minutes: ...})`. A field the class does not have is compile error `WPX6102`, and a value of the wrong type, including `null`, is `WPX6103`; `packages/gutenberg/scripts/test-static-block.sh` checks both errors and the line and columns they report, with a static block's fixture.
-- **The server render function** must take a `Recipe` first, as one value. In the test fixture, changing the render function to take an attribute instead stops the build at the `render:` line of `Site.hx` with "WPHX7408: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes `(title:String)`, not the block's attributes class `Card` first. Fix: Change the parameters of `typed.cards.markup.CardView.render` to start with `card:Card`." (`scripts/scaffold/test-plugin-dynamic-block.py`).
+- **The editor view** receives `EditProps<LatestRecipes>`, so `attributes.count` is an `Int`, and `EditAttributes.set(props, {count: attributes.count + 1})` is checked field by field against the class. It compiles to WordPress's own `props.setAttributes({count: ...})`. A field the class does not have is compile error `WPX6102`, and a value of the wrong type, including `null`, is `WPX6103`; `packages/gutenberg/scripts/test-static-block.sh` checks both errors and the line and columns they report, with a static block's fixture.
+- **The server render function** must take a `LatestRecipes` first, as one value, and then what the loader gives: the recipes that it read. In the test fixture, changing the render function to take an attribute instead stops the build at the `render:` line of `Site.hx` with "WPHX7408: `typed-cards/card` render function `typed.cards.markup.CardView.render` takes `(title:String)`, not the block's attributes class `Card` first. Fix: Change the parameters of `typed.cards.markup.CardView.render` to start with `card:Card`." (`scripts/scaffold/test-plugin-dynamic-block.py`).
 
 Posts are not checked at compile time, so the generated `render_callback` checks each stored attribute's type. WordPress first replaces a value that fails the `block.json` schema with its default. For a value WordPress's own schema check lets through but that is not the declared type, the callback renders nothing and calls `_doing_it_wrong()`. `scripts/scaffold/test-plugin-blocks.py` checks in WordPress 7.0 that hostile attributes render escaped and mistyped ones render nothing.
 
@@ -272,7 +270,7 @@ settings: [SettingsPage.of(CardSettings, {sanitize: {footer: Kitchen.cleanFooter
 Each field is one option. Its name is the plugin's prefix and the field in snake case (`recipe_cards_footer`, `recipe_cards_show_time`), its type picks the input (`String` a text field, `Bool` a checkbox), and its initializer is the default. The page slug, the menu entry and the `manage_options` capability are derived too. Code that reads the settings takes the class as a parameter, after the values WordPress passes:
 
 ```haxe
-public static function render(recipe:Recipe, settings:CardSettings):ServerMarkup
+public static function labelRecipe(title:String, postId:Int, settings:CardSettings):String
 ```
 
 So `settings.footr` is Haxe's own "has no field" error where it is written, with completion in the IDE, instead of a `get_option( 'recipe_cards_footr' )` that quietly returns `false`. In PHP the option name and its default are written again wherever the option is read. The twin in the density benchmark writes each default three times, in `register_setting`, in the block's render file and in the `card` route. That shape follows the Plugin Handbook, but the author of the Haxe change chose it when the twin gained these reads, so it is the comparison's choice, not a measured habit of PHP authors; a PHP plugin can keep its defaults in one constant.
@@ -285,13 +283,13 @@ Unknown metadata on a field, a default that is not a constant, a type other than
 WPHX7314: Settings field `AcronymSettings.showURL` has two capitals in a row, which would give it the option `hook_tracer_show_u_r_l`. Fix: Rename `showURL` to `showUrl`.
 ```
 
-`scripts/scaffold/test-plugin-settings.py` checks a settings page in WordPress 7.0 over HTTP: as an administrator and as a subscriber, with a valid and a forged nonce, with the defaults before any save, with a hostile stored value, and with values of another PHP type stored directly. `scripts/examples/test-first-vertical.sh` checks that Recipe Cards' block and `card` route show the saved footer, escaped, and that the cooking time toggles ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 5). Limits today: text fields and checkboxes only, on a page under the Settings menu.
+`scripts/scaffold/test-plugin-settings.py` checks a settings page in WordPress 7.0 over HTTP: as an administrator and as a subscriber, with a valid and a forged nonce, with the defaults before any save, with a hostile stored value, and with values of another PHP type stored directly. `scripts/examples/test-first-vertical.sh` checks that Recipe Cards' card shows the saved footer, escaped, and that the card, the list and the recipe's title follow the "Show cooking time" box ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 5). Limits today: text fields and checkboxes only, on a page under the Settings menu.
 
 ### Types cross the PHP and JavaScript line
 
 Today this is true for block attributes: one Haxe class types the editor script, which runs in the browser, and the render function, which runs in PHP, and it produces `block.json` between them.
 
-It is also true for REST routes that TypeScript code calls: `wphx build` writes a typed client from the same declaration ([Calling the routes from TypeScript](../packages/cli/README.md#calling-the-routes-from-typescript)). Haxe editor code names the handler itself: `Rest.use(Recipes.find, {id: 7})` ([Calling the routes from the block editor](../packages/cli/README.md#calling-the-routes-from-the-block-editor)).
+It is also true for REST routes that TypeScript code calls: `wphx build` writes a typed client from the same declaration ([Calling the routes from TypeScript](../packages/cli/README.md#calling-the-routes-from-typescript)). Haxe editor code names the handler itself: `Rest.use(Kitchen.recipe, {id: 7})`, as the edit view of Recipe Cards' card does ([Calling the routes from the block editor](../packages/cli/README.md#calling-the-routes-from-the-block-editor)).
 
 ### What about the size of the code?
 
@@ -313,7 +311,7 @@ Haxe is a statically typed, open-source language with a syntax close to TypeScri
 
 **Types are inferred.** `final attributes = props.attributes;` needs no annotation, and neither does the `next` in `onChange={next -> ...}`. Typed code does not have to be annotated code.
 
-**HXX is typed markup on both sides.** On the server, HXX compiles to escaped PHP strings as shown above. In the editor, the same syntax compiles to React elements for Gutenberg, with component props checked: [`RecipeEditor.hx`](../examples/first-vertical/src/recipe/cards/editor/RecipeEditor.hx) uses `<PlainText>` and `<Button>` from WordPress's own packages. A function's return type, `ServerMarkup` or `BrowserNode`, says which side it is for.
+**HXX is typed markup on both sides.** On the server, HXX compiles to escaped PHP strings as shown above. In the editor, the same syntax compiles to React elements for Gutenberg, with component props checked: [`CardEditor.hx`](../examples/first-vertical/src/recipe/cards/editor/CardEditor.hx) uses `<SelectControl>` from WordPress's own packages. A function's return type, `ServerMarkup` or `BrowserNode`, says which side it is for.
 
 ### Compared with the alternatives
 
@@ -340,9 +338,10 @@ includes/Bootstrap.php, autoload.php  loading
 includes/register-adapters.php        add_action and add_filter calls
 includes/PrivateBridge.php            the adapters WordPress calls
 includes/markup/...                   the server HXX, compiled to PHP classes that load when used
-blocks/recipe/block.json              generated from Recipe.hx and the block in Site.hx
+blocks/card/block.json                generated from Card.hx and the block in Site.hx
 editor/editor.js                      the editor script of every block, bundled with @wordpress/scripts
 editor/editor.asset.php               the official asset file, with the script's handle added
+editor/extensions.js, .asset.php      the panel of a recipe's fields
 private/wordpresshx/...               your callbacks and the Haxe PHP runtime they need
 ```
 
@@ -369,8 +368,8 @@ Because these are ordinary WordPress calls with named static methods:
 
 - **Other plugins can inspect and unhook them.** `has_filter` finds the callback at its priority and `remove_filter` removes it. `scripts/scaffold/test-plugin-private-wordpress.sh` checks both in WordPress 7.0, and `scripts/scaffold/test-plugin-rest.py` removes the route registration with `remove_action`. This is also why an anonymous function is refused as a hook callback: WordPress removes a callback by its identity.
 - **Two WordPressHx plugins can be active together.** Each plugin's PHP is in its own namespace. `scripts/scaffold/test-plugin-markup.py` runs two such plugins side by side.
-- **Gutenberg sees a normal block.** The editor test inserts the block from the inserter, publishes, reopens the post and edits the block again, with no editor errors logged ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 6).
-- **Removal is normal.** After Deactivate and Delete, the plugin's folder and routes are gone, and so are its settings options: the generated `uninstall.php` deletes exactly the options of its settings, and an option of another plugin with the same prefix stays ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 7). On a multisite network it deletes them on every site (`scripts/lifecycle/test-wordpress.sh`).
+- **Gutenberg sees a normal block.** The editor test inserts the block from the inserter, publishes, reopens the post and edits the block again, with no editor errors logged ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 7).
+- **Removal is normal.** After Deactivate and Delete, the plugin's folder and routes are gone, and so are its settings options: the generated `uninstall.php` deletes exactly the options of its settings, and an option of another plugin with the same prefix stays. The recipes stay too, because they are the site owner's content ([Recipe Cards README](../examples/first-vertical/README.md#what-is-checked-and-by-which-command), "What is checked", step 10). On a multisite network it deletes them on every site (`scripts/lifecycle/test-wordpress.sh`).
 - **The build is repeatable.** Two builds of the same project give the same bytes (`scripts/scaffold/test-plugin-rest.py`, `scripts/scaffold/test-plugin-markup.py`).
 
 One precision about "readable". The adapters and the markup classes are compared with PHP that a person reviewed, in the tests named above. The bodies of your callbacks are compiled by Haxe's standard PHP target into `private/wordpresshx/`. That is plain PHP as well, but it is compiler output with Haxe's runtime library, and this page makes no readability claim for it.

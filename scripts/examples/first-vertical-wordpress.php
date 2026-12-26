@@ -8,13 +8,16 @@ declare(strict_types=1);
 //   prepare <subscriber-login> <subscriber-password>
 //       Serve the site as http://wordpress-mariadb, the name the Playwright
 //       container reaches it by, and create a subscriber account.
-//   posts <author-login> <author-password>
-//       Replace the blog posts with six published ones, one day apart, then
-//       add an older hostile title and an older password-protected post,
-//       drafts (two by a new author account, two newer ones by others), a
-//       pending post, a scheduled (future) post, a private post, a trashed
-//       post, a page, an attachment, a revision and a post of an unregistered
-//       custom type; print their ids.
+//   recipes <author-login> <author-password>
+//       With Recipe Cards active, add two courses and seven published recipes,
+//       one day apart, among them one with markup in its name and one with a
+//       password; then draft, pending, scheduled (future), private and trashed
+//       recipes, all newer than the published ones, one draft by a new author
+//       account; and a blog post and a page. Print their ids.
+//   stored <post-id>
+//       Print a post's type, status and title, its custom fields that start
+//       with _recipe_cards_, and its terms, from the database tables: also
+//       those of a post type and a taxonomy that no plugin declares any more.
 //   options <name>...
 //       Print each option's raw database value, or null when it has no row.
 //   language <locale>|default
@@ -33,7 +36,7 @@ declare(strict_types=1);
 // activate-plugin.php); this helper never touches its files.
 
 if ($argc < 2) {
-    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | posts <login> <password> | options <name>... | decoy <name> <value> | language <locale>|default | script-debug on|off\n");
+    fwrite(STDERR, "usage: first-vertical-wordpress.php prepare <login> <password> | recipes <login> <password> | stored <post-id> | options <name>... | decoy <name> <value> | language <locale>|default | script-debug on|off\n");
     exit(2);
 }
 
@@ -76,92 +79,85 @@ if ('prepare' === $command && 4 === $argc) {
     exit(0);
 }
 
-if ('posts' === $command && 4 === $argc) {
-    $author = wp_insert_user(
-        array(
-            'user_login' => $argv[2],
-            'user_pass' => $argv[3],
-            'user_email' => $argv[2] . '@example.invalid',
-            'role' => 'author',
-        )
-    );
-    if (is_wp_error($author)) {
-        fwrite(STDERR, $author->get_error_message() . "\n");
-        exit(1);
-    }
-    // Start without blog posts: the fresh install's "Hello world!" would
-    // otherwise be the newest one.
-    foreach (get_posts(array('post_type' => 'post', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids')) as $old) {
-        wp_delete_post($old, true);
-    }
-    // Store each title exactly as written, as for a user with unfiltered_html.
-    kses_remove_filters();
-    $insert = static function (array $fields): int {
-        $id = wp_insert_post(array_merge(array('post_content' => ''), $fields), true);
-        if (is_wp_error($id)) {
-            fwrite(STDERR, $id->get_error_message() . "\n");
+if ('recipes' === $command && 4 === $argc) {
+    $check = static function ($value) {
+        if (is_wp_error($value)) {
+            fwrite(STDERR, $value->get_error_message() . "\n");
             exit(1);
         }
+        return $value;
+    };
+    $author = $check(wp_insert_user(array('user_login' => $argv[2], 'user_pass' => $argv[3], 'user_email' => $argv[2] . '@example.invalid', 'role' => 'author')));
+    $brunch = $check(wp_insert_term('Breakfast & brunch', 'recipe_cards_course'))['term_id'];
+    $dessert = $check(wp_insert_term('Dessert', 'recipe_cards_course'))['term_id'];
+    // Store each name exactly as written, as for a user with unfiltered_html.
+    kses_remove_filters();
+    // Fields that are not given stay without a database row, so the plugin's defaults apply.
+    $insert = static function (string $name, string $date, array $fields = array(), array $meta = array(), array $courses = array()) use ($check): int {
+        $id = $check(wp_insert_post(array_merge(array('post_type' => 'recipe_cards_recipe', 'post_status' => 'publish', 'post_title' => $name, 'post_date' => $date . ' 12:00:00', 'post_author' => 1), $fields), true));
+        foreach ($meta as $field => $value) {
+            update_post_meta($id, '_recipe_cards_' . $field, $value);
+        }
+        $check(wp_set_object_terms($id, $courses, 'recipe_cards_course'));
         return $id;
     };
-    $titles = array(
-        'Pancake basics',
-        'Waffles for two',
-        'Crepes without a pan',
-        'Syrup, three ways',
-        'Batter that rests',
-        'Recipe: Lemon <em>pancakes</em> & "syrup"',
+    $published = array(
+        'protected' => $insert('Secret soup', '2020-01-01', array('post_password' => 'lemon')),
+        'hostile' => $insert('<script>alert("latest")</script> & <img src=x onerror=alert(1)>', '2020-01-02'),
+        'pancakes' => $insert('Pancake basics', '2020-01-03', array(), array('minutes' => 20)),
+        'waffles' => $insert('Waffles for two', '2020-01-04', array(), array('minutes' => 25, 'servings' => 2), array($brunch)),
+        'crepes' => $insert('Crepes without a pan', '2020-01-05'),
+        'syrup' => $insert('Syrup, three ways', '2020-01-06', array(), array('minutes' => 1, 'servings' => 1, 'vegetarian' => true)),
+        'lemon' => $insert('Lemon <em>pancakes</em> & "syrup"', '2020-01-07', array(), array('minutes' => 35, 'vegetarian' => true), array($dessert, $brunch)),
     );
-    $published = array();
-    foreach ($titles as $index => $title) {
-        // Dates in the past, one day apart, so the last one is the newest.
-        $published[] = $insert(array('post_title' => $title, 'post_status' => 'publish', 'post_date' => sprintf('2020-01-0%d 12:00:00', $index + 1)));
-    }
-    // Older than all of them, so only a list of more than six posts shows it.
-    $hostile = $insert(array('post_title' => '<script>alert("latest")</script> & <img src=x onerror=alert(1)>', 'post_status' => 'publish', 'post_date' => '2019-12-31 12:00:00'));
-    // Older still: published with a password. WordPress lists it with its title.
-    $protected = $insert(array('post_title' => 'Secret soup', 'post_status' => 'publish', 'post_password' => 'lemon', 'post_date' => '2019-12-30 12:00:00'));
-    $trashed = $insert(array('post_title' => 'Burnt toast', 'post_status' => 'publish', 'post_date' => '2020-01-07 12:00:00'));
+    $trashed = $insert('Burnt toast', '2020-01-13');
     wp_trash_post($trashed);
     $ids = array(
         'published' => $published,
-        'hostile' => $hostile,
-        'protected' => $protected,
-        // The author's drafts are older than two drafts by others, so the two
-        // newest drafts are not the author's.
-        'authorDrafts' => array(
-            $insert(array('post_title' => "Draft: author's soup", 'post_status' => 'draft', 'post_author' => $author, 'post_date' => '2020-01-05 12:00:00')),
-            $insert(array('post_title' => "Draft: author's bread", 'post_status' => 'draft', 'post_author' => $author, 'post_date' => '2020-01-06 12:00:00')),
-        ),
-        'staffDraft' => $insert(array('post_title' => 'Draft: staff menu', 'post_status' => 'draft', 'post_author' => 1, 'post_date' => '2020-01-10 12:00:00')),
-        'draft' => $insert(array('post_title' => 'Draft: tomorrow', 'post_status' => 'draft', 'post_date' => '2020-01-08 12:00:00')),
-        'private' => $insert(array('post_title' => 'Private: family recipe', 'post_status' => 'private', 'post_date' => '2020-01-09 12:00:00')),
-        // Newer than every published post, but not published.
-        'pending' => $insert(array('post_title' => 'Pending: chef review', 'post_status' => 'pending', 'post_date' => '2020-01-11 12:00:00')),
+        'dessert' => $dessert,
+        'authorDraft' => $insert("Draft: author's bread", '2020-01-08', array('post_status' => 'draft', 'post_author' => $author)),
+        'staffDraft' => $insert('Draft: staff menu', '2020-01-09', array('post_status' => 'draft')),
+        'pending' => $insert('Pending: chef review', '2020-01-10', array('post_status' => 'pending')),
         // A date in the future keeps the status future (WordPress publishes a past one).
-        'future' => $insert(array('post_title' => 'Scheduled: spring menu', 'post_status' => 'future', 'post_date' => '2099-01-01 12:00:00')),
+        'future' => $insert('Scheduled: spring menu', '2099-01-01', array('post_status' => 'future')),
+        'private' => $insert('Private: family recipe', '2020-01-12', array('post_status' => 'private')),
         'trashed' => $trashed,
-        'page' => $insert(array('post_title' => 'About the kitchen', 'post_type' => 'page', 'post_status' => 'publish', 'post_date' => '2020-01-12 12:00:00')),
-        'attachment' => $insert(array('post_title' => 'Lemon photo', 'post_type' => 'attachment', 'post_status' => 'inherit', 'post_mime_type' => 'image/jpeg')),
-        'revision' => $insert(array('post_title' => 'Pancake basics, older', 'post_type' => 'revision', 'post_status' => 'inherit', 'post_parent' => $published[0], 'post_name' => $published[0] . '-revision-v1')),
-        'custom' => $insert(array('post_title' => 'A cookbook', 'post_type' => 'wphx_cookbook', 'post_status' => 'publish')),
+        'blogPost' => $insert('Notes from the kitchen', '2020-01-14', array('post_type' => 'post')),
+        'page' => $insert('About the kitchen', '2020-01-15', array('post_type' => 'page')),
     );
-    // The stored type and status of each, so the check can confirm each kind
-    // of post exists as intended. get_post_status() would report the
-    // unattached attachment as publish; the stored status is inherit.
-    $stored = array();
-    foreach (array('draft', 'pending', 'future', 'private', 'trashed', 'page', 'attachment', 'revision', 'custom', 'protected') as $name) {
-        $stored[$name] = get_post_field('post_type', $ids[$name], 'raw') . '/' . get_post_field('post_status', $ids[$name], 'raw');
+    // The stored type and status of each, so the check can confirm each kind of post exists as intended.
+    foreach (array('authorDraft', 'staffDraft', 'pending', 'future', 'private', 'trashed', 'blogPost', 'page') as $name) {
+        $ids['stored'][$name] = get_post_field('post_type', $ids[$name], 'raw') . '/' . get_post_field('post_status', $ids[$name], 'raw');
     }
-    $ids['stored'] = $stored;
-    $ids['authorId'] = $author;
     $ids['author'] = array('roles' => get_userdata($author)->roles, 'editPosts' => user_can($author, 'edit_posts'), 'editOthersPosts' => user_can($author, 'edit_others_posts'));
-    $ids['titles'] = array_map(static function (int $id): string {
+    $ids['names'] = array_map(static function (int $id): string {
         return get_post_field('post_title', $id, 'raw');
     }, $published);
-    $ids['hostileTitle'] = get_post_field('post_title', $hostile, 'raw');
-    $ids['protectedPassword'] = get_post_field('post_password', $protected, 'raw');
     echo wp_json_encode($ids, JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ('stored' === $command && 3 === $argc) {
+    global $wpdb;
+    $id = (int) $argv[2];
+    $meta = array();
+    foreach ($wpdb->get_results($wpdb->prepare("SELECT meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id = %d ORDER BY meta_key", $id)) as $row) {
+        if (0 === strpos($row->meta_key, '_recipe_cards_')) {
+            $meta[$row->meta_key][] = $row->meta_value;
+        }
+    }
+    $terms = $wpdb->get_results($wpdb->prepare("SELECT x.taxonomy, t.slug, t.name FROM {$wpdb->term_relationships} r JOIN {$wpdb->term_taxonomy} x ON x.term_taxonomy_id = r.term_taxonomy_id JOIN {$wpdb->terms} t ON t.term_id = x.term_id WHERE r.object_id = %d ORDER BY t.name", $id));
+    $post = $wpdb->get_row($wpdb->prepare("SELECT post_type, post_status, post_title FROM {$wpdb->posts} WHERE ID = %d", $id));
+    echo wp_json_encode(
+        array(
+            'post' => null === $post ? null : "{$post->post_type}/{$post->post_status}/{$post->post_title}",
+            'meta' => $meta,
+            'courses' => array_map(static function ($term) {
+                return "{$term->taxonomy}/{$term->slug}/{$term->name}";
+            }, $terms),
+        ),
+        JSON_UNESCAPED_SLASHES
+    ), "\n";
     exit(0);
 }
 

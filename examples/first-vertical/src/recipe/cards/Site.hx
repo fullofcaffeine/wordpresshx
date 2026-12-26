@@ -2,32 +2,40 @@ package recipe.cards;
 
 import recipe.cards.editor.*;
 import recipe.cards.markup.*;
+import wordpresshx.CoreHooks;
 import wordpresshx.WordPress;
 
 /**
 	Recipe Cards, declared in Haxe. wphx derives the plugin header, the PHP
-	that registers every hook, route, setting and block, the block's
-	`block.json` and editor script, from this declaration, the methods it
-	names, the settings class `CardSettings`, and the attributes classes
-	`Recipe` and `LatestRecipes`. The blocks are `recipe-cards/recipe` and
-	`recipe-cards/latest-recipes`: the plugin slug and the attributes class
-	name. The second block's loader, `Kitchen.newest`, reads posts for its
-	render function.
+	that registers everything below, each block's `block.json` and the editor
+	scripts from this declaration and the classes and methods it names. The
+	names that WordPress stores come from the plugin slug and the class names:
+	the post type `recipe_cards_recipe`, the taxonomy `recipe_cards_course`,
+	and the blocks `recipe-cards/card` and `recipe-cards/latest-recipes`.
 **/
 final class Site {
 	public static final definition = WordPress.plugin({
-		description: "Recipe cards for a food blog: a block rendered on the server, REST routes and a settings page, written in Haxe.",
+		description: "Recipes for a food blog: a page for each recipe, and cards and lists of them in any post. Written in Haxe.",
+		postTypes: [
+			PostTypes.of(Recipe, {
+				urlSlug: "recipes",
+				hasArchive: true,
+				menuIcon: "carrot",
+				supports: [Title, Editor, Excerpt, Thumbnail],
+				sanitize: {minutes: Kitchen.atLeastOne, servings: Kitchen.atLeastOne}
+			})
+		],
+		taxonomies: [
+			Taxonomies.of(Course, {postTypes: [Recipe], urlSlug: "courses", hierarchical: true})
+		],
 		hooks: [
-			Hook.action(Hooks.init, Kitchen.open),
-			Hook.filter(Hooks.theTitle, Kitchen.labelRecipe)
+			Hook.filter(Hooks.theTitle, Kitchen.labelRecipe),
+			Hook.filter(CoreHooks.enterTitleHere, Kitchen.askForDish)
 		],
 		routes: [
 			Rest.get("/convert/{grams}", Public, Kitchen.convert),
-			Rest.get("/kitchen", UserCan(EditPosts), Kitchen.status),
-			Rest.get("/latest", Public, Kitchen.latest),
-			Rest.get("/drafts", UserCan(EditPosts), Kitchen.drafts),
-			Rest.get("/posts/{id}", Public, Kitchen.post),
-			Rest.get("/card", Public, Kitchen.card)
+			Rest.get("/recipes", Public, Kitchen.recipes),
+			Rest.get("/recipes/{id}", Public, Kitchen.recipe)
 		],
 		settings: [
 			SettingsPage.of(CardSettings, {
@@ -36,15 +44,16 @@ final class Site {
 			})
 		],
 		blocks: [
-			Blocks.dynamicBlock(Recipe, {
+			Blocks.dynamicBlock(Card, {
 				title: "Recipe card",
 				category: Widgets,
-				description: "A recipe card that the server renders from the dish, the cooking time and the vegetarian flag.",
+				description: "One of your recipes: its name with a link, its cooking time, servings and courses.",
 				icon: "carrot",
 				supports: {
 					html: false
 				},
-				edit: RecipeEditor.edit,
+				edit: CardEditor.edit,
+				load: BlockRecipes.chosen,
 				render: RecipeCard.render
 			}),
 			Blocks.dynamicBlock(LatestRecipes, {
@@ -56,9 +65,10 @@ final class Site {
 					html: false
 				},
 				edit: LatestRecipesEditor.edit,
-				load: Kitchen.newest,
+				load: BlockRecipes.newest,
 				render: LatestRecipesList.render
 			})
-		]
+		],
+		editor: [Editor.metaPanel(Recipe, {title: "Recipe details"})]
 	});
 }

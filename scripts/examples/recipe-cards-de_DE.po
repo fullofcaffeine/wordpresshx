@@ -1,12 +1,13 @@
 # Hand-written German translation of Recipe Cards for the first-vertical
 # WordPress check (scripts/examples/test-first-vertical.py). The menu title,
-# the field label, the tag (also the label of the edit view's Vegetarian
-# switch) and the edit view's "Add 5 minutes" button hold < > and &, which
+# the field label, the tag (also the label of the Vegetarian switch in the
+# recipe's panel) and the first line of the card's list hold < > and &, which
 # the settings page, the card and the block editor must show as text. The
 # title filter's suffix holds none: WordPress prints the_title as it is. The
 # check gives this file the references of the built plugin with
-# `wp i18n update-po`, then compiles it with `make-mo` and, for the editor
-# script, `make-json`.
+# `wp i18n update-po`, then compiles it with `make-mo` and, for the two editor
+# scripts, `make-json`. The other labels of the post type and the taxonomy
+# stay in English here.
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -15,6 +16,15 @@ msgstr ""
 
 msgid "Recipe Cards"
 msgstr "Rezeptkarten & mehr"
+
+msgid "Recipes"
+msgstr "Rezepte"
+
+msgid "Recipe"
+msgstr "Rezept"
+
+msgid "Courses"
+msgstr "Gänge & mehr"
 
 msgid "Card footer"
 msgstr "Fußzeile <b>&</b> Karte"
@@ -31,14 +41,17 @@ msgstr "Kochzeit zeigen:"
 msgid "yes"
 msgstr "ja"
 
+msgid "no"
+msgstr "nein"
+
 msgid "Latest recipes"
 msgstr "Neueste Rezepte"
 
 msgid "No recipes yet."
 msgstr "Noch keine Rezepte."
 
-msgid "no"
-msgstr "nein"
+msgid "%1$d min"
+msgstr "%1$d Min."
 
 msgid "Vegetarian"
 msgstr "<b>Vegetarisch</b>"
@@ -48,15 +61,26 @@ msgid_plural "Ready in %1$d minutes"
 msgstr[0] "Fertig in %1$d Minute"
 msgstr[1] "Fertig in %1$d Minuten"
 
+msgid "Serves %1$d person"
+msgid_plural "Serves %1$d people"
+msgstr[0] "Für %1$d Person"
+msgstr[1] "Für %1$d Personen"
+
 msgctxt "post title"
-msgid "%1$s (recipe)"
-msgstr "%1$s (Rezept)"
+msgid "%1$s (%2$d min)"
+msgstr "%1$s (%2$d Min.)"
 
-msgid "Dish"
-msgstr "Gericht"
-
-msgid "Dish name"
+msgid "Name of the dish"
 msgstr "Name des Gerichts"
 
-msgid "Add 5 minutes"
-msgstr "<b>5</b> Minuten & mehr"
+msgid "Choose a recipe"
+msgstr "Rezept <b>&</b> Karte wählen"
+
+msgid "Recipe details"
+msgstr "Angaben zum Rezept"
+
+msgid "Cooking time in minutes"
+msgstr "Kochzeit in Minuten"
+
+msgid "Servings"
+msgstr "Portionen"
