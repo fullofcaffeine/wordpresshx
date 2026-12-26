@@ -249,6 +249,7 @@ class Site:
     """A fresh WordPress/MariaDB site from the repository's pinned images: WordPress 7.0 on PHP 8.4 or on the PHP floor, 7.4, or the current release."""
 
     def __init__(self, php_floor: bool = False, current: bool = False) -> None:
+        self.current = current
         # The image with WordPress's files, and, on the PHP floor, the one whose PHP runs them.
         wordpress = "wordpressCurrentPhp84" if current else "wordpress70Php84"
         self.images = [wordpress, *(["wordpressPhp74Apache"] if php_floor else [])]
@@ -1161,7 +1162,7 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
     _, on = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "on")
     require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
     try:
-        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", [])
+        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", ["current-wordpress"] if site.current else [])
     finally:
         site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "off")
 
