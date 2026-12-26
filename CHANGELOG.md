@@ -303,6 +303,8 @@ All notable project changes will be recorded here once versioning policy is acce
 - `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the
   libraries it uses is larger than 160 KiB. The limit was meant for the first prototype, and an ordinary plugin
   with some typed reads and writes reached it. The limit of 400 KiB for all PHP of a plugin is gone too.
+- Ctrl-C in `wphx dev` stops a running build in every case. Before, a Ctrl-C that came between two steps of a build
+  let it publish once more first.
 
 ### Release status
 
