@@ -12,6 +12,9 @@ enum abstract PluginArtifactLane(String) {
 	final PrivateManifest = "private-runtime-manifest";
 	final BlockAsset = "block-asset";
 
+	/** The licenses of the projects whose code is in the plugin or theme (LicenseNotices). */
+	final Notices = "license-notices";
+
 	/** A theme file that WordPress loads from the theme folder: `style.css`, a template, `functions.php`, or the template reader. */
 	final ThemeNative = "theme-native";
 
@@ -41,7 +44,7 @@ enum abstract PluginArtifactLane(String) {
 	**/
 	public function inQualityGate():Bool {
 		return switch (abstract) {
-			case BlockAsset | ThemeAsset | ThemeExternal: false;
+			case BlockAsset | Notices | ThemeAsset | ThemeExternal: false;
 			case _: true;
 		};
 	}

@@ -587,6 +587,7 @@ def run(shared_runtime: Path) -> dict[str, object]:
             HTML_PATH,
             RUNTIME_PATH,
             INT_RUNTIME_PATH,
+            "third-party-licenses.txt",
         ]
         assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
         assert_public_plugin_permissions(plugin)

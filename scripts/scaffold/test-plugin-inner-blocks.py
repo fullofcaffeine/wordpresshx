@@ -164,6 +164,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         *[f"blocks/{directory}/block.json" for directory in DIRECTORIES],
         "editor/editor.js",
         "editor/editor.asset.php",
+        "third-party-licenses.txt",
     ]
     files = sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file())
     require(files == sorted(plugin_files), f"the plugin has other files: {files}")

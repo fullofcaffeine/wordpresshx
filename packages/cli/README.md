@@ -1437,7 +1437,16 @@ checked by hand on 2026-12-09, with scratch projects; no test covers them.
 `wphx new plugin` and `wphx new theme` write an `AGENTS.md` into the project,
 which many coding agents read when they start. It is for an agent, or a
 person, who knows PHP and TypeScript but little Haxe, and it replaces this
-README for ordinary work: at most 3,000 words, code included. It holds:
+README for ordinary work. An agent reads the file in every session, so a
+plugin's `AGENTS.md` is a short core of at most 750 words: the loop, which
+package holds which code, the rules, and a list of the guide's pages. The
+pages are in `.wphx/runtime/ide/guide/plugin/`, one for each kind of code, and
+an agent reads one when it needs it. Counted on 2026-12-26 with the public
+tokenizer o200k_base, the core is about 1,200 model tokens and a page 400 to
+1,500; before the split the file was 5,960. A theme's `AGENTS.md` is one file
+of at most 3,000 words.
+
+Together, the texts hold:
 
 - the loop of `wphx check --json`, `wphx test`, `wphx build` and `wphx dev`,
   with an example of an error as JSON;
@@ -1451,9 +1460,13 @@ README for ordinary work: at most 3,000 words, code included. It holds:
 A theme's file has the theme API only. `wphx new site` and `wphx init` write
 none, because a site has no API to teach yet.
 
-You own the file. Add your project's rules to it; no `wphx` command changes
-it, so a later wphx does not update it either. It is not in the ZIP. Its text
-is in [`assets/scaffold-agents-plugin.md`](assets/scaffold-agents-plugin.md) and
+You own `AGENTS.md`. Add your project's rules to it; no `wphx` command changes
+it, so a later wphx does not update it either. The pages belong to wphx:
+`wphx new`, `wphx build` and `wphx dev` write them for the installed version,
+and a change to them is lost. Git ignores them, so in a fresh clone the first
+build writes them. Neither is in the ZIP. The texts are in
+[`assets/agent-guide-plugin/`](assets/agent-guide-plugin),
+[`assets/scaffold-agents-plugin.md`](assets/scaffold-agents-plugin.md) and
 [`assets/scaffold-agents-theme.md`](assets/scaffold-agents-theme.md), which wphx
 embeds, and `wphx new` fills in the project's name, slug and package, the
 version of wphx and the WordPress profile. Change them when the public API
@@ -1467,14 +1480,15 @@ project with the line `@AGENTS.md` makes it read the file. (Source:
 2026-12-23.)
 
 What checks it: `packages/cli/scripts/test-agent-instructions.py` makes a
-plugin and a theme with wphx and reads the file from the project. Every code
-block must be a whole file that names its path. The script writes these files
+plugin and a theme with wphx and reads the file and the pages from the project.
+Every code block must be a whole file that names its path. The script writes these files
 into the project, which `wphx build` must accept without a warning and whose
 tests must pass, a plugin's on the interpreter, PHP and Node. A build does not
 compile an editor module that nothing in `Site.hx` leads to, so `Site.hx` must
 name each editor example. The script also compares the JSON example with what
 `wphx check --json` prints for that mistake, and checks that wphx knows each
-command, the word limit, and that a build leaves an edited `AGENTS.md` alone.
+command, the word limits, that the core names each page, and that a build
+leaves an edited `AGENTS.md` alone and writes a missing or changed page again.
 It does not check the sentences, the short code inside them, or that an agent
 works better with the file.
 
@@ -1504,8 +1518,9 @@ wphx writes two things:
   build is a compile that is not a display request, and in the editor
   compile it would need the files that only a build writes. A site gets the
   server configuration only.
-- `.wphx/runtime/ide/`: `server.hxml`, `editor.hxml` and `markup.hxml`, and
-  the WordPressHx API below `api/`. Each hxml holds the arguments of one of
+- `.wphx/runtime/ide/`: `server.hxml`, `editor.hxml` and `markup.hxml`, the
+  WordPressHx API below `api/`, and below `guide/` the
+  [pages for coding agents](#instructions-for-coding-agents-agentsmd). Each hxml holds the arguments of one of
   wphx's compiles of the project, made by the same functions as the
   compile's own arguments, less what only a build needs: the editor file is
   the block script's compile without the files it writes, and the markup
@@ -4101,12 +4116,11 @@ version, install the same one:
 `npm install --save-dev react@18.3.1 react-dom@18.3.1`.
 
 **What goes into the plugin.** The code that the script uses, inside
-`editor/editor.js`, `editor/extensions.js` or `view/view.js`, and
-`third-party-licenses.txt` with the name, version, license and license text of
-each package that is really in those scripts. A plugin without npm packages has
-no such file, with one exception: when Babel translates your own code for older
-browsers, it can add helper functions of `@babel/runtime`, and the file then has
-the license of that package.
+`editor/editor.js`, `editor/extensions.js` or `view/view.js`. The plugin's
+`third-party-licenses.txt` (see [Installable plugin ZIP](#installable-plugin-zip))
+also gets the name, version, license and license text of each package that is
+really in those scripts. That can be `@babel/runtime` too: when Babel translates
+your own code for older browsers, it can add helper functions of that package.
 
 **Licenses.** A plugin is distributed under the GPL, so the build accepts a
 bundled package only under a license whose code may be part of a work under
@@ -10904,10 +10918,20 @@ folder name. It holds exactly the files of the published plugin folder:
   markup adapters and classes;
 - `private/wordpresshx/`, the compiled Haxe classes of the private runtime, its
   class map, and `runtime-manifest.v2.json`, the inventory that ADR-018 puts in
-  every plugin; and
+  every plugin;
 - `blocks/<name>/block.json` for each block, and `editor/editor.js` with
   `editor/editor.asset.php`, the one editor script of all the plugin's blocks,
-  when the plugin declares blocks.
+  when the plugin declares blocks; and
+- `third-party-licenses.txt`: the license that your declaration names, and the
+  license text of each project whose code is in the plugin. WordPressHx is
+  always there (GPL-2.0-or-later), because `wphx` writes a part of the PHP. A
+  plugin with Haxe functions has parts of Haxe's standard library (MIT). A
+  script for the browser adds Genes and webpack's module loader (both MIT), and
+  the npm packages that it uses. A theme's ZIP has the same file.
+
+If your own code is under another license than the GPL and that license asks for
+its text or your copyright line in every copy, the ZIP does not have it yet: the
+file names only the license.
 
 `wphx` sets no limit on the size of a plugin's PHP.
 
@@ -11053,8 +11077,8 @@ routes, a block, and a settings page, and for one with a markup package. CI
 installs only the REST plugin's ZIP in WordPress; the block and markup lanes
 install the plugin folder, whose files the ZIP matches byte for byte.
 
-Limits: there is no SBOM, license text or third-party notice, checksum file,
-or signed provenance yet (`wordpresshx-sdk-101`); there is no `readme.txt`, so
+Limits: there is no SBOM, checksum file or signed provenance; there is no
+`readme.txt`, so
 the ZIP suits upload but not the WordPress.org plugin directory; and installing
 a new version over an installed one is not tested.
 
