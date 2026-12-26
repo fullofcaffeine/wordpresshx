@@ -418,10 +418,12 @@ locale, and `cross-platform (compare)` requires every file of `build/` and
 The `haxe (cli)` job checks the ZIP's compressor on hard cases, with zlib and
 Python as the readers (`packages/cli/test/deflate`).
 
-The `plugin-costs` job builds Recipe Cards and its hand-written twin and runs
+The `plugin-costs` job builds the benchmark's own copy of Recipe Cards
+(`benchmarks/recipe-cards-haxe`, which stays as it is while the example grows)
+and its hand-written twin, and runs
 `benchmarks/measure-costs.sh`: sizes, the work of a WordPress 7.0 request and
 request times, and on `main` also build times ([benchmarks/costs.md](../benchmarks/costs.md)).
-It fails when the two plugins do not answer four requests alike, when the Haxe
+It fails when the two plugins do not answer four pages and each route alike, when the Haxe
 build makes more database queries than the twin, and when the ZIP, the editor script or the number of PHP files that a public page loads
 passes its limit (`LIMITS` in `benchmarks/measure-costs.py`). It has no limit
 on a time.
@@ -458,7 +460,7 @@ The rules, in the order the script applies them:
 | `packages/cli/README.md`, whose table of error codes `test-project-api.py` checks | `haxe (scaffold)` |
 | one lane's own test scripts and fixtures | that lane, and every other lane that runs or imports them: `scripts/scaffold/test-theme.py` runs `haxe (scaffold-theme)`; `packages/cli/scripts/test-project-api.py` runs `haxe (scaffold)` and `haxe (project-api)`, which run its two parts; `scripts/examples/test-quick-start.sh` runs `haxe (cli)` and `node-range`; `packages/cli/scripts/test-dev-doctor.py` runs `haxe (dev-saves)` and `node-range`; `packages/cli/scripts/test-dev-bundle-reuse.py` runs `haxe (dev-bundle-1)` and `haxe (dev-bundle-2)` |
 | scripts that only the three jobs above run, such as `scripts/security` and `scripts/hooks` | nothing more |
-| `benchmarks/`, but for its Markdown, `count-density.py`, the one-file twin and the twin's full WordPress check, which run nothing more | `plugin-costs` |
+| `benchmarks/`, but for its Markdown, `count-density.py` and the one-file twin, which run nothing more | `plugin-costs` |
 | `fixtures/`, `examples/<project>/`, `profiles/`, `generated/`, `LICENSES/`, `manifests/`, `schemas/`, `tooling/` and the test folders of `packages/`, where no earlier rule names them | every job and lane; Markdown there is test data too |
 | `docs/` and every other Markdown file | nothing more |
 | any other path | every job and lane |

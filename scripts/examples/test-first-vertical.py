@@ -72,18 +72,6 @@ through.
 
 `--php-floor <recipe-cards.zip>` runs step 6 alone on a ZIP that wphx built.
 
-With `--twin <recipe-cards.zip>` instead of the wphx entry, it runs the
-WordPress checks (steps 0 to 4) on that ZIP: the hand-written PHP and
-JavaScript twin in benchmarks/recipe-cards-php, which
-benchmarks/test-recipe-cards-php.sh builds. It skips the wphx build and its
-check in test-first-vertical-build.py (file list, permissions, ZIP equal to
-the folder, block.json and editor dependencies), which test wphx output. Its
-three different expectations: the twin has no WordPressHx runtime, so activation
-boots no generated Bootstrap class; it has no report of a value of the wrong
-type, so make-pot finds two messages fewer; and its posts/<id> route answers a post it
-does not show with the error code of the core REST posts endpoint instead of
-the generated adapter's.
-
 Every expected status, JSON body and HTML fragment is written by hand from the
 example's source and WordPress 7.0 behavior, named next to each value.
 """
@@ -176,7 +164,7 @@ PLAIN_TITLE = "Pancake tips"
 SUBMITTED_FOOTER = "  Made in the Recipe Cards test kitchen & lab, with flour, butter, eggs and lemons  "
 STORED_FOOTER = "Made in the Recipe Cards test kitchen & lab, with flour, but"
 ESCAPED_FOOTER = "Made in the Recipe Cards test kitchen &amp; lab, with flour, but"
-# The defaults that CardSettings declares (and the twin's settings.php).
+# The defaults that CardSettings declares.
 DEFAULT_FOOTER = "Cooked with Recipe Cards"
 CARD_CONTENT = '<!-- wp:recipe-cards/recipe {"dish":"Lemon pancakes","minutes":35,"vegetarian":true} /-->'
 
@@ -361,7 +349,7 @@ class Session:
             raise SystemExit(f"{method} {route} answered {status} with something other than JSON alone:\n{content[:2000]!r}") from None
 
 
-def install_and_activate(site: Site, package: Path, wordpresshx_runtime: bool) -> dict[str, object]:
+def install_and_activate(site: Site, package: Path) -> dict[str, object]:
     with zipfile.ZipFile(package) as archive:
         files = {name.removeprefix(f"{SLUG}/"): hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist()}
     site.copy(package, f"/opt/wordpresshx/{SLUG}.zip")
@@ -388,8 +376,7 @@ def install_and_activate(site: Site, package: Path, wordpresshx_runtime: bool) -
     _, activation = site.php("/opt/wordpresshx/activate-plugin.php", PLUGIN, BOOTSTRAP)
     require(
         activation.get("active") is True
-        # Only a wphx build has the generated Bootstrap class; the twin has none.
-        and activation.get("booted") is wordpresshx_runtime
+        and activation.get("booted") is True
         and activation.get("error") is None
         and activation.get("outputBytes") == 0
         and activation.get("header", {}).get("Name") == "Recipe Cards",
@@ -433,10 +420,8 @@ SEEDED_SLUGS = [
     "recipe-lemon-pancakes-syrup",
 ]
 # Kitchen.post returns null for a post that Posts.find does not return, and the
-# generated adapter answers 404 wordpresshx_not_found. The twin answers as the
-# core REST posts endpoint does for an id it does not show.
+# generated adapter answers 404 wordpresshx_not_found.
 NOT_FOUND = {"code": "wordpresshx_not_found", "message": "Not found.", "data": {"status": 404}}
-TWIN_NOT_FOUND = {"code": "rest_post_invalid_id", "message": "Invalid post ID.", "data": {"status": 404}}
 
 
 def post(post_id: int, post_type: str, status: str, title: str, slug: str, day: int, author: int = 0) -> dict[str, object]:
@@ -463,7 +448,7 @@ def post(post_id: int, post_type: str, status: str, title: str, slug: str, day: 
     }
 
 
-def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_found: dict[str, object]) -> dict[str, object]:
+def check_wordpress_api(site: Site, sessions: dict[str | None, Session]) -> dict[str, object]:
     """Kitchen.latest, Kitchen.drafts and Kitchen.post (Posts and SiteInfo) over HTTP, against stored posts.
 
     Besides the visitor, the subscriber and the administrator, it uses an
@@ -553,9 +538,9 @@ def check_wordpress_api(site: Site, sessions: dict[str | None, Session], not_fou
     nobody = [ids["trashed"], ids["attachment"], ids["revision"], ids["custom"], 999999]
     observed = 0
     for who, session in users.items():
-        expected = {post_id: ((200, body) if who in readers else (404, not_found)) for post_id, body, readers in visible}
+        expected = {post_id: ((200, body) if who in readers else (404, NOT_FOUND)) for post_id, body, readers in visible}
         for post_id in nobody:
-            expected[post_id] = (404, not_found)
+            expected[post_id] = (404, NOT_FOUND)
         for post_id, expected_answer in expected.items():
             answer = session.rest("GET", f"/recipe-cards/v1/posts/{post_id}")
             require(answer == expected_answer, f"{who or 'visitor'} GET /posts/{post_id}: {answer!r}")
@@ -776,11 +761,11 @@ def check_settings(site: Site, admin: Session, subscriber: Session, visitor: Ses
 wp_i18n = import_module("wp_i18n")
 GERMAN_PO = ROOT / "scripts/examples/recipe-cards-de_DE.po"
 
-# Hand-written from the example's source and the twin: each translatable
+# Hand-written from the example's source: each translatable
 # message as (msgctxt, msgid, msgid_plural). RecipeCard.render and
 # SettingsIntro.render (markup lane), Kitchen.labelRecipe (stock Haxe lane),
 # and the settings page title, menu title and field labels (the generated
-# adapter). The twin writes the same calls by hand.
+# adapter).
 SHARED_MESSAGES = {
     ("post title", "%1$s (recipe)", None),
     (None, "Ready in %1$d minute", "Ready in %1$d minutes"),
@@ -795,37 +780,33 @@ SHARED_MESSAGES = {
     (None, "Latest recipes", None),
     (None, "No recipes yet.", None),
 }
-# The generated sanitize callbacks report a value of the wrong type; the twin has no such report.
+# The generated sanitize callbacks report a value of the wrong type.
 GENERATED_MESSAGES = {
     (None, "%1$s: the submitted value is not text; the saved value was kept.", None),
     (None, "%1$s: the submitted value is not a checkbox value; the saved value was kept.", None),
 }
 # The block's edit view, in the editor script: RecipeEditor.edit (tr and trn,
-# compiled by Genes) and the twin's index.js (__ and _n). Its cooking time is
-# the card's "Ready in" message and its Vegetarian switch's label is the card's
+# compiled by Genes). Its cooking time is the card's "Ready in" message and its Vegetarian switch's label is the card's
 # tag, so make-pot merges each pair.
 EDITOR_MESSAGES = {
     (None, "Dish", None),
+    (None, "Dish name", None),
     (None, "Add 5 minutes", None),
 }
-# Only RecipeEditor's PlainText has a placeholder; the twin's TextControl has a label.
-GENERATED_EDITOR_MESSAGES = {(None, "Dish name", None)}
 
 
-def check_extraction(package: Path, scratch: Path, wordpresshx_runtime: bool) -> dict[str, object]:
+def check_extraction(package: Path, scratch: Path) -> dict[str, object]:
     """WP-CLI's `wp i18n make-pot` on the plugin's folder finds exactly the hand-written messages, in PHP and the editor script."""
     work = scratch / "extraction"
     with zipfile.ZipFile(package) as archive:
         archive.extractall(work)
     entries, warnings_text, pot = wp_i18n.make_pot(work, SLUG)
     found = set(entries)
-    expected = SHARED_MESSAGES | EDITOR_MESSAGES | (GENERATED_MESSAGES | GENERATED_EDITOR_MESSAGES if wordpresshx_runtime else set())
+    expected = SHARED_MESSAGES | EDITOR_MESSAGES | GENERATED_MESSAGES
     require(found == expected, f"make-pot found other messages:\n  missing {sorted(expected - found, key=str)}\n  extra {sorted(found - expected, key=str)}")
     # make-pot gives a translators: comment to every call on the comment's line and the next.
     commented = {message[1] for message, comments in entries.items() if any(comment.startswith("translators: ") for comment in comments)}
-    expected_commented = {"yes", "Ready in %1$d minute"} | (
-        {message[1] for message in GENERATED_MESSAGES} if wordpresshx_runtime else {"%1$s (recipe)"}
-    )
+    expected_commented = {"yes", "Ready in %1$d minute"} | {message[1] for message in GENERATED_MESSAGES}
     require(commented == expected_commented, f"make-pot found translators: comments for {sorted(commented)}, not {sorted(expected_commented)}")
     # A plain tr after a commented one in the same template gets no comment: "Vegetarian" after the cooking
     # time in RecipeCard.render, and "no" after "yes" in SettingsIntro.render, each printed on one PHP line
@@ -833,37 +814,34 @@ def check_extraction(package: Path, scratch: Path, wordpresshx_runtime: bool) ->
     for msgid in ("Vegetarian", "no"):
         comments = next(comments for message, comments in entries.items() if message[1] == msgid)
         require(comments == [], f"the plain {msgid!r} got the translators: comment of an earlier text: {comments!r}")
-    if wordpresshx_runtime:
-        # The comment tr writes for a value, named by its last field (markup/RecipeCard.hx), and the
-        # `comment` option of tr("yes", ...) (markup/SettingsIntro.hx).
-        for msgid, comment in (
-            ("Ready in %1$d minute", "translators: %1$d: minutes"),
-            ("yes", "translators: whether cards show the cooking time"),
-        ):
-            comments = next(comments for message, comments in entries.items() if message[1] == msgid)
-            require(comments == [comment], f"the translators: comment of {msgid!r} is {comments!r}")
+    # The comment tr writes for a value, named by its last field (markup/RecipeCard.hx), and the
+    # `comment` option of tr("yes", ...) (markup/SettingsIntro.hx).
+    for msgid, comment in (
+        ("Ready in %1$d minute", "translators: %1$d: minutes"),
+        ("yes", "translators: whether cards show the cooking time"),
+    ):
+        comments = next(comments for message, comments in entries.items() if message[1] == msgid)
+        require(comments == [comment], f"the translators: comment of {msgid!r} is {comments!r}")
     # make-pot warns about a text with placeholders and no translators: comment
     # before it. Stock Haxe cannot write one for the title filter's text in the
     # private runtime (wordpresshx-khj.1.54); every other text has one.
     warnings = [line for line in warnings_text.splitlines() if "translators:" in line]
-    expected_warnings = 1 if wordpresshx_runtime else 0
     require(
-        len(warnings) == expected_warnings and all('"%1$s (recipe)"' in line for line in warnings),
-        f"make-pot translators: warnings differ from the expected {expected_warnings}:\n{warnings_text}",
+        len(warnings) == 1 and '"%1$s (recipe)"' in warnings[0],
+        f"make-pot translators: warnings differ from the expected one:\n{warnings_text}",
     )
     return {"messages": len(found), "missingTranslatorsComments": len(warnings), "pot": pot}
 
 
-def make_german(scratch: Path, pot: Path, wordpresshx_runtime: bool) -> dict[str, object]:
+def make_german(scratch: Path, pot: Path) -> dict[str, object]:
     """The hand-written German translation, with the built plugin's references, compiled by WP-CLI, not by WordPressHx."""
     work = scratch / "languages"
     work.mkdir()
     (work / pot.name).write_bytes(pot.read_bytes())
     compiled = wp_i18n.translate(work, work / pot.name, GERMAN_PO, SLUG)
     # make-json writes one file for each script, named after the md5 of its path in the plugin, where
-    # load_script_textdomain() looks: the generated editor/editor.js, or the twin's build/recipe/index.js.
-    script = "editor/editor.js" if wordpresshx_runtime else "build/recipe/index.js"
-    expected = [work / "compiled" / f"{SLUG}-de_DE-{hashlib.md5(script.encode()).hexdigest()}.json"]
+    # load_script_textdomain() looks: the generated editor/editor.js.
+    expected = [work / "compiled" / f"{SLUG}-de_DE-{hashlib.md5(b'editor/editor.js').hexdigest()}.json"]
     require(compiled["json"] == expected, f"make-json wrote {compiled['json']}, not {expected}")
     return {"plugin": compiled["mo"], "json": compiled["json"], "core": wp_i18n.core_mo(scratch / "core-language")}
 
@@ -962,7 +940,7 @@ def check_namespace_variant(site: Site, scratch: Path, admin: Session, package: 
     would stay English. Deleting the main plugin removed its language files,
     so they are installed again.
     """
-    install_and_activate(site, package, True)
+    install_and_activate(site, package)
     install_german(site, mo)
     _, language = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "de_DE")
     require(language == {"WPLANG": "de_DE"}, f"setting the site language failed: {language!r}")
@@ -1245,9 +1223,9 @@ def prepare_site(site: Site) -> None:
     )
 
 
-def use_over_http(site: Site, package: Path, wordpresshx_runtime: bool) -> tuple[Session, Session, dict[str, object]]:
+def use_over_http(site: Site, package: Path) -> tuple[Session, Session, dict[str, object]]:
     """Steps 1 and 2: install and activate the ZIP, then use the plugin over HTTP; return the visitor, the administrator and the results."""
-    installed = install_and_activate(site, package, wordpresshx_runtime)
+    installed = install_and_activate(site, package)
     port = site.port()
     visitor, admin, subscriber = (Session(port, site.php_version) for _ in range(3))
     admin.log_in(ADMIN)
@@ -1256,12 +1234,11 @@ def use_over_http(site: Site, package: Path, wordpresshx_runtime: bool) -> tuple
     used = {
         "install": installed,
         "routes": check_routes(sessions),
-        "wordpressApi": check_wordpress_api(site, sessions, NOT_FOUND if wordpresshx_runtime else TWIN_NOT_FOUND),
+        "wordpressApi": check_wordpress_api(site, sessions),
         "titles": check_title_filter(admin, visitor),
         "settings": check_settings(site, admin, subscriber, visitor),
+        "hostileRequests": check_hostile_requests(site, visitor, admin, package),
     }
-    if wordpresshx_runtime:
-        used["hostileRequests"] = check_hostile_requests(site, visitor, admin, package)
     return visitor, admin, used
 
 
@@ -1281,7 +1258,7 @@ def check_php_floor(package: Path, scratch: Path) -> dict[str, object]:
         site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
         site.copy(OFFLINE, "/var/www/html/wp-content/mu-plugins/wordpresshx-offline.php")
         require_no_php_errors(site, "before the plugin was installed")
-        visitor, admin, used = use_over_http(site, package, True)
+        visitor, admin, used = use_over_http(site, package)
         requires_php = used["install"]["requiresPhp"]
         require(
             site.php_version.startswith(f"{requires_php}."),
@@ -1327,7 +1304,7 @@ def check_floor_controls(site: Site, visitor: Session, admin: Session, package: 
             for entry in source.infolist():
                 content = source.read(entry)
                 target.writestr(entry, content + f"\n{line}\n".encode() if entry.filename == PLUGIN else content)
-        return failure_of(lambda: install_and_activate(site, changed, True))
+        return failure_of(lambda: install_and_activate(site, changed))
 
     def remove() -> None:
         site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
@@ -1354,7 +1331,7 @@ def check_floor_controls(site: Site, visitor: Session, admin: Session, package: 
     remove()
 
     weakened = weakened_copy(package, scratch)
-    install_and_activate(site, weakened, True)
+    install_and_activate(site, weakened)
     failures = hostile_failures(site, visitor, admin, weakened)
     require(sorted(failures) == HOSTILE_CHECKS, f"the weakened copy passed {sorted(set(HOSTILE_CHECKS) - set(failures))}: {failures!r}")
     # The loader fails with the runtime file it requires.
@@ -1368,7 +1345,7 @@ def check_floor_controls(site: Site, visitor: Session, admin: Session, package: 
     return ["php8-syntax", "notice", "stray-output", "without-protections"]
 
 
-def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -> dict[str, object]:
+def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
     started = time.monotonic()
     seconds: dict[str, int] = {}
 
@@ -1378,35 +1355,33 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
     with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-wp-") as raw:
         scratch = Path(raw)
         built = build(scratch)
-        if wordpresshx_runtime:
-            # The ZIP that the site below installs holds no secret.
-            subprocess.run([sys.executable, str(ROOT / "scripts/security/scan-built-zips.py"), str(built["package"])], check=True)
+        # The ZIP that the site below installs holds no secret.
+        subprocess.run([sys.executable, str(ROOT / "scripts/security/scan-built-zips.py"), str(built["package"])], check=True)
         lap("build")
-        extraction = check_extraction(built["package"], scratch, wordpresshx_runtime)
-        mo = make_german(scratch, extraction.pop("pot"), wordpresshx_runtime)
+        extraction = check_extraction(built["package"], scratch)
+        mo = make_german(scratch, extraction.pop("pot"))
         lap("extraction")
         site = Site()
         try:
             prepare_site(site)
             lap("wordpressStart")
-            visitor, admin, used = use_over_http(site, built["package"], wordpresshx_runtime)
-            clients = {SLUG: call_client(site, built["project"], SLUG, admin)} if wordpresshx_runtime else {}
+            visitor, admin, used = use_over_http(site, built["package"])
+            clients = {SLUG: call_client(site, built["project"], SLUG, admin)}
             lap("installAndHttp")
             editor = run_editor(site, scratch)
-            run_playwright(site, scratch, "first-vertical-accessibility-playwright.mjs", "accessibility", ["haxe" if wordpresshx_runtime else "twin"])
+            run_playwright(site, scratch, "first-vertical-accessibility-playwright.mjs", "accessibility", [])
             lap("editor")
             german = check_german(site, scratch, admin, visitor, mo, used["wordpressApi"]["latestRecipes"]["link"])
             lap("german")
             removal = remove_and_check(site, visitor, used["titles"]["recipePost"], editor["link"])
             lap("removal")
-            namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo) if "namespaceVariant" in built else None
+            namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo)
             lap("namespace")
-            if wordpresshx_runtime:
-                clients[rest_client.SLUG] = check_write_client(site, built["clientProject"], admin)
+            clients[rest_client.SLUG] = check_write_client(site, built["clientProject"], admin)
             lap("writeClient")
         finally:
             site.down()
-        php_floor = check_php_floor(built["package"], scratch) if wordpresshx_runtime else None
+        php_floor = check_php_floor(built["package"], scratch)
         lap("phpFloor")
     return {
         "check": "wordpresshx-first-vertical-wordpress-v1",
@@ -1416,24 +1391,17 @@ def run(build: Callable[[Path], dict[str, object]], wordpresshx_runtime: bool) -
         "wordpressApi": used["wordpressApi"],
         "titleFilter": "labelled-in-rest-and-page",
         "settings": used["settings"],
-        **({"hostileRequests": used["hostileRequests"]} if wordpresshx_runtime else {}),
+        "hostileRequests": used["hostileRequests"],
         "editor": {"firstContent": editor["firstContent"], "secondContent": editor["secondContent"], "latestContent": editor["latestContent"]},
         "extraction": extraction,
         "german": german,
         "removal": removal,
-        **({"namespaceVariant": namespace} if namespace else {}),
-        **({"restClients": clients} if clients else {}),
-        **({"phpFloor": php_floor} if php_floor else {}),
+        "namespaceVariant": namespace,
+        "restClients": clients,
+        "phpFloor": php_floor,
         "seconds": {**seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
     }
-
-
-def twin_package(package: Path) -> dict[str, object]:
-    """A ZIP built outside wphx; the WordPress checks compare the installed files with it."""
-    with zipfile.ZipFile(package) as archive:
-        names = sorted(archive.namelist())
-    return {"package": package, "summary": {"package": package.name, "files": names}}
 
 
 def build_projects(cli: Path, scratch: Path) -> dict[str, object]:
@@ -1448,18 +1416,12 @@ def build_projects(cli: Path, scratch: Path) -> dict[str, object]:
 def main() -> None:
     if len(sys.argv) == 2:
         cli = Path(sys.argv[1])
-        result = run(
-            lambda scratch: build_projects(cli, scratch),
-            wordpresshx_runtime=True,
-        )
-    elif len(sys.argv) == 3 and sys.argv[1] == "--twin":
-        package = Path(sys.argv[2]).resolve()
-        result = run(lambda scratch: twin_package(package), wordpresshx_runtime=False)
+        result = run(lambda scratch: build_projects(cli, scratch))
     elif len(sys.argv) == 3 and sys.argv[1] == "--php-floor":
         with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-floor-") as raw:
             result = check_php_floor(Path(sys.argv[2]).resolve(), Path(raw))
     else:
-        raise SystemExit("usage: test-first-vertical.py <packages/cli/build/wphx.js> | --twin <recipe-cards.zip> | --php-floor <recipe-cards.zip>")
+        raise SystemExit("usage: test-first-vertical.py <packages/cli/build/wphx.js> | --php-floor <recipe-cards.zip>")
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
 
 
