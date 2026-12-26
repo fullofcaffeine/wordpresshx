@@ -43,6 +43,7 @@
   ],
   "endColumn": 4,
   "endLine": 21,
+  "externPhp": [],
   "hookContracts": [],
   "hooks": [],
   "kind": "plugin",

@@ -36,6 +36,7 @@ final class PluginPlanRules {
 	static final SETTING_FIELD = ~/^[a-z]+(?:[A-Z][a-z]+)*[A-Z]?$/;
 	static final DISPLAY_TEXT = ~/^[A-Za-z0-9 .,:;!?()'_\/-]+$/;
 	static final BLOCK_NAME = ~/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
+	static final EXTERN_PHP_PATH = ~/^(?:\.\.\/)*(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\.php$/;
 	static final ASSET_PATH = ~/^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+$/;
 	static final EDITOR_PLUGIN_NAME = ~/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/;
 	static final POST_TYPE = new EReg("^[a-z][a-z0-9_]{0," + (MAX_POST_TYPE - 1) + "}$", "");
@@ -403,6 +404,23 @@ final class PluginPlanRules {
 	**/
 	public static function validAssetPath(value:String):Bool {
 		return whole(ASSET_PATH, value);
+	}
+
+	/**
+		The path of a `.php` file from the project root, which may lead out of
+		the project: any number of `../`, then names as in `validAssetPath`.
+	**/
+	public static function validExternPhpPath(value:String):Bool {
+		return whole(EXTERN_PHP_PATH, value);
+	}
+
+	/** The `../` at the start of `path`, each of them; `""` when there is none. */
+	public static function leadingParents(path:String):String {
+		var end = 0;
+		while (path.substr(end, 3) == "../") {
+			end += 3;
+		}
+		return path.substr(0, end);
 	}
 
 	/**

@@ -451,6 +451,8 @@ final class WordPressFunctions {
 }
 ```
 
+For a function or class of another plugin, also name the PHP file that declares it, by its path from the project root: `WordPress.plugin({externPhp: ["../old-shop/old-shop.php"], ...})`. `wphx` only reads the file, so that `wphx check` finds a misspelt or removed name (`WPHX3404`). The call is a PHP error where that plugin is not active.
+
 ### Tests
 
 A test is a public static function without parameters, in a class whose name ends with `Test`. It fails when it throws; there is no assertion library.

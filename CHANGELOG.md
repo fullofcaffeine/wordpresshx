@@ -35,6 +35,9 @@ All notable project changes will be recorded here once versioning policy is acce
   ordering for numeric-looking and multi-byte UTF-8 values. Null operands,
   coercion, locale rules, and normalization remain outside this
   claim.
+- `externPhp` in `WordPress.plugin` names the PHP files of another plugin whose
+  functions and classes the Haxe code uses through externs. The check of the
+  generated PHP reads them. Before, a build refused every such call.
 - Helper code of markup and themes can use the everyday functions of Haxe's
   standard library for lists (`names[0] ?? ""`, `contains`, `slice`, `map`,
   `filter`, `sort` and others), text (`toUpperCase`, `substr`, `split`, `trim`,

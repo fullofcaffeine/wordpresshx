@@ -258,6 +258,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         (
             "packages/cli/scripts/test-dev-php-probe.py",
             "packages/cli/scripts/test-dev-php-quality-timeout.py",
+            "packages/cli/scripts/test-extern-php.py",
             "scripts/php-quality/test-cache.py",
         ),
         ("dev-php",),

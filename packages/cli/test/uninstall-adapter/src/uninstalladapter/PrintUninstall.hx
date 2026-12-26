@@ -71,6 +71,7 @@ final class PrintUninstall {
 				keepDataOnUninstall: keepData
 			},
 			notices: [],
+			externPhp: [],
 			adminPages: []
 		};
 	}

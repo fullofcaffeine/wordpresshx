@@ -33,6 +33,11 @@ class PluginPhpQuality {
 	static inline final WORDPRESS_STUBS_SHA256 = "1fa69deee70f8a1be7e3a0498327ca16e36ee2b5c243a5b2ab1926bec456fd44";
 	static inline final REUSE_SCHEMA = "wordpress-hx.php-quality-reuse.v1";
 	static inline final REUSE_FILE = "php-quality-reuse.json";
+	static inline final EXTERN_DIRECTORY = "extern-php";
+
+	/** How run.php starts the findings about the private runtime, which holds the author's compiled code. */
+	static inline final PRIVATE_FINDINGS = "PHPStan private level 0 failed: ";
+
 	static inline final REUSE_MAX_BYTES = 65536;
 
 	/** The gate's cache below the state root's runtime directory (see `cacheDirectory`). */
@@ -86,10 +91,11 @@ class PluginPhpQuality {
 		if (reused != null) {
 			return reused;
 		}
+		lintExternPhp(context, emission, gate.toolRoot);
 		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
 		try {
 			final pluginRoot = stage(temporaryRoot, emission);
-			final result = GateProcess.spawnSync("php", runArguments(context, emission, gate, pluginRoot, useCache), {
+			final result = GateProcess.spawnSync("php", runArguments(context, emission, gate, temporaryRoot, pluginRoot, useCache), {
 				cwd: gate.toolRoot,
 				encoding: "utf8",
 				timeout: gate.timeoutSeconds * 1000,
@@ -107,7 +113,7 @@ class PluginPhpQuality {
 			}
 			if (error != null || result.status != 0) {
 				final transcript = StringTools.trim(stderr + "\n" + stdout);
-				throw qualityFailure(transcript.length == 0 ? "the pinned PHP quality process failed" : transcript, context, gate.toolRoot, temporaryRoot);
+				throw findingFailure(transcript, emission, context, gate.toolRoot, temporaryRoot);
 			}
 			if (StringTools.trim(stderr).length != 0) {
 				throw qualityFailure("the pinned PHP quality process wrote an unexpected error transcript", context, gate.toolRoot, temporaryRoot);
@@ -159,6 +165,7 @@ class PluginPhpQuality {
 					&& liveFiles.get(prefix + file.relativePath) != file.sha256) file
 		];
 		lint(context, changed, gate.toolRoot);
+		lintExternPhp(context, emission, gate.toolRoot);
 		return Deferred(new DeferredPhpQuality(emission, gate, stageIdentity(emission), changed.length));
 	}
 
@@ -185,7 +192,7 @@ class PluginPhpQuality {
 		for (name in ["TMPDIR", "TMP", "TEMP"]) {
 			environment.set(name, temporaryRoot);
 		}
-		final run = new DeferredPhpQualityRun(ChildProcess.spawn("php", runArguments(context, emission, gate, pluginRoot, true), {
+		final run = new DeferredPhpQualityRun(ChildProcess.spawn("php", runArguments(context, emission, gate, temporaryRoot, pluginRoot, true), {
 			cwd: gate.toolRoot,
 			env: environment,
 			// Its own process group, so that a cancelled run stops the PHP tools that run.php starts too.
@@ -212,8 +219,7 @@ class PluginPhpQuality {
 			}
 			if (status != 0) {
 				final transcript = StringTools.trim(stderr + "\n" + stdout);
-				done(Failed(qualityFailure(transcript.length == 0 ? "the pinned PHP quality process failed" : transcript, context, gate.toolRoot,
-					temporaryRoot)));
+				done(Failed(findingFailure(transcript, emission, context, gate.toolRoot, temporaryRoot)));
 				return;
 			}
 			if (StringTools.trim(stderr).length != 0) {
@@ -284,10 +290,13 @@ class PluginPhpQuality {
 
 	/**
 		The arguments of run.php: the stage, the project's gate cache when
-		`useCache` and it can be used, and the custom capabilities that the
-		plugin declares, which the coding standards then know in this run.
+		`useCache` and it can be used, the custom capabilities that the
+		plugin declares, which the coding standards then know in this run, and
+		the staged copies of the `externPhp` files, whose functions and classes
+		PHPStan then knows.
 	**/
-	static function runArguments(context:ProjectContext, emission:PluginEmission, gate:PluginPhpQualityGate, pluginRoot:String, useCache:Bool):Array<String> {
+	static function runArguments(context:ProjectContext, emission:PluginEmission, gate:PluginPhpQualityGate, temporaryRoot:String, pluginRoot:String,
+			useCache:Bool):Array<String> {
 		final arguments = [Path.join(gate.toolRoot, "run.php"), pluginRoot];
 		final cache = useCache ? cacheDirectory(context) : null;
 		if (cache != null) {
@@ -295,6 +304,9 @@ class PluginPhpQuality {
 		}
 		if (emission.customCapabilities.length > 0) {
 			arguments.push("--custom-capabilities=" + emission.customCapabilities.join(","));
+		}
+		if (emission.externPhp.length > 0) {
+			arguments.push("--extern-php=" + Path.join(temporaryRoot, EXTERN_DIRECTORY));
 		}
 		return arguments;
 	}
@@ -343,13 +355,23 @@ class PluginPhpQuality {
 		}
 	}
 
-	/** The identity of the PHP that the gate checks: each staged file's path and SHA-256. */
+	/**
+		The identity of the PHP that the gate reads: each staged file's path
+		and SHA-256, and those of the `externPhp` files. So a function that
+		goes from the other plugin's file is looked for again.
+	**/
 	public static function stageIdentity(emission:PluginEmission):String {
 		final staged = [for (file in emission.files) if (file.lane.inQualityGate()) file];
 		staged.sort((left, right) -> compareText(left.relativePath, right.relativePath));
-		return OwnershipJson.digestValue(OwnershipJson.array([
-			for (file in staged)
-				OwnershipJson.object(["path" => file.relativePath, "sha256" => file.sha256])
+		return OwnershipJson.digestValue(OwnershipJson.object([
+			"externPhp" => OwnershipJson.array([
+				for (file in emission.externPhp)
+					OwnershipJson.object(["path" => file.path, "sha256" => file.sha256])
+			]),
+			"files" => OwnershipJson.array([
+				for (file in staged)
+					OwnershipJson.object(["path" => file.relativePath, "sha256" => file.sha256])
+			])
 		]));
 	}
 
@@ -391,7 +413,11 @@ class PluginPhpQuality {
 		return qualityResult(emission, receipt, false, key == null ? null : reuseRecord(key, receiptSource));
 	}
 
-	/** Write the files that the gate checks below `temporaryRoot/plugin`; returns that directory. */
+	/**
+		Write the files that the gate checks below `temporaryRoot/plugin`, and
+		the `externPhp` files, numbered, below `temporaryRoot/extern-php`;
+		returns the first directory.
+	**/
 	static function stage(temporaryRoot:String, emission:PluginEmission):String {
 		final pluginRoot = Path.join(temporaryRoot, "plugin");
 		ensureDirectory(pluginRoot);
@@ -401,6 +427,9 @@ class PluginPhpQuality {
 			if (file.lane.inQualityGate()) {
 				write(pluginRoot, file.relativePath, file.bytes);
 			}
+		}
+		for (index in 0...emission.externPhp.length) {
+			write(temporaryRoot, EXTERN_DIRECTORY + "/" + index + ".php", emission.externPhp[index].bytes);
 		}
 		return pluginRoot;
 	}
@@ -415,6 +444,41 @@ class PluginPhpQuality {
 	**/
 	static function handWritten(emission:PluginEmission):Array<PluginEmittedFile> {
 		return [for (file in emission.files) if (file.lane == ThemeExternal) file];
+	}
+
+	/** `php -l` for each `externPhp` file: PHPStan skips a file that does not parse without a word, and would then find no function in it. */
+	static function lintExternPhp(context:ProjectContext, emission:PluginEmission, toolRoot:String):Void {
+		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX);
+		try {
+			for (file in emission.externPhp) {
+				write(temporaryRoot, "extern.php", file.bytes);
+				final copy = Path.join(temporaryRoot, "extern.php");
+				final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("php", ["-l", copy], {
+					cwd: toolRoot,
+					encoding: "utf8",
+					timeout: 30000,
+					stdio: ["ignore", "pipe", "pipe"]
+				});
+				CompileInterrupted.check(result, "the PHP syntax check (php -l)", "format-and-static-check");
+				if (result.status != 0) {
+					// PHP writes the error to both, unless php.ini sends it to one of them.
+					final stdout = StringTools.trim(Std.string(result.stdout));
+					final transcript = stdout.length == 0 ? StringTools.trim(Std.string(result.stderr)) : stdout;
+					throw new CliFailure("WPHX3400",
+						"php -l found an error in "
+						+ file.path
+						+ ", which `externPhp` names: "
+						+ StringTools.replace(StringTools.replace(transcript, copy, file.path), "\n", " | "),
+						6, "format-and-static-check", file.path, [
+							"Fix the PHP of " + file.path + ", or name another file that declares the functions."
+						]);
+				}
+			}
+			removeTemporary(temporaryRoot);
+		} catch (failure:CliFailure) {
+			removeTemporary(temporaryRoot);
+			throw failure;
+		}
 	}
 
 	/** `php -l` for each of `files`, written to a private directory first; the first syntax error fails with WPHX3400. */
@@ -513,12 +577,6 @@ class PluginPhpQuality {
 	/** Everything the gate's verdict depends on, or null when part of it cannot be read (the gate then runs and is not stored). */
 	static function reuseKey(toolRoot:String, emission:PluginEmission, policySha256:String, composerLockSha256:String):Null<JsonValue> {
 		try {
-			final staged = [for (file in emission.files) if (file.lane.inQualityGate()) file];
-			staged.sort((left, right) -> compareText(left.relativePath, right.relativePath));
-			final stage = OwnershipJson.array([
-				for (file in staged)
-					OwnershipJson.object(["path" => file.relativePath, "sha256" => file.sha256])
-			]);
 			// The same `php`, run from the same directory, as the gate below.
 			final runtime = PhpRuntimeProbe.report(toolRoot);
 			if (runtime == null) {
@@ -530,7 +588,7 @@ class PluginPhpQuality {
 				"installedToolsSha256" => OwnershipJson.digest(Fs.readFileSync(Path.join(toolRoot, "vendor/composer/installed.json"))),
 				"phpRuntimeSha256" => Content.digest(runtime),
 				"policySha256" => policySha256,
-				"stageSha256" => OwnershipJson.digestValue(stage),
+				"stageSha256" => stageIdentity(emission),
 				"wphxSha256" => wphxDigest()
 			]);
 		} catch (_:Exception) {
@@ -938,6 +996,43 @@ class PluginPhpQuality {
 		redacted = StringTools.replace(redacted, temporaryRoot, "<private-stage>");
 		redacted = StringTools.replace(redacted, "\r", " ");
 		return StringTools.trim(StringTools.replace(redacted, "\n", " | "));
+	}
+
+	/**
+		The failure of a gate that found something. When all of it is PHP names
+		that PHPStan does not know, the author's externs name them: wphx's own
+		PHP uses only WordPress. The error then says that, and what to do.
+	**/
+	static function findingFailure(transcript:String, emission:PluginEmission, context:ProjectContext, toolRoot:String, temporaryRoot:String):CliFailure {
+		if (transcript.length == 0) {
+			return qualityFailure("the pinned PHP quality process failed", context, toolRoot, temporaryRoot);
+		}
+		final start = transcript.indexOf(PRIVATE_FINDINGS);
+		final findings = start < 0 ? [] : redact(transcript.substr(start + PRIVATE_FINDINGS.length), context, toolRoot, temporaryRoot).split(" | ");
+		final unknown = ~/^.*\/wphx_internal\/[a-z0-9]+\/(.+\.php):[0-9]+:(.+)\. \[identifier=[A-Za-z]+\.notFound\]$/;
+		final names:Array<String> = [];
+		for (finding in findings) {
+			if (!unknown.match(finding)) {
+				return qualityFailure(transcript, context, toolRoot, temporaryRoot);
+			}
+			final name = unknown.matched(1) + ": " + unknown.matched(2);
+			// One class may use the name on several lines, which are lines of the generated PHP.
+			if (names.indexOf(name) < 0) {
+				names.push(name);
+			}
+		}
+		if (names.length == 0) {
+			return qualityFailure(transcript, context, toolRoot, temporaryRoot);
+		}
+		final named = [for (file in emission.externPhp) file.path].join(", ");
+		return new CliFailure("WPHX3404",
+			"your Haxe code uses PHP that is not in WordPress 7.0"
+			+ (named == "" ? "" : ", nor in the files of `externPhp` (" + named + ")")
+			+ ": "
+			+ names.join(" | "),
+			6, "format-and-static-check", null, [
+				"If a name is misspelt, correct it in your extern. If another plugin declares it, name a PHP file of that plugin in `WordPress.plugin`, such as `externPhp: [\"../old-shop/old-shop.php\"]`: wphx reads the file to find its functions and classes, and does not run it or put it in the ZIP."
+			]);
 	}
 
 	static function qualityFailure(message:String, context:ProjectContext, toolRoot:String, temporaryRoot:String):CliFailure {

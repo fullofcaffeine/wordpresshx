@@ -93,9 +93,11 @@ class PluginEmitter {
 	/**
 		Validate the complete plugin file set and render its plan and emission
 		receipts. `blockFiles` is empty for the PHP quality gate, which checks
-		PHP only, and holds every block's files for publication.
+		PHP only, and holds every block's files for publication. `externPhp`
+		are the files of the plan's option of that name.
 	**/
-	public static function assemble(plan:PluginPlan, php:PluginPhpEmission, blockFiles:Array<PluginEmittedFile>):PluginEmission {
+	public static function assemble(plan:PluginPlan, php:PluginPhpEmission, externPhp:Array<ExternPhpFile>,
+			blockFiles:Array<PluginEmittedFile>):PluginEmission {
 		final files = php.files.concat(blockFiles);
 		final privateRuntime = php.privateRuntime;
 		validate(files, plan, privateRuntime, php.markup, php.blocks, blockFiles.length > 0);
@@ -198,7 +200,7 @@ class PluginEmitter {
 					])
 			]))
 		]), false), "utf8");
-		return PluginEmission.ofPlugin(plan, files, planBytes, resultBytes);
+		return PluginEmission.ofPlugin(plan, externPhp, files, planBytes, resultBytes);
 	}
 
 	static function hookValue(plan:PluginPlan, hook:PluginHook):JsonValue {

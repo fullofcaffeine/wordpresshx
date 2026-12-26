@@ -220,6 +220,7 @@ final class PrintContent {
 				keepDataOnUninstall: false
 			},
 			notices: [],
+			externPhp: [],
 			adminPages: []
 		};
 	}

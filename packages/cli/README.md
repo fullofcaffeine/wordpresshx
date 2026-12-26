@@ -536,7 +536,10 @@ save wait for it would make a one-line change cost that long:
   however it ends.
 
 So the dev site can run PHP that has not passed the full gate yet. Generated
-PHP that fails it is a WordPressHx bug. The failures that can break the site
+PHP that fails it is a WordPressHx bug, except when your externs name PHP that
+does not exist: that warning is `WPHX3404`, and says what to correct
+([Functions of WordPress and of other
+plugins](#functions-of-wordpress-and-of-other-plugins)). The failures that can break the site
 are a syntax error, which the lint before publishing catches, and a duplicate
 symbol or a class missing from the private autoloader, which the background
 gate reports.
@@ -550,7 +553,7 @@ When a build or a background gate in `wphx dev` passes, wphx keeps the passing
 result in `.wphx/runtime/php-quality-reuse.json`, which the managed
 `.gitignore` already excludes. The record's key is made of:
 
-- the path and SHA-256 of each file the gate checks;
+- the path and SHA-256 of each file the gate checks, and of each `externPhp` file;
 - the custom capabilities that the plugin declares, which the coding
   standards are told;
 - the policy and Composer lock digests;
@@ -1850,7 +1853,7 @@ changed), else the options themselves, or for `WordPress.plugin`, whose list
 is long, this paragraph. `WordPress.plugin` takes `name`, `description`, `version`,
 `author`, `license`, `updateUri`, `namespace`, `restNamespace`, `settings`,
 `postTypes`, `taxonomies`, `notices`, `adminPages`, `hooks`, `routes`, `blocks`, `editor`,
-`onActivate`, `onDeactivate`, `onUninstall` and `keepDataOnUninstall`; `tr` and `trn` take `context` and
+`onActivate`, `onDeactivate`, `onUninstall`, `keepDataOnUninstall` and `externPhp`; `tr` and `trn` take `context` and
 `comment`. The hundreds group the codes:
 
 | Codes | Mistakes |
@@ -1965,6 +1968,7 @@ own names; the error message fills it in.
 | <a id="wphx7065"></a>`WPHX7065` | Two constants of an enum abstract in post meta or a block attribute have one value, or values that differ only in letter case. | Give `{constant}` another word than `{other}`, or remove it. |
 | <a id="wphx7066"></a>`WPHX7066` | A constant of an enum abstract in post meta or a block attribute has a character outside printable ASCII in its value. | Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`. |
 | <a id="wphx7067"></a>`WPHX7067` | A constant of an enum abstract in post meta or a block attribute has a value that starts or ends with a space. | Write the value of `{constant}` as `"{word}"`. |
+| <a id="wphx7068"></a>`WPHX7068` | An entry of `externPhp` is not the path of a `.php` file, written from the project root. | Write the path from the project root to a PHP file that declares the functions or classes that your externs name, such as `"{example}"`. |
 | <a id="wphx7101"></a>`WPHX7101` | A hook is registered or declared as an action when it is a filter, or as a filter when it is an action. | Replace `{used}` with `{other}`. |
 | <a id="wphx7102"></a>`WPHX7102` | One callback is registered twice on one hook at one priority. | Remove this registration of `{callback}`. |
 | <a id="wphx7103"></a>`WPHX7103` | A hook priority is not an `Int` literal or a `Priority` constant. | Replace `{priority}` with an `Int` literal or a `Priority` constant, such as `20` or `Priority.Late`. |
@@ -5913,6 +5917,7 @@ field of a record (`if (form.note != null) use(form.note)`). An optional paramet
 | `while (names.length > 0) use(names.pop());` | `final name = names.pop(); if (name == null) break;` in the loop |
 | `static var counter:Int;` | `static var counter = 0;` |
 | a constructor that calls a method and then sets a field | set every field first |
+| `rows.push({label: label})`, after `if (label != null)` | `rows.push({label: (label : String)})` |
 
 `@:nullSafety(Off)` before a function or a class turns the check off there. It hides every
 null in it, also one that you did not think of, so keep it to one small function:
@@ -8056,6 +8061,67 @@ a report, and reports a plain object, a text flag and a missing `WP_Post`.
 `PostTypes.of`),
 and `packages/cli/scripts/test-display-requests.py` hovers over `Post` in a
 taxonomy and over the callback of `PostTypes.saved`.
+
+## Functions of WordPress and of other plugins
+
+Where the project API has no call for something, declare the PHP function in an
+extern class, and call it from there. Keep each extern private, beside one Haxe
+class that the rest of your code uses:
+
+```haxe
+package corner.shop;
+
+@:phpGlobal private extern class Native {
+	static function corner_shop_price(product:String):Null<Int>;
+	static function delete_transient(name:String):Bool;
+}
+
+final class CornerShop {
+	public static function price(product:String):Null<Int> {
+		return Native.corner_shop_price(product);
+	}
+}
+```
+
+Before it publishes, wphx looks up each PHP function, class and static method
+that the compiled code uses. It knows those of PHP and of WordPress 7.0. For another
+plugin, name the PHP files that declare the others:
+
+```haxe
+public static final definition = WordPress.plugin({
+	externPhp: ["../corner-shop/corner-shop.php"],
+	hooks: [Hook.filter(CornerShop.priceFilter, Offers.reduce)]
+});
+```
+
+- **A path** starts at the project root, the folder of `wordpress-hx.json`,
+  and may lead out of the project with `../`. It names a `.php` file: a file
+  of the other plugin, or its stubs, such as those that many plugins publish
+  for PHPStan. A path that is no such file is a compile error
+  ([`WPHX7068`](#wphx7068)), and so is one in the wrong letter case
+  ([`WPHX7064`](#wphx7064)).
+- **wphx only reads the files.** It does not run them, load the files that
+  they include, or put them in the plugin's ZIP. Name each file that declares
+  something you use.
+- **A name that no file declares** stops `wphx build` and `wphx check` with
+  `WPHX3404`, which says which Haxe class uses it. That is a misspelt name, or
+  a function that a new version of the other plugin no longer has. A file with
+  a PHP syntax error stops them with `WPHX3400`.
+- **`wphx dev`** publishes first and checks after, as for all generated PHP,
+  so there `WPHX3404` is a warning. It checks again when you save one of the
+  files.
+
+What this check does not do:
+
+- It does not compare your signature with the PHP: what the function takes and
+  returns, null included, is what you declared.
+- It does not look up a constant, or a method of an object.
+- It says nothing about the site. When the other plugin is not active there,
+  the call is a PHP error. To be safe, let the other plugin call you: a
+  callback on one of its hooks ([declared hooks](#declared-hooks))
+  does not run without it.
+
+`packages/cli/scripts/test-extern-php.py` checks these cases.
 
 ## Activation, deactivation and uninstall
 

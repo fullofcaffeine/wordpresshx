@@ -21,7 +21,8 @@ class DevEngine {
 	static inline final DEBOUNCE_MS = 100;
 	static inline final UNCHANGED_NO_RELOAD = "nothing was published: the generation equals the live one; no reload";
 	static inline final RECORDS_NO_RELOAD = "the plugin files did not change, only the build records; no reload";
-	static inline final QUALITY_REMEDIATION = "The dev site runs this PHP, but wphx build and wphx check refuse it until the gate passes. Generated PHP that fails the gate is a WordPressHx bug: report it with this message. The warning repeats after each build until a later save passes the gate.";
+	static inline final QUALITY_LIVE = "The dev site runs this PHP, but wphx build and wphx check refuse it until the gate passes.";
+	static inline final QUALITY_REMEDIATION = '$QUALITY_LIVE Generated PHP that fails the gate is a WordPressHx bug: report it with this message. The warning repeats after each build until a later save passes the gate.';
 	static var active:Null<DevEngine>;
 
 	final invocation:CliInvocation;
@@ -66,7 +67,13 @@ class DevEngine {
 	var livePhpStage:Null<String> = null;
 
 	/** The failing verdict of the background gate about the live PHP, repeated after each build until it is replaced or a later gate passes. */
-	var qualityFailure:Null<{stage:String, findings:String, buildId:String}> = null;
+	var qualityFailure:Null<{
+		stage:String,
+		code:String,
+		findings:String,
+		remediations:Array<String>,
+		buildId:String
+	}> = null;
 
 	/**
 		The background PHP quality gate of the live PHP that has no verdict
@@ -262,10 +269,16 @@ class DevEngine {
 			return;
 		}
 		final effectivePaths = changedPaths(context, attempt, false);
-		final paths = effectivePaths.length == 0 ? observedPaths : effectivePaths;
+		// A changed file of `externPhp` is no effective input, but the check of the generated PHP reads it.
+		final followed = observedPaths.filter(path -> watcher.follows(path));
+		final paths = effectivePaths.length == 0 ? observedPaths : effectivePaths.concat(followed.filter(path -> effectivePaths.indexOf(path) < 0));
 		emitChanges(paths);
+		if (followed.length > 0) {
+			// The live generation's verdict was about the old file, so no build may stand on it.
+			liveBlind = null;
+		}
 
-		if (attempt.fingerprint() == context.fingerprint()) {
+		if (followed.length == 0 && attempt.fingerprint() == context.fingerprint()) {
 			context = attempt;
 			events.stageSkipped("watching", "filesystem event did not change the authenticated effective-input fingerprint", "rebuild");
 			building = false;
@@ -452,13 +465,21 @@ class DevEngine {
 					0, failure.stage, null, failure.remediations),
 					attempt.profileId(), buildId, "warning");
 			case Failed(failure):
-				final reported = new CliFailure("WPHX3400",
+				// PHP that the author's externs name (WPHX3404) is the author's to correct, and the failure says how.
+				final remediations = failure.code == "WPHX3400" ? [QUALITY_REMEDIATION] : failure.remediations.concat([QUALITY_LIVE]);
+				final reported = new CliFailure(failure.code,
 					"the plugin that "
 					+ buildId
 					+ " published runs on the dev site but fails the PHP quality gate, which wphx dev runs after publishing: "
 					+ failure.message,
-					6, "format-and-static-check", null, [QUALITY_REMEDIATION]);
-				qualityFailure = {stage: stage, findings: failure.message, buildId: buildId};
+					6, "format-and-static-check", null, remediations);
+				qualityFailure = {
+					stage: stage,
+					code: failure.code,
+					findings: failure.message,
+					remediations: remediations,
+					buildId: buildId
+				};
 				pendingQuality = null;
 				events.attention(reported, attempt.profileId(), buildId);
 		}
@@ -470,12 +491,12 @@ class DevEngine {
 		if (failing == null || failing.stage != livePhpStage) {
 			return;
 		}
-		events.attention(new CliFailure("WPHX3400",
+		events.attention(new CliFailure(failing.code,
 			"the live plugin still fails the PHP quality gate (first reported after "
 			+ failing.buildId
 			+ "): "
 			+ findingSummary(failing.findings), 6,
-			"format-and-static-check", null, [QUALITY_REMEDIATION]),
+			"format-and-static-check", null, failing.remediations),
 			attempt.profileId(), buildId);
 	}
 
@@ -523,6 +544,10 @@ class DevEngine {
 	}
 
 	function finishAttempt(attempt:ProjectContext):Void {
+		final plan = PluginCompilationRegistry.get(attempt.bootstrap.root);
+		if (plan != null) {
+			watcher.follow(plan.externPhp);
+		}
 		try {
 			watcher.inputsRead();
 			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);

@@ -35,6 +35,9 @@ class PluginEmission {
 	/** The capabilities besides WordPress's own that the generated PHP checks (`PluginPlanTools.customCapabilities`); a theme has none. */
 	public final customCapabilities:Array<String>;
 
+	/** The PHP of other plugins that the check of the generated PHP reads (`externPhp`); a theme has none. */
+	public final externPhp:Array<ExternPhpFile>;
+
 	public final files:Array<PluginEmittedFile>;
 
 	/** The files of the npm package `<slug>-client`, published beside the ZIP and never in it; empty for a plugin without REST routes and for a theme. */
@@ -46,13 +49,14 @@ class PluginEmission {
 	public final resultSha256:String;
 
 	public function new(kind:DeployableKind, slug:String, profile:String, sourcePath:String, hasPrivateRuntime:Bool, customCapabilities:Array<String>,
-			files:Array<PluginEmittedFile>, client:Array<PluginRestClientFile>, planBytes:Buffer, resultBytes:Buffer) {
+			externPhp:Array<ExternPhpFile>, files:Array<PluginEmittedFile>, client:Array<PluginRestClientFile>, planBytes:Buffer, resultBytes:Buffer) {
 		this.kind = kind;
 		this.slug = slug;
 		this.profile = profile;
 		this.sourcePath = sourcePath;
 		this.hasPrivateRuntime = hasPrivateRuntime;
 		this.customCapabilities = customCapabilities;
+		this.externPhp = externPhp;
 		this.files = files.copy();
 		this.files.sort((left, right) -> compareText(left.relativePath, right.relativePath));
 		this.client = client.copy();
@@ -63,8 +67,9 @@ class PluginEmission {
 	}
 
 	/** A plugin's emission. */
-	public static function ofPlugin(plan:PluginPlan, files:Array<PluginEmittedFile>, planBytes:Buffer, resultBytes:Buffer):PluginEmission {
-		return new PluginEmission(Plugin, plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), plan.customCapabilities(), files,
+	public static function ofPlugin(plan:PluginPlan, externPhp:Array<ExternPhpFile>, files:Array<PluginEmittedFile>, planBytes:Buffer,
+			resultBytes:Buffer):PluginEmission {
+		return new PluginEmission(Plugin, plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), plan.customCapabilities(), externPhp, files,
 			PluginRestClient.files(plan), planBytes, resultBytes);
 	}
 

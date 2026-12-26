@@ -76,6 +76,14 @@ typedef PluginPlan = {
 
 	/** The admin pages whose body is server HXX, in declared order, each with the actions its forms run. */
 	final adminPages:Array<PluginAdminPage>;
+
+	/**
+		The PHP files that declare the functions and classes of other plugins
+		that the plugin's externs name, each by its path from the project
+		root, which may start with `../`. Only the check of the generated PHP
+		reads them.
+	**/
+	final externPhp:Array<String>;
 }
 
 /**
