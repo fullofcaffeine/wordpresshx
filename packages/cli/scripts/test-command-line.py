@@ -49,6 +49,7 @@ class Wphx:
 def check_help(wphx: Wphx) -> None:
     overview = wphx.run("--help")
     assert overview == wphx.run("help") == wphx.run("-h")
+    assert wphx.run("--version").strip() == json.loads((PACKAGE / "package.json").read_text())["version"]
     listed = set(re.findall(r"^  ([a-z-]+)", overview, re.MULTILINE))
     assert listed == set(COMMANDS) - NOT_LISTED, listed
     for command in COMMANDS:

@@ -57,7 +57,7 @@ The pages are in `.wphx/runtime/ide/guide/plugin/` and match the installed `wphx
 | `blocks.md` | dynamic and static blocks, edit views |
 | `haxe.md` | null, text, records and closed sets in Haxe, and tests |
 
-Its examples are one plugin, a task board, that the tests of `wphx` compile, so copy their shape. For a name that is not there, run `grep -rn` in `.wphx/runtime/ide/api/wordpresshx/`: it is the source of the API, with a comment on each name. Git ignores both folders, so many search tools skip them: open the pages by their path.
+Its examples are one plugin, a task board, that the tests compile: copy their shape. For a name that is not there, run `grep -rn` in `.wphx/runtime/ide/api/wordpresshx/`: it is the source of the API, with a comment on each name. Git ignores both folders, so many search tools skip them: open the pages by their path.
 
 ## Rules
 
