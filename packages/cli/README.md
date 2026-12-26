@@ -169,7 +169,11 @@ empty home folder, stops a `wphx setup` half-way and runs it again, and checks
 that Recipe Cards, a new plugin and a new theme get the same files, byte for
 byte, as with the checkout's `wphx`. With `--dev-site` it then runs `wphx dev`
 of the package with its WordPress site, and changes the Haxe code once. It runs
-on Linux in the `cross-platform (ubuntu-24.04)` CI job. Windows is not tested.
+on Linux in the `cross-platform (ubuntu-24.04)` CI job.
+
+On Windows, use WSL 2: `wphx` runs there as on Linux, though no check runs in
+WSL itself. Outside WSL, `wphx new` makes a project, but `wphx setup` stops and
+says so, and nothing builds.
 
 ### npm packages in a project
 

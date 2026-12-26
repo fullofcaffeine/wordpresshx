@@ -347,6 +347,7 @@ All notable project changes will be recorded here once versioning policy is acce
   wphx refuse it. New projects do not name `@wordpress-hx/cli`, which is not published, and the project lock no
   longer holds the SHA-256 of the two files. An existing project still builds: to use npm in it, delete the
   `@wordpress-hx/cli` line from its `package.json`.
+- On Windows, `wphx setup` says that `wphx` builds only in WSL 2, in place of an error about missing programs.
 - `wphx` with its output in a pipe to a program that stops reading, such as `head`, no longer ends with a stack trace
   of Node. The command finishes its work and keeps its exit status.
 - The errors about a missing project file and `--profile` no longer name a command that wphx does not have.

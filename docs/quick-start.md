@@ -1,6 +1,6 @@
 # Quick start
 
-This builds the `wphx` command from a clone, builds the example plugin [Recipe Cards](../examples/first-vertical/README.md), and runs it in a local WordPress 7.0 site. You need Linux or macOS (CI runs these steps on Ubuntu 24.04; on macOS 15 it builds `wphx` and Recipe Cards, but does not run `npm test` or `wphx dev`) with:
+This builds the `wphx` command from a clone, builds the example plugin [Recipe Cards](../examples/first-vertical/README.md), and runs it in a local WordPress 7.0 site. You need Linux, macOS, or WSL 2 on Windows (CI runs these steps on Ubuntu 24.04; on macOS 15 it builds `wphx` and Recipe Cards, but does not run `npm test` or `wphx dev`; no check runs in WSL) with:
 
 - Node 22.17 or later in the 22 line, 24.11 or later in the 24 line, or 26.1 or later in the 26 line (`^22.17.0 || ^24.11.0 || ^26.1.0`), with the npm it comes with. CI runs every job on 22.17.0 and these steps on 24.24.0 and 26.1.0 too, and checks that Recipe Cards builds to the same bytes on each. On another version, `wphx doctor` and `wphx build` print a warning and go on ([Node and npm versions](../packages/cli/README.md#node-and-npm-versions)).
 - Lix and Haxe 4.3.7: `npm install --global lix@15.12.4`, then `lix install haxe 4.3.7 --global`. You do not need to install Neko: the build downloads it through Lix.
