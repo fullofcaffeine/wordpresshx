@@ -121,7 +121,8 @@ class ProjectTypeScript {
 				])
 			]),
 			"files" => [entry, MODULES].concat([
-				for (file in files(context)) if (StringTools.endsWith(file, ".d.ts")) DIRECTORY + "/" + file
+				for (file in files(context))
+					if (StringTools.endsWith(file, ".d.ts")) DIRECTORY + "/" + file
 			])
 		])));
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(NodeGlobals.process().execPath, [
@@ -308,10 +309,15 @@ class ProjectTypeScript {
 			return externPosition(context, request, "");
 		}
 		final path = file.substr(DIRECTORY.length + 1);
-		// The request as written, in quotes, stands once in most files; else the file alone.
-		final parts = ~/["'`]/g.split(read(context, path));
-		final at = [for (index in 1...parts.length) if (parts[index] == request) index];
-		return position(path, at.length == 1 ? parts.slice(0, at[0]).join("").split("\n").length : null);
+		// The request as written, in quotes, stands once in most files, and `import.meta.url` without them; else the file alone.
+		final text = read(context, path);
+		final parts = ~/["'`]/g.split(text);
+		final quoted = [
+			for (index in 1...parts.length)
+				if (parts[index] == request) parts.slice(0, index).join("")
+		];
+		final before = quoted.length == 0 ? text.split(request).slice(0, -1) : quoted;
+		return position(path, before.length == 1 ? before[0].split("\n").length : null);
 	}
 
 	/** A failure with each error at its place. */

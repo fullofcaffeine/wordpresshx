@@ -1,3 +1,4 @@
+const fs = require("node:fs");
 const { createRequire } = require("node:module");
 const path = require("node:path");
 
@@ -67,31 +68,32 @@ function missingPackageAdvice(name) {
 // - project-sources: the project's own TypeScript files, by their paths from
 //   the project root (ProjectTypeScript.hx);
 // - project-packages: links to the npm packages that the project's
-//   package.json names under "dependencies", and to the @babel/runtime of the
-//   bundler, which Babel's output imports (ProjectPackages.hx).
+//   package.json names under "dependencies" (ProjectPackages.hx).
 //
 // The bundled code finds an import that is no relative path only in these two,
 // and a package of the project finds one in the project's node_modules. So no
-// package that is installed for the bundler can end up in a plugin.
+// package that is installed for the bundler can end up in a plugin. Babel's
+// output imports Babel's helpers by the path of their folder (adaptBabelUse),
+// so no import by a name finds those either.
 const projectSources = path.join(process.cwd(), "project-sources");
 const projectPackages = path.join(process.cwd(), "project-packages");
 const project = process.env.WPHX_PROJECT_ROOT && {
   report: process.env.WPHX_PACKAGE_REPORT,
-  modules: path.join(
-    require("node:fs").realpathSync(process.env.WPHX_PROJECT_ROOT),
-    "node_modules"
-  ),
+  root: fs.realpathSync(process.env.WPHX_PROJECT_ROOT),
+  helpers: path.dirname(projectRequire.resolve("@babel/runtime/package.json")),
 };
 
 function isBelow(folder, file) {
   return typeof file === "string" && `${file}${path.sep}`.startsWith(folder + path.sep);
 }
 
-// The file or folder that a module stands for; a context module (require.context,
-// import(`./${name}`)) stands for a folder, and a script of WordPress for none.
+// The file or folder that a module stands for, as the resolver found it: the
+// module's own `resource` can have a query, and marks a `#` in the path. A
+// context module (require.context, import(`./${name}`)) stands for a folder,
+// and a script of WordPress or a `data:` address for none.
 function fileOf(module) {
-  const resource = [].concat(module?.resource ?? module?.options?.resource ?? [])[0];
-  return typeof resource === "string" ? resource.replace(/[?#].*$/, "") : undefined;
+  const found = [].concat(module?.resourceResolveData?.path ?? module?.options?.resource ?? []);
+  return found.length === 1 ? found[0] : undefined;
 }
 
 // Writes what wphx must know about the npm packages in a bundle, as a JSON
@@ -99,10 +101,11 @@ function fileOf(module) {
 //
 // - kind: "bundled" (a package that is in the bundle), "script" (a package
 //   imports a script of WordPress), or a problem: "missing" (the import leads
-//   to no file), "refused" (to a file that is not of the project or its
-//   packages, or through a loader), "unreadable" (a file of a package is not
+//   to no file, or goes through a loader), "refused" (to a file that is not of
+//   the project or its packages), "unreadable" (a file of a package is not
 //   JavaScript or JSON), "asset" (a file that would be published beside the
-//   script) or "chunk" (code that would be loaded later);
+//   script), "chunk" (code that would be loaded later) or "url" (code with
+//   import.meta.url, for which webpack writes the path on this machine);
 // - importer: the folder of the package that has the import, from the project
 //   root, or "" for the project's own code; request: what it imports;
 // - target: the folder of the package that the entry is about, or "";
@@ -113,63 +116,116 @@ class ProjectPackageReport {
   apply(compiler) {
     const name = "WordPressHxProjectPackages";
     const entries = new Map();
-    const inPackage = (module) => isBelow(project.modules, fileOf(module));
-    const folderOf = (module) => {
-      if (!inPackage(module)) {
-        return "";
+    const places = new Map();
+    // Where a module is from: "" for the project's own code, the folder of its
+    // package from the project root, or null for every other place. A
+    // node_modules folder inside a package can hold code that is no package.
+    const placeOf = (module) => {
+      const file = fileOf(module);
+      if (!places.has(file)) {
+        const parts = isBelow(project.root, file) ? path.relative(project.root, file).split(path.sep) : [];
+        const folders = parts.flatMap((part, at) =>
+          part === "node_modules" ? [parts.slice(0, at + (parts[at + 1]?.startsWith("@") ? 3 : 2)).join("/")] : []
+        );
+        const found = parts[0] === "node_modules" &&
+          folders.findLast((folder) => fs.existsSync(path.join(project.root, folder, "package.json")));
+        places.set(file, isBelow(process.cwd(), file) ? "" : found || null);
       }
-      const parts = path.relative(path.dirname(project.modules), fileOf(module)).split(path.sep);
-      const at = parts.lastIndexOf("node_modules") + 1;
-      return parts.slice(0, at + (parts[at].startsWith("@") ? 2 : 1)).join("/");
+      return places.get(file);
     };
-    compiler.hooks.thisCompilation.tap(name, (compilation) => {
+    // Whether the module `importer` may have `module` from its import `request`.
+    const allowed = (importer, module, request) => {
+      if (module.externalType !== undefined || /^ignored(?:\||$)/.test(module.identifier())) {
+        return true;
+      }
+      const from = placeOf(importer);
+      const to = placeOf(module);
+      if (isBelow(project.helpers, fileOf(module))) {
+        return isBelow(project.helpers, fileOf(importer)) || request.startsWith(project.helpers);
+      }
+      if (to) {
+        return true;
+      }
+      const inSources = isBelow(projectSources, fileOf(importer));
+      if (from === "" && to === "") {
+        return !inSources || isBelow(projectSources, fileOf(module));
+      }
+      // The entry; and a JavaScript file of this machine that Haxe code names
+      // by its path (TypeScriptFiles.hx), with what that file imports.
+      return from === null || (from === "" && !inSources && path.isAbsolute(request.split("!").pop()));
+    };
+    compiler.hooks.thisCompilation.tap(name, (compilation, { normalModuleFactory, contextModuleFactory }) => {
       const { moduleGraph } = compilation;
+      const checked = new Set();
       const imports = new Map();
       const later = new Map();
+      // What an import names; one with a variable, such as require("../" + name), has it in userRequest.
+      const named = (dependency) => dependency?.request ?? dependency?.userRequest ?? "";
       const requestOf = (importer, module) =>
-        [...moduleGraph.getIncomingConnections(module)].find(
-          ({ originModule, dependency }) => originModule === importer && dependency?.request
-        )?.dependency.request ?? "";
-      // The import in the project's own code that first led to `module`, or to what imports it.
-      const origin = (module, request) => {
-        let importer = module;
-        while (inPackage(importer) && moduleGraph.getIssuer(importer)) {
-          request = requestOf(moduleGraph.getIssuer(importer), importer);
-          importer = moduleGraph.getIssuer(importer);
+        [...moduleGraph.getIncomingConnections(module)]
+          .filter(({ originModule }) => originModule === importer)
+          .map(({ dependency }) => named(dependency))
+          .find((request) => request !== "") ?? "";
+      // The import that first led to `module` from outside of `place`: the
+      // module that has it, and what it names.
+      const importOf = (module, place) => {
+        let [importer, request] = imports.get(module) ?? [undefined, ""];
+        while (importer && placeOf(importer) === place && imports.has(importer)) {
+          [importer, request] = imports.get(importer);
         }
-        return { from: path.relative(process.cwd(), fileOf(importer) ?? "").split(path.sep).join("/"), entry: request };
+        return [importer, request];
       };
       const add = (kind, importer, request, target, detail) => {
-        const entry = {
-          kind, importer: folderOf(importer), request, target: folderOf(target), detail, ...origin(importer, request),
+        // The import in the project's own code that first led to `importer`.
+        let [from, entry] = [importer, request];
+        while (placeOf(from) !== "" && imports.has(from)) {
+          [from, entry] = imports.get(from);
+        }
+        const value = {
+          kind, importer: placeOf(importer) ?? "", request, target: placeOf(target) ?? "", detail,
+          from: path.relative(process.cwd(), fileOf(from) ?? "").split(path.sep).join("/"), entry,
         };
-        entries.set(JSON.stringify(entry), entry);
+        entries.set(JSON.stringify(value), value);
       };
-      const detailOf = (module) => path.relative(project.modules, fileOf(module)).split(path.sep).join("/");
+      const detailOf = (module) => path.relative(path.join(project.root, "node_modules"), fileOf(module)).split(path.sep).join("/");
+
+      // A loader is a program that runs during the build, so an import through
+      // one (`!!./loader.js!./file`) fails before webpack looks for it.
+      const refuseLoader = ({ context, request }) => {
+        if (request.includes("!") && [path.join(project.root, "node_modules"), projectSources].some((folder) => isBelow(folder, context))) {
+          throw new Error(`Can't resolve '${request}'`);
+        }
+      };
+      normalModuleFactory.hooks.beforeResolve.tap(name, refuseLoader);
+      contextModuleFactory.hooks.beforeResolve.tap(name, refuseLoader);
 
       // Before webpack drops unused modules and joins the others.
       compilation.hooks.finishModules.tap(name, (modules) => {
         for (const module of modules) {
-          const file = fileOf(module);
-          for (const { originModule: importer, dependency } of moduleGraph.getIncomingConnections(module)) {
-            const request = String(dependency?.request ?? file);
-            if (inPackage(importer) && module.externalType !== undefined) {
-              add("script", importer, request, undefined, "");
-            } else if (file !== undefined && importer !== module && (inPackage(importer) || isBelow(projectSources, fileOf(importer)))) {
-              const allowed =
-                inPackage(module) ||
-                (!inPackage(importer) && (isBelow(projectSources, file) || request.startsWith("@babel/runtime/")));
-              if (!allowed || request.includes("!")) {
-                add("refused", importer, request, undefined, "");
-              }
-            }
+          const importer = moduleGraph.getIssuer(module);
+          if (importer) {
+            imports.set(module, [importer, requestOf(importer, module)]);
           }
           for (const block of module.blocks) {
             later.set(block, module);
           }
-          const importer = moduleGraph.getIssuer(module);
-          if (inPackage(module) && importer) {
-            imports.set(module, [importer, requestOf(importer, module)]);
+        }
+        for (const module of modules) {
+          const refused = [...moduleGraph.getIncomingConnections(module)].filter(({ originModule: importer, dependency }) => {
+            const request = named(dependency);
+            if (module.externalType !== undefined && placeOf(importer)) {
+              add("script", importer, request, undefined, "");
+            }
+            if (importer === module || allowed(importer, module, request)) {
+              return false;
+            }
+            add("refused", importer, request, undefined, "");
+            return true;
+          });
+          if (refused.length === 0) {
+            checked.add(module);
+          }
+          if (placeOf(module)) {
             for (const error of module.getErrors() ?? []) {
               add("unreadable", module, "", module, `${detailOf(module)}: ${String(error.message).split("\n")[0]}`);
             }
@@ -190,7 +246,7 @@ class ProjectPackageReport {
         const used = new Set();
         for (const module of modules) {
           const file = module.rootModule ?? module;
-          if (inPackage(file) && chunkGraph.getModuleId(module) === null && chunkGraph.getNumberOfModuleChunks(module) > 0) {
+          if (placeOf(file) && chunkGraph.getModuleId(module) === null && chunkGraph.getNumberOfModuleChunks(module) > 0) {
             let id = detailOf(file);
             while (used.has(id)) {
               id += "'";
@@ -206,28 +262,34 @@ class ProjectPackageReport {
           for (const part of compilation.chunkGraph.getChunkModulesIterable(chunk)) {
             // A module that webpack made of several has them in `modules`.
             for (const module of part.modules ?? [part]) {
-              if (!imports.has(module)) {
-                continue;
+              const place = placeOf(module);
+              const [importer, request] = importOf(module, place);
+              // Whatever is in the bundle was looked at above, or is webpack's own code.
+              if (!checked.has(module) && module.type !== "runtime") {
+                add("refused", importer, request, undefined, "");
               }
-              const [importer, request] = imports.get(module);
-              if (folderOf(importer) !== folderOf(module)) {
+              // What came through a refused import, such as each file of a folder, needs no entry of its own.
+              if (place && (!importer || checked.has(importer))) {
                 add("bundled", importer, request, module, "");
               }
-              if (!/^(?:javascript|json)/.test(module.type)) {
+              if (place && !/^(?:javascript|json)/.test(module.type)) {
                 add("asset", importer, request, module, detailOf(module));
+              }
+              if (module.presentationalDependencies?.some(({ expression, initCode }) => /"file:\/\//.test(`${expression} ${initCode}`))) {
+                add("url", module, "import.meta.url", module, "");
               }
             }
           }
         }
         for (const group of compilation.chunkGroups) {
           for (const block of group.isInitial() ? [] : group.blocksIterable) {
-            add("chunk", later.get(block), String(block.dependencies[0]?.request ?? ""), undefined, "");
+            add("chunk", later.get(block), named(block.dependencies[0]), undefined, "");
           }
         }
       });
     });
     compiler.hooks.done.tap(name, () => {
-      require("node:fs").writeFileSync(project.report, JSON.stringify([...entries.values()]));
+      fs.writeFileSync(project.report, JSON.stringify([...entries.values()]));
     });
   }
 }
@@ -372,6 +434,9 @@ function adaptBabelUse(use, state) {
             isTSX: true,
           },
         ],
+        ...(project
+          ? [() => ({ pre: (file) => file.set("runtimeHelpersModuleName", project.helpers) })]
+          : []),
       ],
     },
   };
@@ -397,20 +462,21 @@ function adaptRule(rule, state) {
 
 // Where the bundled code and the project's packages find what they import. A
 // package's files go through no loader: it ships JavaScript, and a loader such
-// as PostCSS would run the package's own configuration.
+// as PostCSS would run the package's own configuration. Some packages also ship
+// the TypeScript beside it, so JavaScript comes first in both.
 function adaptProjectRules(rules) {
   if (!project) {
     return rules;
   }
-  const packages = project.modules + path.sep;
+  const packages = path.join(project.root, "node_modules") + path.sep;
   return [
     ...rules.map((rule) => ({ ...rule, exclude: [].concat(rule.exclude ?? [], packages) })),
     {
       include: process.cwd() + path.sep,
       exclude: path.join(process.cwd(), "node_modules") + path.sep,
-      resolve: { modules: [projectSources, projectPackages] },
+      resolve: { modules: [projectSources, projectPackages], extensions: [".jsx", ".js", ".json", ".ts", ".tsx"] },
     },
-    { include: packages, resolve: { modules: ["node_modules"] } },
+    { include: packages, resolve: { modules: ["node_modules"], extensions: [".js", ".json"] } },
   ];
 }
 

@@ -296,8 +296,11 @@ All notable project changes will be recorded here once versioning policy is acce
   Haxe through `@:jsRequire("chart-kit", "Sparkline")` or from a `.tsx` file. The package must be under
   `dependencies` in `package.json`, installed, and in the version of `package-lock.json` (`WPHX3510`), and its license
   must fit the GPL, or `package.json` names an exception (`WPHX3511`). React and WordPress's packages stay
-  WordPress's own copies. The plugin gets `third-party-licenses.txt` with the licenses of the packages in its scripts.
-  A script may now depend on WordPress's `react-dom`.
+  WordPress's own copies, and a second copy, also one under another name, is refused. The plugin gets
+  `third-party-licenses.txt` with the licenses of the packages in its scripts. A script may now depend on WordPress's
+  `react-dom`.
+- A `.tsx` file of a project that uses `import.meta.url` no longer builds (`WPHX3510`): the script contained the path of
+  the file on the author's computer.
 - `npm install <package>` works in a project, and an edit of `package.json` or `package-lock.json` no longer makes
   wphx refuse it. New projects do not name `@wordpress-hx/cli`, which is not published, and the project lock no
   longer holds the SHA-256 of the two files. An existing project still builds: to use npm in it, delete the

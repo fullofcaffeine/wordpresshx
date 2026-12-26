@@ -35,10 +35,13 @@ class PackageLicense {
 
 	final tokens:Array<String> = [];
 
+	/** Whether each place for a license, in the part that was read, has one. */
+	var wellFormed = true;
+
 	/** Of `A OR B` one license must be on the list, of `A AND B` both; anything that is no such expression is not compatible. */
 	public static function compatible(expression:String):Bool {
 		final license = new PackageLicense(expression);
-		return license.tokens.length > 0 && license.either() && license.tokens.length == 0;
+		return license.either() && license.wellFormed && license.tokens.length == 0;
 	}
 
 	function new(expression:String) {
@@ -76,10 +79,12 @@ class PackageLicense {
 
 	function one():Bool {
 		final token = tokens.shift();
-		if (token != "(") {
-			return token != null && COMPATIBLE.indexOf(token) >= 0;
+		if (token == "(") {
+			final result = either();
+			wellFormed = wellFormed && tokens.shift() == ")";
+			return result;
 		}
-		final result = either();
-		return tokens.shift() == ")" && result;
+		wellFormed = wellFormed && token != null && [")", "OR", "AND"].indexOf(token) < 0;
+		return COMPATIBLE.indexOf(token) >= 0;
 	}
 }

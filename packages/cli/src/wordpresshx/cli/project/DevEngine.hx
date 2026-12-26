@@ -148,7 +148,7 @@ class DevEngine {
 		final buildId = nextBuildId();
 		try {
 			prepareServicePlan(attempt);
-			builtInstall = new ProjectPackages(attempt).installed();
+			builtInstall = ProjectPackages.installed(attempt);
 			final blind = CommentBlindInputs.identity(attempt, PluginEditorBuild.exposedSdk());
 			final result = ProjectBuild.run(attempt, events, "initial", buildId, compiler.typeProject, true, false, generation + 1, true);
 			if (result != null) {
@@ -300,7 +300,7 @@ class DevEngine {
 
 	function rebuild(attempt:ProjectContext, buildId:String):Void {
 		final blindLive = reinstalled(attempt) ? null : liveBlind;
-		builtInstall = new ProjectPackages(attempt).installed();
+		builtInstall = ProjectPackages.installed(attempt);
 		// Until this build succeeds, the live generation stands for no inputs a later save could match.
 		liveBlind = null;
 		try {
@@ -600,7 +600,7 @@ class DevEngine {
 
 	/** Whether npm installed packages since the last build began; a first `npm install` or an `npm ci` changes no effective input. */
 	function reinstalled(attempt:ProjectContext):Bool {
-		final installed = new ProjectPackages(attempt).installed();
+		final installed = ProjectPackages.installed(attempt);
 		return installed != null && installed != builtInstall;
 	}
 

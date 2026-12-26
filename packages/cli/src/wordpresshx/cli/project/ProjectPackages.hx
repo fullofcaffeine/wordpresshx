@@ -73,7 +73,20 @@ class ProjectPackages {
 	/** A name that npm accepts, so that a link never leaves its folder. **/
 	static final NAME = ~/^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/i;
 
-	static final LICENSE_FILE = ~/^(?:licen[cs]e|copying|notice)(?:[.-].*)?$/i;
+	/** `LICENSE`, `MIT-LICENSE.txt`, `UNLICENSE`, `COPYING.md`, `ThirdPartyNotices.txt`, but no program or data. **/
+	static final LICENSE_FILE = ~/licen[cs]e|copying|copyright|notice/i;
+
+	static final CODE_FILE = ~/\.(?:[cm]?[jt]sx?|json|map|css|html)$/i;
+
+	/** Where npm installed a package, in a path that can go on into the package. **/
+	static final INSTALLED = ~/^node_modules\/(?:@[^\/]+\/)?[^\/]+(?:\/node_modules\/(?:@[^\/]+\/)?[^\/]+)*/;
+
+	/** Characters that steer a terminal or start another line, and those that change the direction of a text. **/
+	static final CONTROL = ~/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]+/g;
+
+	/** The same in a text of several lines, without the tab and the end of a line. **/
+	static final CONTROL_IN_LINES = ~/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]+/g;
+
 	static inline final RULE = "================================================================================";
 
 	final context:ProjectContext;
@@ -86,8 +99,8 @@ class ProjectPackages {
 	/** Reads the project's `package.json` and `package-lock.json`, once for a build. **/
 	public function new(context:ProjectContext) {
 		this.context = context;
-		manifest = projectJson(context.bootstrap.packageManifestPath);
-		lock = projectJson(context.bootstrap.packageLockPath);
+		manifest = projectJson(context, context.bootstrap.packageManifestPath);
+		lock = projectJson(context, context.bootstrap.packageLockPath);
 		dependencies = names(manifest, "dependencies");
 	}
 
@@ -99,9 +112,9 @@ class ProjectPackages {
 		(LastEditorBundles.key).
 	**/
 	public function link(tooling:String, tsxRoot:String):Bool {
-		// Babel's output imports the first; the types are those of WordPress's React.
+		// The types of WordPress's React.
 		final links = [
-			for (name in ["@babel/runtime", "@types/react", "@types/react-dom"])
+			for (name in ["@types/react", "@types/react-dom"])
 				name => Path.join(tooling, "node_modules", name)
 		];
 		var any = false;
@@ -132,14 +145,16 @@ class ProjectPackages {
 	/**
 		What stands for npm's last install in this project, for `wphx dev`: a
 		first `npm install` or an `npm ci` changes neither `package.json` nor
-		`package-lock.json`. Null while there is none, as in the middle of an
-		install, and "" for a project that names no package.
+		`package-lock.json`. Null while there is none or npm is writing its
+		files, and "" for a project that names no package.
 	**/
-	public function installed():Null<String> {
-		if (dependencies.length == 0) {
-			return "";
+	public static function installed(context:ProjectContext):Null<String> {
+		return try {
+			final manifest = projectJson(context, context.bootstrap.packageManifestPath);
+			names(manifest, "dependencies").length == 0 ? "" : ProjectJson.digest(Fs.readFileSync(Path.join(context.bootstrap.root, INSTALL_RECORD)));
+		} catch (_:Exception) {
+			null;
 		}
-		return try ProjectJson.digest(Fs.readFileSync(folder(INSTALL_RECORD))) catch (_:Exception) null;
 	}
 
 	/** npm's own record of what it installed; it writes the file last. **/
@@ -201,8 +216,16 @@ class ProjectPackages {
 		final target = nameOf(entry.target);
 		return switch entry.kind {
 			case "missing" | "refused": importProblem(entry.importer, entry.request);
-			case "bundled" if (ofWordPress(target)): importProblem(entry.importer, entry.request);
-			case "bundled": installProblem(entry.target);
+			case "bundled":
+				// An alias in npm gives a package another folder.
+				final name = ofWordPress(target) ? target : text(packageJson(entry.target), "name");
+				ofWordPress(name) ? copyProblem(entry.importer, entry.request, name) : installProblem(entry.target);
+			case "url":
+				{
+					message: (entry.importer == "" ? "`import.meta.url`" : "the npm package `" + target + "` uses `import.meta.url`, which")
+						+ " is the address of a module's file, and wphx publishes a script, which has none",
+					fix: entry.importer == "" ? "Remove `import.meta.url`." : "Import a file of the package that does not use it, or use another package."
+				};
 			case "unreadable" | "asset":
 				{message: "the npm package `"
 					+ target
@@ -228,22 +251,19 @@ class ProjectPackages {
 	/** Why the import of `request` in the package at `importer`, or in the project's own code (""), leads to nothing that wphx bundles. **/
 	public function importProblem(importer:String, request:String):PackageProblem {
 		final own = importer == "";
-		final other = "Use another package, or a version of `" + nameOf(importer) + "` that does not import it.";
+		final other = otherPackage(importer);
 		final parts = request.split("/");
 		final name = parts.slice(0, StringTools.startsWith(request, "@") ? 2 : 1).join("/");
 		final install = "Run `npm install " + name + "` in the project folder.";
 		final problem:PackageProblem = if (!NAME.match(name)) {
 			{
-				message: own ? "is not a script that WordPress loads, an npm package of the project or one of its TypeScript files" : "leads to no file that a browser can load",
+				message: own ? "is not a script that WordPress loads, an npm package of the project or one of its TypeScript files" : "is no file that wphx can bundle",
 				fix: own ? ProjectTypeScript.IMPORT_FIX : other
 			};
 		} else if (NodeModule.builtinModules.indexOf(request) >= 0) {
 			{message: "is a module of Node that a browser does not have", fix: own ? "Remove the import: this code runs in the browser." : other};
 		} else if (ofWordPress(name)) {
-			{
-				message: "is not a script that WordPress loads, and a plugin must not have a copy of its own of React or of WordPress's packages",
-				fix: own ? "Import from `react`, `react-dom` or a `@wordpress/...` package that WordPress loads as a script." : other
-			};
+			return copyProblem(importer, request, name);
 		} else if (own && names(manifest, "devDependencies").indexOf(name) >= 0 && dependencies.indexOf(name) < 0) {
 			// Without the option, npm leaves it where it is.
 			{
@@ -270,12 +290,31 @@ class ProjectPackages {
 				fix: own ? "Correct the import: the `exports` in the package's `package.json` name its files." : other
 			};
 		}
-		return {message: (own ? "`" + request + "` " : "the npm package `" + nameOf(importer) + "` imports `" + request + "`, which ")
-			+ problem.message, fix: problem.fix};
+		return {message: subject(importer, request) + problem.message, fix: problem.fix};
+	}
+
+	/** Why the import of `request` would give the page a second `name`, one of the packages that WordPress loads. **/
+	static function copyProblem(importer:String, request:String, name:String):PackageProblem {
+		return {message: subject(importer, request)
+			+ "is not a script that WordPress loads"
+			+ (request == name || StringTools.startsWith(request, name + "/") ? "" : " but a copy of `" + name + "`")
+			+ ", and a plugin must not have a copy of its own of React or of WordPress's packages",
+			fix: importer == "" ? "Import from `react`, `react-dom` or a `@wordpress/...` package that WordPress loads as a script." : otherPackage(importer)
+		};
+	}
+
+	static function subject(importer:String, request:String):String {
+		return importer == "" ? "`" + request + "` " : "the npm package `" + nameOf(importer) + "` imports `" + request + "`, which ";
+	}
+
+	static function otherPackage(importer:String):String {
+		return "Use another package, or a version of `" + nameOf(importer) + "` that does not import it.";
 	}
 
 	/** Whether the installed package is the one that `package-lock.json` names. **/
-	function installProblem(path:String):Null<PackageProblem> {
+	function installProblem(bundled:String):Null<PackageProblem> {
+		// A package that another one ships inside its own files came with that one.
+		final path = INSTALLED.match(bundled) ? INSTALLED.matched(0) : bundled;
 		final packages = field(lock, "packages");
 		final locked = packages == null ? null : field(packages, path);
 		final version = text(packageJson(path), "version");
@@ -324,7 +363,7 @@ class ProjectPackages {
 	/** The license that a `package.json` names, also in the two older forms: an object with a `type`, and a list of them. **/
 	static function licenseOf(manifest:JsonValue):String {
 		return switch [field(manifest, "license"), field(manifest, "licenses")] {
-			case [StringValue(license), _]: license;
+			case [StringValue(_), _]: text(manifest, "license");
 			case [ObjectValue(fields), _]: text(ObjectValue(fields), "type");
 			case [_, ArrayValue(licenses)]: [for (license in licenses) text(license, "type")].join(" OR ");
 			case _: "";
@@ -335,9 +374,14 @@ class ProjectPackages {
 	public static function importersOf(entries:Array<PackageEntry>, handle:String):String {
 		final found:Array<String> = [];
 		for (entry in entries) {
-			final request = entry.request == "lodash-es" ? "lodash" : StringTools.replace(StringTools.replace(entry.request, "@wordpress/", "wp-"), "/", "-");
+			// As @wordpress/dependency-extraction-webpack-plugin names the scripts.
+			final script = switch entry.request {
+				case "lodash-es": "lodash";
+				case "@babel/runtime/regenerator": "regenerator-runtime";
+				case request: StringTools.replace(StringTools.replace(request, "@wordpress/", "wp-"), "/", "-");
+			};
 			final name = "`" + nameOf(entry.importer) + "`";
-			if (entry.kind == "script" && request == handle && found.indexOf(name) < 0) {
+			if (entry.kind == "script" && script == handle && found.indexOf(name) < 0) {
 				found.push(name);
 			}
 		}
@@ -346,39 +390,42 @@ class ProjectPackages {
 
 	/** The published text with the license of each package in the plugin's scripts; null when they have none. **/
 	public function notices(entries:Array<PackageEntry>):Null<String> {
-		final sections:Map<String, String> = [];
+		final sections:Array<String> = [];
 		for (entry in entries) {
 			if (entry.kind == "bundled") {
-				final installed = packageJson(entry.target);
-				final title = nameOf(entry.target) + " " + text(installed, "version");
+				final section = notice(entry.target);
 				// Two installed copies of one version have the same texts.
-				sections.set(title, notice(entry.target, title, installed));
+				if (sections.indexOf(section) < 0) {
+					sections.push(section);
+				}
 			}
 		}
-		final titles = [for (title in sections.keys()) title];
-		titles.sort(Content.compareText);
-		return titles.length == 0 ? null : "This plugin contains code from the npm packages below.\n"
-			+ [for (title in titles) "\n" + sections.get(title)].join("");
+		// Each starts with the name of its package.
+		sections.sort(Content.compareText);
+		return sections.length == 0 ? null : "This plugin contains code from the npm packages below.\n" + [for (section in sections) "\n" + section].join("");
 	}
 
-	function notice(path:String, title:String, installed:JsonValue):String {
+	function notice(path:String):String {
+		final installed = packageJson(path);
+		// Not the folder: an alias in npm gives a package another one.
+		final name = text(installed, "name");
+		final title = (name == "" ? nameOf(path) : name) + " " + text(installed, "version");
 		final author = switch field(installed, "author") {
 			case null: "";
-			case StringValue(value): value;
+			case StringValue(_): text(installed, "author");
 			case value: text(value, "name") + (text(value, "email") == "" ? "" : " <" + text(value, "email") + ">");
 		};
 		final directory = folder(path);
 		final files = [
 			for (name in Fs.readdirSync(directory))
-				if (LICENSE_FILE.match(name) && Fs.lstatSync(Path.join(directory, name)).isFile()) name
+				if (LICENSE_FILE.match(name) && !CODE_FILE.match(name) && Fs.lstatSync(Path.join(directory, name)).isFile()) name
 		];
 		files.sort(Content.compareText);
 		// The license before the notice.
 		files.sort((left, right) -> (isNotice(left) ? 1 : 0) - (isNotice(right) ? 1 : 0));
 		final texts = [
 			for (index => name in files)
-				(index == 0 && !isNotice(name) ? "" : name + ":\n\n") + StringTools.trim(~/\r\n?/g.replace(Fs.readFileSync(Path.join(directory, name))
-					.toString("utf8"), "\n")) + "\n"
+				(index == 0 && !isNotice(name) ? "" : CONTROL.replace(name, " ") + ":\n\n") + lines(Path.join(directory, name)) + "\n"
 		];
 		return [
 			RULE,
@@ -395,8 +442,14 @@ class ProjectPackages {
 		return ProjectJson.encode(ProjectJson.text(value));
 	}
 
+	/** The text of a license file, without what would steer a terminal. **/
+	static function lines(path:String):String {
+		final text = ~/\r\n?/g.replace(Fs.readFileSync(path).toString("utf8"), "\n");
+		return StringTools.trim(CONTROL_IN_LINES.replace(text, ""));
+	}
+
 	static function isNotice(name:String):Bool {
-		return StringTools.startsWith(name.toLowerCase(), "notice");
+		return name.toLowerCase().indexOf("notice") >= 0;
 	}
 
 	/** Whether the package is one whose only copy is the one that WordPress loads. **/
@@ -423,7 +476,7 @@ class ProjectPackages {
 		return try Fs.lstatSync(path).isSymbolicLink() catch (_:Exception) false;
 	}
 
-	function projectJson(path:String):JsonValue {
+	static function projectJson(context:ProjectContext, path:String):JsonValue {
 		return ProjectJson.parseStrict(ProjectFiles.read(context.bootstrap.root, path, "npm file", "asset-build"), path);
 	}
 
@@ -452,10 +505,10 @@ class ProjectPackages {
 		};
 	}
 
-	/** The text of a member; "" when there is none. **/
+	/** The text of a member, on one line, as wphx prints what a package says; "" when there is none. **/
 	static function text(value:JsonValue, name:String):String {
 		return switch field(value, name) {
-			case StringValue(text): text;
+			case StringValue(text): StringTools.trim(CONTROL.replace(text, " "));
 			case _: "";
 		};
 	}

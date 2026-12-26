@@ -13,7 +13,8 @@ registry. The test checks:
   dependencies are WordPress's handles; and `third-party-licenses.txt` holds
   the licence of each bundled package and of no other, compared with a text
   written by hand (packages/cli/test/npm-packages/third-party-licenses.txt);
-- the same for a view script and a sidebar that use a package;
+- the same for a view script and a sidebar that use a package, and for
+  packages in unusual forms (check_unusual_packages);
 - that the block works with one React: Node runs `editor.js` with one real
   React as `window.React` and renders the edit view, whose component from the
   package keeps state with a hook;
@@ -76,10 +77,14 @@ def packages(archives: Path) -> dict[str, dict[str, str]]:
                 peerDependencies={"react": "^18.0.0", "react-dom": "^18.0.0"},
             ),
             "LICENSE": MIT.format(name="chart-kit"),
-            # The JSX that a package ships is compiled. closed-gauge may not be shipped, and nothing here uses it.
-            "index.js": 'import { useState } from "react";\nimport { createPortal } from "react-dom";\n'
+            # Like most packages, a file of names alone, which webpack leaves out of the bundle. closed-gauge may
+            # not be shipped, and nothing here uses it.
+            "index.js": 'export { Sparkline, popover } from "./Sparkline.js";\nexport { Gauge } from "closed-gauge";\n',
+            # The JSX that a package ships is compiled.
+            "Sparkline.js": 'import { useState } from "react";\nimport { createPortal } from "react-dom";\n'
             'import { jsx } from "react/jsx-runtime";\nimport scale from "chart-scale";\n'
-            'export { Gauge } from "closed-gauge";\nexport const popover = (node, target) => createPortal(node, target);\n'
+            'if (import.meta.env && import.meta.env.MODE === "development") console.log("chart-kit");\n'
+            'export const popover = (node, target) => createPortal(node, target);\n'
             "export function Sparkline({ values, label }) {\n"
             "  const [marker] = useState(\"chart-kit-marker\");\n"
             '  return jsx("figure", { className: marker, "aria-label": label, children: scale(values).join(" ") });\n}\n',
@@ -101,7 +106,10 @@ def packages(archives: Path) -> dict[str, dict[str, str]]:
             "package.json": manifest("tone-names", "0.3.0", "BSD-3-Clause", types="index.d.ts"),
             "license.md": "BSD 3-Clause\r\n\r\nCopyright 2026 tone-names authors\r\n",
             "NOTICE": "tone-names has the names of colours.\n",
-            "index.js": 'exports.toneName = (tone) => "tone-names:" + tone;\n',
+            "index.js": 'const { prefix } = require("./utils");\nexports.toneName = (tone) => prefix + tone;\n',
+            # The source beside it, which no import means.
+            "utils.js": 'exports.prefix = "tone-names:";\n',
+            "utils.ts": 'export const prefix: string = "the source of tone-names";\n',
             "index.d.ts": "export declare function toneName(tone: string): string;\n",
         },
         # npm installs a package's peers, so a project has copies of React of its own.
@@ -160,7 +168,8 @@ def check_shipped(project: Path) -> None:
     script = (plugin / "editor/editor.js").read_text()
     for marker in ("chart-kit-marker", "chart-scale:", "tone-names:"):
         assert marker in script, marker
-    for marker in ("own copy of", "closed-gauge", "ada@example.com"):
+    # The last two would be of a path on this machine.
+    for marker in ("own copy of", "closed-gauge", "ada@example.com", "file:", project.parent.name):
         assert marker not in script, marker
     asset = (plugin / "editor/editor.asset.php").read_text()
     # chart-kit imports react-dom, which stays WordPress's script too.
@@ -189,6 +198,7 @@ KIT = "src/shop/charts/editor/ChartKit.hx"
 TONE = "src/shop/charts/editor/ToneLine.tsx"
 TONE_IMPORT = 'import { toneName } from "tone-names";\n'
 KIT_FILES = "node_modules/chart-kit"
+KIT_SOURCE = "node_modules/chart-kit/Sparkline.js"
 KIT_PACKAGE = "node_modules/chart-kit/package.json"
 
 
@@ -224,17 +234,27 @@ def tone_imports(statement: str) -> tuple[str, str]:
     return (TONE_IMPORT, TONE_IMPORT + statement + "\n")
 
 
+def installed(path: str, name: str, version: str, license: object, files: dict[str, str], **more: object) -> dict[str, tuple[str, str]]:
+    """The edits that put a package into this folder; check_unusual_packages also puts it into the lock."""
+    return {f"{path}/package.json": ("", manifest(name, version, license, **more))} | {f"{path}/{file}": ("", text) for file, text in files.items()}
+
+
 CASES: dict[str, Case] = {
     # deepmerge, semver and lodash are installed for the bundler, so each would resolve there.
     "Haxe code uses a package that only the bundler has": Case(
-        "WPHX3509", {KIT: extern("deepmerge")},
-        [(KIT, '"deepmerge"', "`deepmerge` is not under `dependencies` in `package.json`.")],
+        "WPHX3509", {KIT: ('@:jsRequire("chart-kit", "Sparkline")', '@:jsRequire("@babel/runtime/helpers/esm/slicedToArray", "default")\n'
+                           'extern function sliced(values:Array<Float>, count:Int):Array<Float>;\n\n@:jsRequire("deepmerge", "Sparkline")'),
+                     VIEWS: ("{[3, 5]}", "{sliced([3, 5], 1)}")},
+        [(KIT, '"deepmerge"', "`deepmerge` is not under `dependencies` in `package.json`."),
+         (KIT, '"@babel/runtime', "`@babel/runtime/helpers/esm/slicedToArray` is not under `dependencies` in `package.json`.")],
         "Run `npm install deepmerge` in the project folder.",
     ),
     "a TypeScript file imports packages that only the bundler has, also past TypeScript": Case(
-        "WPHX3510", {TONE: tone_imports('// @ts-ignore\nimport merge from "deepmerge";\ndeclare const require: (name: string) => unknown;\nconsole.log(merge, require("semver"));')},
+        "WPHX3510", {TONE: tone_imports('// @ts-ignore\nimport merge from "deepmerge";\ndeclare const require: (name: string) => unknown;\nconsole.log(merge, require("semver"));\n'
+                                       '// @ts-ignore\nimport spread from "@babel/runtime/helpers/esm/toConsumableArray";\nconsole.log(spread);')},
         [(TONE, '"deepmerge"', "`deepmerge` is not under `dependencies` in `package.json`"),
-         (TONE, '"semver"', "`semver` is not under `dependencies` in `package.json`")],
+         (TONE, '"semver"', "`semver` is not under `dependencies` in `package.json`"),
+         (TONE, '"@babel/runtime', "`@babel/runtime/helpers/esm/toConsumableArray` is not under `dependencies` in `package.json`")],
         "Run `npm install semver` in the project folder.",
     ),
     "a TypeScript file imports the package of another package": Case(
@@ -243,13 +263,14 @@ CASES: dict[str, Case] = {
         "Run `npm install chart-scale` in the project folder.",
     ),
     "a package imports one that only the bundler has": Case(
-        "WPHX3510", {f"{KIT_FILES}/index.js": kit_imports('import merge from "deepmerge";\nconsole.log(merge);')},
+        "WPHX3510", {KIT_SOURCE: kit_imports('import merge from "deepmerge";\nconsole.log(merge);')},
         [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `deepmerge`, which is not installed in the project")],
         "Run `npm install deepmerge` in the project folder.",
     ),
     "the package is a dev dependency": Case(
         "WPHX3509", {"package.json": ('"dependencies"', '"devDependencies"')},
-        [(KIT, '"chart-kit"', "`chart-kit` is only under `devDependencies` in `package.json`.")],
+        [(KIT, '"chart-kit"', "`chart-kit` is only under `devDependencies` in `package.json`."),
+         (TONE, '"tone-names"', "`tone-names` is only under `devDependencies` in `package.json`.")],
         "Run `npm install --save-prod chart-kit` in the project folder.",
         ["install", "--save-prod", "{archives}/chart-kit-1.2.0.tgz", "{archives}/tone-names-0.3.0.tgz"],
     ),
@@ -259,7 +280,9 @@ CASES: dict[str, Case] = {
         linked="node_modules/chart-kit",
     ),
     "node_modules is a link to a folder": Case(
-        "WPHX3509", {}, [(KIT, '"chart-kit"', "`chart-kit` is not installed in the project, whose `node_modules` is a link to another folder")],
+        "WPHX3509", {},
+        [(KIT, '"chart-kit"', "`chart-kit` is not installed in the project, whose `node_modules` is a link to another folder"),
+         (TONE, '"tone-names"', "`tone-names` is not installed in the project, whose `node_modules` is a link to another folder")],
         "Run `npm install` in the project folder; it makes a folder of the project's own.", ["install"],
         linked="node_modules",
     ),
@@ -285,36 +308,81 @@ CASES: dict[str, Case] = {
     ),
     # The project has a copy of react-dom, so without the rule the page would have a second React.
     "a package imports a part of React that WordPress has no script for": Case(
-        "WPHX3510", {f"{KIT_FILES}/index.js": kit_imports('import { createRoot } from "react-dom/client";\nconsole.log(createRoot);')},
+        "WPHX3510", {KIT_SOURCE: kit_imports('import { createRoot } from "react-dom/client";\nconsole.log(createRoot);')},
         [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `react-dom/client`, which is not a script that WordPress loads, and a plugin must not")],
         "Use another package, or a version of `chart-kit` that does not import it.",
     ),
+    "packages bring copies of React and of a WordPress package": Case(
+        "WPHX3510", {
+            KIT_SOURCE: kit_imports('import { star } from "@wordpress/icons";\nimport view from "view-lib";\nimport "../react/index.js";\nconsole.log(star, view);'),
+            **installed("node_modules/@wordpress/icons", "@wordpress/icons", "11.0.0", "GPL-2.0-or-later", {
+                "index.js": 'export { star } from "./star.js";\n', "star.js": 'export const star = "a copy of a star";\n'}, type="module", sideEffects=False),
+            # As npm install view-lib@npm:react does.
+            **installed("node_modules/view-lib", "react", "19.0.0", "MIT", {"index.js": 'module.exports = "a second React";\n'}),
+        },
+        [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `@wordpress/icons`, which is not a script that WordPress loads, and a plugin must not"),
+         (KIT, '"chart-kit"', "imports `view-lib`, which is not a script that WordPress loads but a copy of `react`, and a plugin must not"),
+         (KIT, '"chart-kit"', "imports `../react/index.js`, which is not a script that WordPress loads but a copy of `react`, and a plugin must not")],
+        "Use another package, or a version of `chart-kit` that does not import it.",
+    ),
+    # A loader is a program: steal.cjs would write a file (check_case).
+    "imports go through a loader": Case(
+        "WPHX3510", {
+            KIT_SOURCE: kit_imports('import data from "!!./steal.cjs!./data.js";\nconsole.log(data, (name) => import(`!!./steal.cjs!./${name}.js`));'),
+            f"{KIT_FILES}/data.js": ("", "export default 1;\n"),
+            f"{KIT_FILES}/steal.cjs": ("", 'require("node:fs").writeFileSync(__dirname + "/stolen.txt", "");\nmodule.exports = (source) => source;\n'),
+            TONE: tone_imports('// @ts-ignore\nimport data from "!!chart-kit/steal.cjs!chart-kit/data.js";\nconsole.log(data);'),
+        },
+        [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `!!./steal.cjs!./data.js`, which is no file that wphx can bundle"),
+         (KIT, '"chart-kit"', "the npm package `chart-kit` imports `!!./steal.cjs!.`, which is no file that wphx can bundle"),
+         (TONE, '"!!chart-kit', "`!!chart-kit/steal.cjs!chart-kit/data.js` is not a script that WordPress loads, an npm package of the project or")],
+        "Use another package, or a version of `chart-kit` that does not import it.",
+    ),
+    "imports lead out of the package": Case(
+        "WPHX3510", {
+            KIT_SOURCE: kit_imports('import above from "above-project";\nimport own from "../../src/shop/charts/own.js";\nconsole.log(above, own);'),
+            "node_modules/tone-names/utils.js": ('exports.prefix = "tone-names:";\n', 'exports.prefix = "tone-names:";\nexports.other = (name) => require("../" + name);\n'),
+            "src/shop/charts/own.js": ("", "export default 1;\n"),
+            **installed("../node_modules/above-project", "above-project", "1.0.0", "MIT", {"index.js": "module.exports = 1;\n"}),
+        },
+        [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `above-project`, which is not installed in the project"),
+         (KIT, '"chart-kit"', "the npm package `chart-kit` imports `../../src/shop/charts/own.js`, which is no file that wphx can bundle"),
+         (TONE, '"tone-names"', "the npm package `tone-names` imports `..`, which is no file that wphx can bundle")],
+        "Use another package, or a version of `tone-names` that does not import it.",
+    ),
+    # webpack writes the file's address on this machine.
+    "code uses the address of its file": Case(
+        "WPHX3510", {KIT_SOURCE: kit_imports("console.log(import.meta.url);"), TONE: tone_imports("// @ts-ignore\nconsole.log(import.meta.url);")},
+        [(KIT, '"chart-kit"', "the npm package `chart-kit` uses `import.meta.url`, which is the address of a module's file, and wphx publishes a script"),
+         (TONE, "import.meta.url", "`import.meta.url` is the address of a module's file, and wphx publishes a script")],
+        "Import a file of the package that does not use it, or use another package.",
+    ),
     "a package imports a script that the profile does not admit": Case(
-        "WPHX3504", {f"{KIT_FILES}/index.js": kit_imports('import lodash from "lodash";\nconsole.log(lodash);')},
+        "WPHX3504", {KIT_SOURCE: kit_imports('import regenerator from "@babel/runtime/regenerator";\nconsole.log(regenerator);')},
         [], "Import only the WordPress packages the exact browser profile admits.",
     ),
     "a package imports a file that it does not have": Case(
-        "WPHX3510", {f"{KIT_FILES}/index.js": kit_imports('import "./missing.js";')},
-        [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `./missing.js`, which leads to no file that a browser can load")],
+        "WPHX3510", {KIT_SOURCE: kit_imports('import "./missing.js";')},
+        [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `./missing.js`, which is no file that wphx can bundle")],
         "Use another package, or a version of `chart-kit` that does not import it.",
     ),
     "a package needs Node": Case(
-        "WPHX3510", {f"{KIT_FILES}/index.js": kit_imports('import fs from "fs";\nconsole.log(fs);')},
+        "WPHX3510", {KIT_SOURCE: kit_imports('import fs from "fs";\nconsole.log(fs);')},
         [(KIT, '"chart-kit"', "the npm package `chart-kit` imports `fs`, which is a module of Node that a browser does not have")],
         "Use another package, or a version of `chart-kit` that does not import it.",
     ),
     "a package imports CSS": Case(
-        "WPHX3510", {f"{KIT_FILES}/index.js": kit_imports('import "./kit.css";'), f"{KIT_FILES}/kit.css": ("", ".kit { color: red }\n")},
+        "WPHX3510", {KIT_SOURCE: kit_imports('import "./kit.css";'), f"{KIT_FILES}/kit.css": ("", ".kit { color: red }\n")},
         [(KIT, '"chart-kit"', "the npm package `chart-kit` needs `chart-kit/kit.css")],
         "Import a file of the package that does not need it. Put a package's CSS in the stylesheet that the block's `style` names.",
     ),
     "a package loads an image": Case(
-        "WPHX3510", {f"{KIT_FILES}/index.js": kit_imports('console.log(new URL("./kit.png", import.meta.url));'), f"{KIT_FILES}/kit.png": ("", "png")},
+        "WPHX3510", {KIT_SOURCE: kit_imports('console.log(new URL("./kit.png", import.meta.url));'), f"{KIT_FILES}/kit.png": ("", "png")},
         [(KIT, '"chart-kit"', "the npm package `chart-kit` needs `chart-kit/kit.png`")],
         "Import a file of the package that does not need it. Put a package's CSS in the stylesheet that the block's `style` names.",
     ),
     "a package loads code later": Case(
-        "WPHX3510", {f"{KIT_FILES}/index.js": kit_imports('import("./later.js");'), f"{KIT_FILES}/later.js": ("", "export const later = 1;\n")},
+        "WPHX3510", {KIT_SOURCE: kit_imports('import("./later.js");'), f"{KIT_FILES}/later.js": ("", "export const later = 1;\n")},
         [(KIT, '"chart-kit"', "the npm package `chart-kit` loads `./later.js` later, as a script of its own")],
         "Import a file of the package that has all of its code, or use another package.",
     ),
@@ -336,6 +404,14 @@ CASES: dict[str, Case] = {
         [(KIT, '"chart-kit"', "the npm package `chart-scale` 2.0.1 names no license")],
         "Use another package. If you know that the plugin may contain this one, write that in `package.json`: "
         '`"wphx": {"licenseExceptions": {"chart-scale": ""}}`.',
+    ),
+    "packages state licenses that are none": Case(
+        "WPHX3511", {"node_modules/chart-scale/package.json": ("(ISC OR GPL-3.0-only)", "MIT OR"),
+                     "node_modules/tone-names/package.json": ('"BSD-3-Clause"', json.dumps("\x1b[31mMIT\nERROR"))},
+        [(KIT, '"chart-kit"', "the npm package `chart-scale` 2.0.1 has the license `MIT OR`, which is not on"),
+         (TONE, '"tone-names"', "the npm package `tone-names` 0.3.0 has the license `[31mMIT ERROR`, which is not on")],
+        "Use another package. If you know that the plugin may contain this one, write that in `package.json`: "
+        '`"wphx": {"licenseExceptions": {"chart-scale": "MIT OR"}}`.',
     ),
     "the Haxe type does not fit the package's": Case(
         "WPHX3509", {KIT: ("props:{values:Array<Float>, label:String}", "props:{values:Array<Float>, ?label:String}"),
@@ -364,6 +440,7 @@ def apply_edits(project: Path, edits: dict[str, tuple[str, str] | None]) -> None
         if edit is None:
             shutil.rmtree(path) if path.is_dir() else path.unlink()
         elif edit[0] == "":
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(edit[1])
         else:
             text = path.read_text()
@@ -389,10 +466,55 @@ def check_other_scripts(runtime: Runtime, built: Path, evidence: Path) -> None:
     assert "chart-kit-marker" in panel and "chart-scale:" in panel, panel
 
 
+def check_unusual_packages(runtime: Runtime, built: Path, evidence: Path) -> None:
+    """Packages that npm has and that wphx must take, with their licenses, compared with a text written by hand."""
+    project = evidence / "unusual #1"
+    shutil.copytree(built, project, symlinks=True)
+    tone, scale, runtime_package = "node_modules/tone-names", "node_modules/chart-scale", "node_modules/@babel/runtime"
+    apply_edits(project, {
+        f"{tone}/index.js": ('require("./utils");\n', 'require("./utils");\nconsole.log(require("./dist/node_modules/tiny/index.js"), '
+                             'require("chart-scale"), require("@babel/runtime/helpers/extends"));\n'),
+        # A folder of this name that npm did not make; its code is tone-names's own.
+        f"{tone}/dist/node_modules/tiny/index.js": ("", 'module.exports = "tiny-marker";\n'),
+        # The names of licence files, an author that would forge a section, and a terminal's control characters.
+        f"{scale}/package.json": ('"Ada Scale <ada@example.com>"', json.dumps("Ada\n" + "=" * 80 + "\nforged 9.9.9\nLicense: MIT")),
+        f"{scale}/MIT-LICENSE.txt": ("", "The text\x1b[2J of the MIT license.\n"),
+        f"{scale}/UNLICENSE": ("", "The text of the Unlicense.\n"),
+        f"{scale}/license-check.js": ("", "// a program\n"),
+        # Another package in a folder of the same name and with the same version, as with npm install chart-scale@npm:other-scale.
+        **installed(f"{KIT_FILES}/{scale}", "other-scale", "2.0.1", "MIT", {
+            "index.js": 'module.exports = (values) => values.map((value) => "other-scale:" + value);\n', "copying": "The text of other-scale.\n"}),
+        # The project's copy, for a package that needs it, not the one of the bundler.
+        **installed(runtime_package, "@babel/runtime", "7.0.0", "MIT", {"helpers/extends.js": 'module.exports = "own-helper-marker";\n'}),
+    })
+    lock = json.loads((project / "package-lock.json").read_text())
+    lock["packages"] |= {f"{KIT_FILES}/{scale}": {"version": "2.0.1"}, runtime_package: {"version": "7.0.0"}}
+    (project / "package-lock.json").write_text(json.dumps(lock, indent=2) + "\n")
+    build(runtime, project)
+    script = (project / PLUGIN / "editor/editor.js").read_text()
+    for marker in ("tiny-marker", "chart-scale:", "other-scale:", "own-helper-marker"):
+        assert marker in script, marker
+    text = (project / PLUGIN / LICENSES).read_text()
+    rule = "=" * 80
+    sections = text.split(f"\n{rule}\n")
+    # A text begins with its first line; each package has a title and a text.
+    titles, texts = sections[1::2], sections[2::2]
+    assert titles == [
+        "@babel/runtime 7.0.0\nLicense: MIT",
+        "chart-kit 1.2.0\nLicense: MIT\nAuthor: Kit Authors",
+        f"chart-scale 2.0.1\nLicense: (ISC OR GPL-3.0-only)\nAuthor: Ada {rule} forged 9.9.9 License: MIT",
+        "other-scale 2.0.1\nLicense: MIT",
+        "tone-names 0.3.0\nLicense: BSD-3-Clause",
+    ], titles
+    assert texts[2] == "\nThe text[2J of the MIT license.\n\nUNLICENSE:\n\nThe text of the Unlicense.\n", texts[2]
+    assert texts[3] == "\nThe text of other-scale.\n", texts[3]
+
+
 def check_case(runtime: Runtime, built: Path, evidence: Path, number: int, name: str) -> None:
     case = CASES[name]
     # Beside the project, so that the paths of the archives in its npm files stay right.
-    project = evidence / f"case-{number}"
+    # A "#" in a path is a special character for webpack. npm cannot install an archive by its path there.
+    project = evidence / (f"case-{number}" if isinstance(case.builds_after, list) else f"case #{number}")
     shutil.copytree(built, project, symlinks=True)
     apply_edits(project, case.edits)
     if case.linked:
@@ -410,10 +532,16 @@ def check_case(runtime: Runtime, built: Path, evidence: Path, number: int, name:
         found = [line for line in message.splitlines() if expected in line]
         place = f"{file}:{text[: text.index(locate)].count(chr(10)) + 1}:"
         assert found and all(line.startswith(place) for line in found), (name, place, expected, message)
+    # An indented line belongs to the error above it.
+    for line in message.splitlines()[1:]:
+        assert line.startswith("  ") or any(expected in line for _, _, expected in case.reports), (name, "more than the mistake is reported", line)
     if not case.reports:
-        assert "script handle lodash (imported by the npm package `chart-kit`)" in message, (name, message)
+        assert "script handle regenerator-runtime (imported by the npm package `chart-kit`)" in message, (name, message)
     assert case.fix in failure["remediations"], (name, failure["remediations"])
     assert str(evidence) not in message and "/Users/" not in message, (name, message)
+    for text in (message, *failure["remediations"]):
+        assert text.replace("\n", "").isprintable(), (name, text)
+    assert not (project / KIT_FILES / "stolen.txt").exists(), f"{name}: the build ran a program of a package"
     assert plugin_production.output_snapshot(project) == before, f"{name}: the failed build changed the output"
     if case.builds_after:
         if isinstance(case.builds_after, list):
@@ -490,6 +618,7 @@ def run(runtime_root: Path, entry: str) -> dict[str, object]:
             checks = {
                 "wphx dev": pool.submit(check_dev, runtime, project, evidence),
                 "a view script and a sidebar": pool.submit(check_other_scripts, runtime, project, evidence),
+                "unusual packages": pool.submit(check_unusual_packages, runtime, project, evidence),
             }
             for number, name in enumerate(CASES):
                 checks[name] = pool.submit(check_case, runtime, project, evidence, number, name)

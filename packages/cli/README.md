@@ -4053,19 +4053,24 @@ A `.tsx` or `.ts` file of the project imports it as usual, with
 `import { Sparkline } from "chart-kit"`. When the package has types, its own or
 in an `@types` package, `wphx check` and `build` compare them with the Haxe type
 (`WPHX3509`), as for a `.tsx` file. Without types, the extern's type stands
-alone in Haxe code, and a `.tsx` file needs a `.d.ts` file in a source root with
+alone in Haxe code: nothing compares it with the package, and an extern for an
+export that the package does not have builds without an error and is `undefined`
+in the browser. A `.tsx` file then needs a `.d.ts` file in a source root with
 `declare module "chart-kit";`.
 
 **Where a package comes from.** Only from the project's `node_modules`, where
 npm put it, and only when `package.json` names it under `dependencies`. The
 installed version must be the one in `package-lock.json`. The same is checked
 for the packages that it uses in turn. A build never uses the network, and never
-takes a package that is only installed for wphx itself.
+takes a package that is only installed for wphx itself. That includes
+`@babel/runtime`, which many packages use: it comes from the project like any
+other, and npm installs it with the package that needs it.
 
 **One React.** `react`, `react-dom`, `react/jsx-runtime` and `@wordpress/...`
 stay the scripts that WordPress loads, also inside a package. npm may install
 its own copy of React because a package asks for one; the bundle does not use
-it. WordPress 7.0 has React 18.3.1. To let npm refuse a package that needs
+it. A package that brings a copy in another way, such as under another name
+(`npm install view-lib@npm:react`), is refused (`WPHX3510`). WordPress 7.0 has React 18.3.1. To let npm refuse a package that needs
 another version, install the same one:
 `npm install --save-dev react@18.3.1 react-dom@18.3.1`.
 
@@ -4103,13 +4108,18 @@ wphx cannot ship:
   the stylesheet that the block's `style` names, and import a file of the
   package that does not import the CSS.
 - code that is loaded later (`import()`), because wphx publishes one script;
+- `import.meta.url`, the address of the module's file, because a script has none
+  and the bundler would write the path on your computer. This holds for your
+  own `.tsx` files too;
+- an import through a loader of webpack, such as `!!./loader.js!./data.txt`,
+  because a loader is a program that would run during the build;
 - a module of Node, such as `fs`;
 - a part of React that WordPress has no script for, such as `react-dom/client`,
   or a WordPress package without a script.
 
 Other limits: a package that uses `lodash`, `moment` or `jquery` by its bare
-name fails as `WPHX3504`, because WordPress has scripts of those names and the
-profile does not admit them yet. A package's JavaScript goes into the script as
+name, or `@babel/runtime/regenerator`, fails as `WPHX3504`, because WordPress has
+scripts for those names and the profile does not admit them yet. A package's JavaScript goes into the script as
 it is, only minified; Babel does not translate it for older browsers.
 
 `wphx dev` builds again after `npm install` or `npm ci`. An edit by hand of a
