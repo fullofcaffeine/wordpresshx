@@ -76,6 +76,12 @@ msgstr "Name des Gerichts"
 msgid "Choose a recipe"
 msgstr "Rezept <b>&</b> Karte wählen"
 
+msgid "Latest recipes: %1$d"
+msgstr "Neueste <b>Rezepte</b>: %1$d"
+
+msgid "Show one more"
+msgstr "Eins mehr zeigen"
+
 msgid "Recipe details"
 msgstr "Angaben zum Rezept"
 

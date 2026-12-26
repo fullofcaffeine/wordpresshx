@@ -1,15 +1,18 @@
 // Open a post with a recipe card (examples/first-vertical) in the block editor
-// of a German site and read the block's edit view (editor/CardEditor.hx), then
-// open the recipe itself and read the panel of its fields.
+// of a German site and read the block's edit view (editor/CardEditor.hx) and
+// that of the latest recipes block below it (editor/LatestRecipesEditor.hx),
+// then open the recipe itself and read the panel of its fields.
 // test-first-vertical.py has installed the plugin's German translation where
 // language packs go, including the JSON files that `wp i18n make-json` wrote
 // for the two editor scripts, and created the post with one card, of a recipe
-// of 1 minute. Expected values are written by hand from
+// of 1 minute, and the latest recipes block. Expected values are written by hand from
 // scripts/examples/recipe-cards-de_DE.po:
 //
 // - _n chooses the singular "Fertig in %1$d Minute" for one minute;
 // - "Choose a recipe" is "Rezept <b>&</b> Karte wählen", which React prints as
 //   text; the list's label "Recipe" is "Rezept";
+// - "Latest recipes: %1$d" is "Neueste <b>Rezepte</b>: %1$d", also printed as
+//   text, and "Show one more" is "Eins mehr zeigen";
 // - in the panel, "Recipe details" is "Angaben zum Rezept" and the Vegetarian
 //   switch's label is "<b>Vegetarisch</b>", also printed as text.
 import assert from "node:assert/strict";
@@ -46,7 +49,6 @@ async function openEditor(id) {
   await page.goto(`${baseUrl}/wp-admin/post.php?post=${id}&action=edit`, { waitUntil: "domcontentloaded" });
   await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
   await page.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, blockName, { timeout: 60_000 });
-  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
   // The scripts' translations are set before they run: the edit view and the panel never show English.
   assert.equal(await page.evaluate(() => window.wp.i18n.__("Choose a recipe", "recipe-cards")), choose);
 }
@@ -62,7 +64,14 @@ assert.deepEqual(
   "a translation's <b> reached the edit view as markup",
 );
 
-await openEditor(await list.inputValue());
+const recipe = await list.inputValue();
+
+// The latest recipes block has its default, 3.
+await canvas.getByText("Neueste <b>Rezepte</b>: 3", { exact: true }).waitFor({ state: "visible" });
+await canvas.getByRole("button", { name: "Eins mehr zeigen", exact: true }).click();
+await canvas.getByText("Neueste <b>Rezepte</b>: 4", { exact: true }).waitFor({ state: "visible" });
+
+await openEditor(recipe);
 const panel = page.getByRole("button", { name: "Angaben zum Rezept", exact: true });
 await panel.waitFor({ state: "visible", timeout: 60_000 });
 if ((await panel.getAttribute("aria-expanded")) === "false") await panel.click();

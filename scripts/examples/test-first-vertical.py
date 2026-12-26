@@ -813,8 +813,9 @@ LABELS = {
         "&larr; Go to Courses", "Course Link",
     )
 }
-# The card's edit view, in the editor script: CardEditor.edit (tr and trn, compiled by Genes). Its cooking time is
-# the card's "Ready in" message and its label "Recipe" is the post type's, so make-pot merges each pair. Then the
+# The edit views of both blocks, in the editor script: CardEditor and LatestRecipesEditor (tr and trn, compiled by
+# Genes). The card's cooking time is the public card's "Ready in" message and its label "Recipe" is the post type's,
+# so make-pot merges each pair. Then the
 # panel of a recipe's fields (Editor.metaPanel): its title, the labels of Recipe's fields but "Vegetarian", which is
 # the card's tag, and the generated help text of a number field.
 EDITOR_MESSAGES = {
@@ -823,6 +824,8 @@ EDITOR_MESSAGES = {
     (None, "Choose a recipe", None),
     (None, "The card shows the recipe that you choose.", None),
     (None, "There is no such recipe any more. Choose another one.", None),
+    (None, "Latest recipes: %1$d", None),
+    (None, "Show one more", None),
     (None, "Recipe details", None),
     (None, "Cooking time in minutes", None),
     (None, "Servings", None),
@@ -854,11 +857,12 @@ def check_extraction(package: Path, scratch: Path) -> dict[str, object]:
     require(commented == {msgid: [comment] for msgid, comment in COMMENTS.items()}, f"make-pot found other translators: comments: {commented!r}")
     # make-pot warns about a text with placeholders and no translators: comment
     # before it. Stock Haxe cannot write one for the title filter's text in the
-    # private runtime (wordpresshx-khj.1.54); every other text has one.
+    # private runtime (wordpresshx-khj.1.54), and Genes not yet for a text of the
+    # editor script (wordpresshx-khj.1.70); every other text has one.
     warnings = [line for line in warnings_text.splitlines() if "translators:" in line]
     require(
-        len(warnings) == 1 and '"%1$s (%2$d min)"' in warnings[0],
-        f"make-pot translators: warnings differ from the expected one:\n{warnings_text}",
+        sorted(re.findall(r'The string "(.*?)" contains placeholders', "\n".join(warnings))) == ["%1$s (%2$d min)", "Latest recipes: %1$d"] and len(warnings) == 2,
+        f"make-pot translators: warnings differ from the expected ones:\n{warnings_text}",
     )
     return {"messages": len(found), "missingTranslatorsComments": len(warnings), "pot": pot}
 
@@ -907,7 +911,7 @@ def check_german(site: Site, scratch: Path, admin: Session, visitor: Session, mo
         )
         # The recipe "Syrup, three ways": one minute, one person, vegetarian.
         syrup = recipes["ids"]["published"]["syrup"]
-        status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Tofu", "status": "publish", "content": card_content(syrup)})
+        status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Tofu", "status": "publish", "content": card_content(syrup) + "<!-- wp:recipe-cards/latest-recipes /-->"})
         require(status == 201, f"creating the German card post: {status} {post!r}")
         page = public_page(visitor, post["link"])
         for expected in (
@@ -986,7 +990,7 @@ def check_namespace_variant(site: Site, scratch: Path, admin: Session, package: 
     _, language = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "language", "de_DE")
     require(language == {"WPLANG": "de_DE"}, f"setting the site language failed: {language!r}")
     try:
-        content = card_content(recipe).replace("recipe-cards/card", "acme-kitchen/card")
+        content = card_content(recipe).replace("recipe-cards/card", "acme-kitchen/card") + "<!-- wp:recipe-cards/latest-recipes /-->"
         status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Tofu", "status": "draft", "content": content})
         require(status == 201, f"creating the namespace variant's post: {status} {post!r}")
         evidence = run_playwright(site, scratch, "first-vertical-german-playwright.mjs", "namespace-editor", [str(post["id"]), "acme-kitchen/card"])

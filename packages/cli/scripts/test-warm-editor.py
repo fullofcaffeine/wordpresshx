@@ -458,7 +458,7 @@ final class Pantry {
 COMMENTS = (
     ("editor/CardEditor.hx", "final id = props.attributes.recipe;", "final id = props.attributes.recipe; // view 0b"),
     ("editor/import.hx", "// A type imported here", "// imports 0. A type imported here"),
-    ("editor/LatestRecipesEditor.hx", "<p ariaAtomic={true} ariaLive=\"polite\">Latest recipes: {attributes.count}</p>", "<p ariaAtomic={true} ariaLive=\"polite\">Latest recipes: {attributes.count} // note 0</p>"),
+    ("editor/LatestRecipesEditor.hx", "{tr('Latest recipes: ${attributes.count}')}</p>", "{tr('Latest recipes: ${attributes.count}')} // note 0</p>"),
     ("markup/RecipeCard.hx", "settings:CardSettings):ServerMarkup {", "settings:CardSettings):ServerMarkup { // render 0b"),
     ("markup/RecipeCard.hx", "\t\t</article>;", "\t\t</article>; // after the markup 0b"),
     ("markup/RecipeCard.hx", "{recipe.dish}</a></h2>", "{recipe.dish} // note 0</a></h2>"),
@@ -833,7 +833,7 @@ class DevChecks:
 
             def markup_texts() -> None:
                 edit(source / "markup/RecipeCard.hx", "{recipe.dish} // note 0</a></h2>", "{recipe.dish} // note 1</a></h2>")()
-                edit(source / "editor/LatestRecipesEditor.hx", "{attributes.count} // note 0</p>", "{attributes.count} // note 1</p>")()
+                edit(source / "editor/LatestRecipesEditor.hx", " // note 0</p>", " // note 1</p>")()
 
             self.step(
                 session,

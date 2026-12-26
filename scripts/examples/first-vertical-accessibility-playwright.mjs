@@ -32,7 +32,6 @@ await Promise.all([page.waitForURL(/\/wp-admin\//, { waitUntil: "commit", timeou
 async function insert(title, search, name) {
   await page.goto(`${baseUrl}/wp-admin/post-new.php`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction((block) => window.wp?.blocks?.getBlockType(block) !== undefined, name, { timeout: 120_000 });
-  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
   // Typed letters can get lost while the editor still loads. It is ready when it has a post and shows its own buttons.
   await page.waitForFunction(() => Number.isInteger(window.wp.data.select("core/editor").getCurrentPostId()), undefined, { timeout: 60_000 });
   await page.getByRole("button", { name: "Settings", exact: true }).waitFor({ state: "visible", timeout: 60_000 });
@@ -111,8 +110,8 @@ const latest = await insert("What we cooked", "Latest recipes", "recipe-cards/la
 const LATEST = ".wp-block-recipe-cards-latest-recipes";
 const count = latest.locator(`${LATEST} [aria-live="polite"]`);
 await expect(count).toHaveText("Latest recipes: 3");
-// The number is a text node of its own: without this, a screen reader may say only "4".
-await expect(count).toHaveAttribute("aria-atomic", "true");
+// The sentence is one text node, so a screen reader reads all of it when the number changes, not only "4".
+assert.equal(await count.evaluate((element) => element.childNodes.length), 1);
 await latest.locator(LATEST).focus();
 await tabThrough(page, ['button "Show one more"'], { frame: latest });
 await page.keyboard.press("Enter");

@@ -91,10 +91,10 @@ async function openEditor(path) {
   await page.goto(`${baseUrl}${path}`, { waitUntil: "domcontentloaded" });
   await page.locator(".edit-post-layout, .interface-interface-skeleton").first().waitFor({ state: "visible", timeout: 120_000 });
   await page.waitForFunction((name) => window.wp?.blocks?.getBlockType(name) !== undefined, blockName, { timeout: 60_000 });
-  // The first visit opens the editor's welcome guide, which would cover the canvas.
-  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
-  // A new page opens the theme's "Choose a pattern" modal, which would hide the block inserter.
-  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core", "enableChoosePatternModal", false));
+  // The editor is ready when it has a post and shows its own buttons, which a guide or a modal would hide
+  // (first-vertical-wordpress.php has stored the preferences that keep both closed).
+  await page.waitForFunction(() => Number.isInteger(window.wp.data.select("core/editor").getCurrentPostId()), undefined, { timeout: 60_000 });
+  await page.getByRole("button", { name: "Settings", exact: true }).waitFor({ state: "visible", timeout: 60_000 });
   // SCRIPT_DEBUG is on: the editor runs React's development build, not react.min.js.
   const react = await page.evaluate(() =>
     [...document.scripts].map((script) => script.src && new URL(script.src).pathname).filter((path) => /\/vendor\/react(\.min)?\.js$/.test(path)),
@@ -148,9 +148,25 @@ async function insert(title) {
 /** Open a panel of the editor's settings sidebar when it is closed. */
 async function openPanel(title) {
   const toggle = page.getByRole("button", { name: title, exact: true });
-  await toggle.waitFor({ state: "visible", timeout: 30_000 });
-  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  try {
+    await toggle.waitFor({ state: "visible", timeout: 30_000 });
+    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  } catch (error) {
+    // What the sidebar shows in place of the panel, and what may cover it.
+    const seen = await page.evaluate(() => {
+      const texts = (selector) => [...document.querySelectorAll(selector)].map((element) => element.textContent.trim().slice(0, 200));
+      return {
+        dialogs: texts('[role="dialog"]'),
+        tabs: [...document.querySelectorAll('.interface-complementary-area [role="tab"]')].map((tab) => `${tab.textContent}: aria-selected ${tab.getAttribute("aria-selected")}`),
+        panels: texts(".interface-complementary-area .components-panel__body-toggle"),
+        sidebar: window.wp.data.select("core/interface").getActiveComplementaryArea("core") ?? null,
+        selected: window.wp.data.select("core/block-editor").getSelectedBlock()?.name ?? null,
+      };
+    });
+    console.error(JSON.stringify({ missing: title, ...seen }, null, 2));
+    throw error;
+  }
 }
 
 const canvas = page.frameLocator('iframe[name="editor-canvas"]');
