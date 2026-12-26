@@ -31,7 +31,8 @@ chmod 700 "${temporary_directory}/bin/bd"
 # record <id> <updated_at> [history text]
 record() {
   printf '{"_type":"issue","id":"%s","updated_at":"%s"}\n' "$1" "$2" > "${temporary_directory}/records/$1"
-  printf '[{"id":"%s","notes":"%s"}]\n' "$1" "${3:-nothing}" > "${temporary_directory}/history/$1"
+  # As bd writes it: each revision has the whole issue, with a field in each line.
+  printf '[\n  {\n    "id": "%s",\n    "notes": "nothing"\n  },\n  {\n    "id": "%s",\n    "notes": "%s"\n  }\n]\n' "$1" "$1" "${3:-nothing}" > "${temporary_directory}/history/$1"
 }
 
 # expect <passes|fails> <issues whose history the scan reads> <what is tested> [option]
@@ -73,7 +74,11 @@ expect passes "wx-1" "the finding is gone"
 # Every current record is scanned, also those of issues that did not change.
 printf '{"_type":"memory","key":"note","value":"%s"}\n' "${leaked}" > "${temporary_directory}/records/memory"
 expect fails "" "a finding in a record without a history"
+grep -Fq "the finding is in a current record" "${temporary_directory}/output"
+record wx-1 "changed too"
+expect fails "" "a finding in a record shows up before a history is read"
 rm "${temporary_directory}/records/memory"
+expect passes "wx-1" "the finding in the record is gone"
 
 record wx-2 "third"
 FAKE_CHANGE=wx-2 expect fails "wx-2" "a record changes while the scan runs"

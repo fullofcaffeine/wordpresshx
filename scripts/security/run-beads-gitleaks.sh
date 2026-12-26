@@ -117,17 +117,24 @@ if [[ "${full}" == false && -f "${scanned}" ]]; then
 fi
 changed_count="$(printf '%s\n' "${changed_ids}" | awk 'NF { count++ } END { print count + 0 }')"
 
-echo "[beads-gitleaks] Scanning all current Beads records and the history of ${changed_count} of ${issue_count} issues"
-{
-  cat "${records}"
-  while IFS= read -r issue_id; do
-    if [[ -n "${issue_id}" ]]; then
-      "${history_bd}" -C "${history_root}" history "${issue_id}" --json
-    fi
-  done <<< "${changed_ids}"
-} > "${decoded_state}"
+# The records first: a finding in them shows up in seconds, before any history is read.
+echo "[beads-gitleaks] Scanning all current Beads records"
+if ! bash "${repository_root}/scripts/security/scan-beads-decoded-state.sh" "${records}"; then
+  echo "[beads-gitleaks] ERROR: the finding is in a current record: 'Line' counts the lines of \`bd export --all | LC_ALL=C sort\`." >&2
+  exit 1
+fi
 
-bash "${repository_root}/scripts/security/scan-beads-decoded-state.sh" "${decoded_state}"
+# A history repeats the whole issue for each of its revisions, one JSON field in a line. A line that was there before
+# holds nothing new, so each line is scanned once for an issue. That is a small part of the text, 2 to 5 percent.
+echo "[beads-gitleaks] Scanning the history of ${changed_count} of ${issue_count} issues"
+while IFS= read -r issue_id; do
+  if [[ -n "${issue_id}" ]]; then
+    "${history_bd}" -C "${history_root}" history "${issue_id}" --json | awk '!seen[$0]++'
+  fi
+done <<< "${changed_ids}" > "${decoded_state}"
+if [[ -s "${decoded_state}" ]]; then
+  bash "${repository_root}/scripts/security/scan-beads-decoded-state.sh" "${decoded_state}"
+fi
 
 mkdir -p "${state_directory}"
 chmod 700 "${state_directory}"

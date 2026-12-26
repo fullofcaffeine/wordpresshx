@@ -11,7 +11,10 @@ and the next scan reads the history of the issues whose record changed since.
 It reads all of them the first time, when a rule, `gitleaks` or `bd` changed,
 and with `bash scripts/security/run-beads-gitleaks.sh --full`. When Beads
 changes while a scan runs, the scan fails and nothing is published; run it
-again, which takes only as long as the new changes need.
+again, which takes only as long as the new changes need. The scan of the
+current records comes first, so a finding in them shows up in seconds. A history
+repeats the whole issue for each revision, and the scan reads each line of it
+once.
 
 The original released Beads 1.1.0 reader could not read historical rows whose
 text columns became `NULL` during an earlier schema migration. The failure is tracked by upstream
