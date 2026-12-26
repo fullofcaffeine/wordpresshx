@@ -14,7 +14,7 @@ import wordpresshx.cli.SourcePosition.SourceOrigin;
 
 	A compile builds its `paths` once, with the roots it passes, such as its
 	temporary stage (`<editor-build>`, `<markup-build>`, `<wphx-api>`) or the
-	SDK checkout (`<browser-sdk>`, `<reflaxe>`), and gives them to its
+	SDK checkout (`<browser-sdk>`), and gives them to its
 	`CliFailure` too, so that the failure's message, notes and fixes name a
 	file as its `source` does.
 **/

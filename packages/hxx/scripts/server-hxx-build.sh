@@ -3,12 +3,11 @@
 # server_hxx_compile and checks the toolchain once.
 #
 # The build runs from packages/hxx so its scoped Lix files resolve the pinned
-# tink_hxx parser. reflaxe is added as its exact Haxelib release, with the two
-# macros its haxelib extraParams.hxml declares.
+# tink_hxx parser and reflaxe, with the two macros that reflaxe declares.
 
 server_hxx_package_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-for command_name in haxelib lix node npm; do
+for command_name in lix node npm; do
 	if ! command -v "${command_name}" >/dev/null 2>&1; then
 		echo "server HXX build requires ${command_name}" >&2
 		exit 1
@@ -28,11 +27,6 @@ if [[ ! -f "${server_hxx_lix_package}" ]] \
 fi
 if [[ "$(cd "${server_hxx_package_root}" && "${server_hxx_haxe}" --version)" != "4.3.7" ]]; then
 	echo "server HXX build requires Lix-scoped Haxe 4.3.7" >&2
-	exit 1
-fi
-server_hxx_reflaxe_root="$(haxelib libpath reflaxe:4.0.0-beta)"
-if [[ ! -f "${server_hxx_reflaxe_root}haxelib.json" ]]; then
-	echo "server HXX build requires: haxelib install reflaxe 4.0.0-beta" >&2
 	exit 1
 fi
 (
@@ -55,12 +49,9 @@ server_hxx_compile() {
 		cd "${server_hxx_package_root}"
 		"${server_hxx_haxe}" \
 			-lib tink_hxx \
+			-lib reflaxe \
 			-cp src \
 			-cp ../../compiler/reflaxe.php/src \
-			-cp "${server_hxx_reflaxe_root}src" \
-			-D reflaxe=4.0.0-beta \
-			--macro 'nullSafety("reflaxe")' \
-			--macro 'reflaxe.ReflectCompiler.Start()' \
 			-cp "${source_root}" \
 			-main server_hxx.Main \
 			-D reflaxe_php_profile=php74-modern-v1 \

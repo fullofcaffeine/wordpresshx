@@ -46,7 +46,7 @@ def verify_metadata(lock: dict) -> None:
     assert lock["parser"]["name"] == "tink_hxx"
     assert lock["parser"]["version"] == "0.25.1"
     assert lock["parser"]["tag"] == "0.25.1"
-    assert len(lock["dependencies"]) == 5
+    assert len(lock["dependencies"]) == 6
     assert [item["name"] for item in lock["dependencies"]] == sorted(
         item["name"] for item in lock["dependencies"]
     )

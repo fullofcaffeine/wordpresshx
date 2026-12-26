@@ -71,7 +71,10 @@ class PluginMarkupCompiler {
 	public static inline final TEMPORARY_PREFIX = "wordpresshx-markup-";
 
 	static inline final OUTPUT_DIRECTORY = "includes/markup/";
-	static inline final REFLAXE = "reflaxe:4.0.0-beta";
+
+	/** The Haxe libraries of the compile, which packages/hxx/haxe_libraries pins: the HXX parser, and the framework of reflaxe.php with its two macros. */
+	static final LIBRARIES = ["-lib", "tink_hxx", "-lib", "reflaxe"];
+
 	static inline final PROFILE = "php74-modern-v1";
 	static final CLASS_DECLARATION = ~/\nclass ([A-Za-z_][A-Za-z0-9_]*) \{\n/;
 
@@ -252,28 +255,19 @@ class PluginMarkupCompiler {
 
 	/**
 		The reflaxe.php compile's arguments before the plan's checks and the
-		package's modules. `tinkHxx` puts the HXX parser's libraries on the
-		class path. Haxe searches the last class path first: the project's
+		package's modules. `libraries` stands for LIBRARIES. Haxe searches the last class path first: the project's
 		source root comes first, so no project module can replace an SDK,
 		compiler, or parser module.
 	**/
-	static function laneArguments(context:ProjectContext, sourceRoot:String, tinkHxx:Array<String>, sdk:String, reflaxe:String, apiRoot:String,
-			graphRoot:String, namespace:String):Array<String> {
-		return ["-cp", sourceRoot].concat(tinkHxx).concat([
+	static function laneArguments(context:ProjectContext, sourceRoot:String, libraries:Array<String>, sdk:String, apiRoot:String, graphRoot:String,
+			namespace:String):Array<String> {
+		return ["-cp", sourceRoot].concat(libraries).concat([
 			"-cp",
 			Path.join(sdk, "packages/hxx/src"),
 			"-cp",
 			Path.join(sdk, "compiler/reflaxe.php/src"),
 			"-cp",
-			Path.join(reflaxe, "src"),
-			"-cp",
 			apiRoot,
-			"-D",
-			"reflaxe=4.0.0-beta",
-			"--macro",
-			"nullSafety(\"reflaxe\")",
-			"--macro",
-			"reflaxe.ReflectCompiler.Start()",
 			"-D",
 			"reflaxe_php_profile=" + PROFILE,
 			"-D",
@@ -313,9 +307,6 @@ class PluginMarkupCompiler {
 		];
 	}
 
-	/** The reflaxe directory that `ideArguments` found for each Haxe shim, so that `wphx dev` asks haxelib once. */
-	static final ideReflaxeRoots:Map<String, String> = [];
-
 	/**
 		The markup compile as the project's editor configuration
 		(IdeConfiguration) gives it to a Haxe language server, which runs Haxe
@@ -325,7 +316,7 @@ class PluginMarkupCompiler {
 		finds a module added after wphx wrote the configuration. The PHP
 		namespace, which only names the generated classes, is a plugin's default
 		one, also for a theme.
-		The parser's libraries are resolved here, so the language server
+		The libraries are resolved here, so the language server
 		needs no Lix scope of the SDK. `apiRoot` and `graphRoot`, where
 		reflaxe.php writes when a compile is not a display request, are
 		relative to the project root.
@@ -338,15 +329,12 @@ class PluginMarkupCompiler {
 		final sdk = requireSdk(context);
 		final haxe = PluginEditorBuild.lixHaxeShim();
 		if (haxe == null) {
-			throw missingSdk("no Lix Haxe shim is on PATH");
+			throw missingSdk("no Lix Haxe shim is on PATH", PluginEditorBuild.INSTALL_LIX);
 		}
 		final pack = packageName(context);
 		final namespace = PhpTargetRules.defaultNamespace(PluginPlanReader.configuredProjectId(context)) + "\\Markup";
-		final tinkHxx = IdeConfiguration.resolveLibraries(haxe, Path.join(sdk, "packages/hxx"), ["-lib", "tink_hxx"]);
-		final known = ideReflaxeRoots.get(haxe);
-		final reflaxe = known == null ? reflaxeRoot(haxe) : known;
-		ideReflaxeRoots.set(haxe, reflaxe);
-		return laneArguments(context, root, tinkHxx, sdk, reflaxe, apiRoot, graphRoot,
+		final libraries = IdeConfiguration.resolveLibraries(haxe, Path.join(sdk, "packages/hxx"), LIBRARIES);
+		return laneArguments(context, root, libraries, sdk, apiRoot, graphRoot,
 			namespace).concat(["--macro", "include('" + pack + "', true)"]).concat(closingArguments(pack)).concat(["--no-output"]);
 	}
 
@@ -527,9 +515,8 @@ class PluginMarkupCompiler {
 		final sdk = requireSdk(context);
 		final haxe = PluginEditorBuild.lixHaxeShim();
 		if (haxe == null) {
-			throw missingSdk("no Lix Haxe shim is on PATH");
+			throw missingSdk("no Lix Haxe shim is on PATH", PluginEditorBuild.INSTALL_LIX);
 		}
-		final reflaxe = reflaxeRoot(haxe);
 		final sourceRoot = Path.join(context.bootstrap.root, root);
 		final temporaryRoot = PrivateTemporaryDirectory.create(TEMPORARY_PREFIX, Fs.realpathSync(Os.tmpdir()));
 		try {
@@ -537,7 +524,7 @@ class PluginMarkupCompiler {
 			final apiRoot = Path.join(temporaryRoot, "api");
 			Fs.mkdirSync(apiRoot, 0x1c0);
 			PluginMacroRuntime.writeProjectApi(apiRoot);
-			final arguments = laneArguments(context, sourceRoot, ["-lib", "tink_hxx"], sdk, reflaxe, apiRoot, graphRoot, namespace);
+			final arguments = laneArguments(context, sourceRoot, LIBRARIES, sdk, apiRoot, graphRoot, namespace);
 			for (argument in checks(temporaryRoot)) {
 				arguments.push(argument);
 			}
@@ -555,9 +542,7 @@ class PluginMarkupCompiler {
 			});
 			if (result.error != null) {
 				throw new CliFailure("WPHX2001", "the Lix Haxe shim for the markup package did not start or did not finish within 5 minutes", 6,
-					"haxe-typing-and-plan", markupDirectory, [
-						"Install the exact Lix package and run lix download in the SDK's packages/hxx directory."
-					]);
+					"haxe-typing-and-plan", markupDirectory, [PluginEditorBuild.INSTALL_LIX]);
 			}
 			CompileInterrupted.check(result, "the markup compile", "haxe-typing-and-plan");
 			if (result.status != 0) {
@@ -567,8 +552,7 @@ class PluginMarkupCompiler {
 				];
 				final paths = CompilerOutput.paths(context, [
 					CompilerOutput.root(temporaryRoot, "<markup-build>", SourceOrigin.Generated),
-					CompilerOutput.root(sdk, "<browser-sdk>", SourceOrigin.External),
-					CompilerOutput.root(reflaxe, "<reflaxe>", SourceOrigin.External)
+					CompilerOutput.root(sdk, "<browser-sdk>", SourceOrigin.External)
 				]);
 				final transcript = CompilerOutput.transcript(context, errors.join("\n"));
 				final positioned = CompilerOutput.errors(paths, Std.string(result.stderr), Path.join(sdk, "packages/hxx"));
@@ -829,6 +813,7 @@ class PluginMarkupCompiler {
 		for (required in [
 			"packages/hxx/src",
 			"packages/hxx/haxe_libraries/tink_hxx.hxml",
+			"packages/hxx/haxe_libraries/reflaxe.hxml",
 			"compiler/reflaxe.php/src"
 		]) {
 			if (!Fs.existsSync(Path.join(sdk, required))) {
@@ -838,38 +823,8 @@ class PluginMarkupCompiler {
 		return sdk;
 	}
 
-	/** reflaxe 4.0.0-beta from Haxelib, as the server HXX gates use it. */
-	static function reflaxeRoot(haxe:String):String {
-		// The haxelib of the same Lix toolchain as the Haxe shim: a machine can have
-		// another haxelib first on PATH, with a different library repository.
-		final haxelib = Path.join(Path.dirname(haxe), "haxelib");
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(Fs.existsSync(haxelib) ? haxelib : "haxelib", ["libpath", REFLAXE], {
-			encoding: "utf8",
-			timeout: 30000,
-			stdio: ["ignore", "pipe", "pipe"]
-		});
-		final root = result.error == null && result.status == 0 ? StringTools.trim(Std.string(result.stdout)) : "";
-		final manifest = Path.join(root, "haxelib.json");
-		if (root.length == 0 || !Fs.existsSync(manifest) || !Fs.existsSync(Path.join(root, "src/reflaxe/ReflectCompiler.hx"))) {
-			throw missingSdk("reflaxe 4.0.0-beta is not installed (haxelib install reflaxe 4.0.0-beta)");
-		}
-		try {
-			if (JsonReader.from(JsonParser.parse(Fs.readFileSync(manifest).toString("utf8")), "reflaxe haxelib.json", "WPHX3600")
-				.string("version", "WPHX3600") != "4.0.0-beta") {
-				throw missingSdk("the installed reflaxe is not version 4.0.0-beta");
-			}
-		} catch (failure:CliFailure) {
-			throw failure;
-		} catch (failure:Exception) {
-			throw missingSdk("the installed reflaxe haxelib.json is invalid");
-		}
-		return root;
-	}
-
-	static function missingSdk(message:String):CliFailure {
-		return new CliFailure("WPHX3600", "the markup package cannot compile: " + message, 7, "haxe-typing-and-plan", null, [
-			"Expose the WordPressHx SDK next to the CLI (scripts/scaffold/expose-browser-sdk.sh), run lix download in its packages/hxx directory, and install reflaxe 4.0.0-beta with haxelib."
-		]);
+	static function missingSdk(message:String, fix = PluginEditorBuild.INSTALL_AGAIN):CliFailure {
+		return new CliFailure("WPHX3600", "the markup package cannot compile: " + message, 7, "haxe-typing-and-plan", null, [fix]);
 	}
 
 	static function invalid(message:String):CliFailure {

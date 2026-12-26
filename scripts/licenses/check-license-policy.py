@@ -490,6 +490,7 @@ def validate_lock_bindings(audit: Audit, components: dict[str, dict[str, Any]]) 
 
     dependency_ids = {
         "html-entities": "html-entities-1.0.0",
+        "reflaxe": "reflaxe-4.0.0-beta",
         "tink_anon": "tink-anon-0.7.0",
         "tink_core": "tink-core-2.1.1",
         "tink_macro": "tink-macro-0.23.0",
@@ -500,7 +501,7 @@ def validate_lock_bindings(audit: Audit, components: dict[str, dict[str, Any]]) 
         isinstance(dependencies, list)
         and {item.get("name") for item in dependencies if isinstance(item, dict)}
         == set(dependency_ids),
-        "HXX dependency closure must remain the exact five-component set",
+        "HXX dependency closure must remain the exact six-component set",
     )
     if isinstance(dependencies, list):
         for dependency in dependencies:

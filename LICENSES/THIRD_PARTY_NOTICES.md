@@ -45,6 +45,7 @@ section of `AGENTS.md` come from [Beads](https://github.com/steveyegge/beads)
 | Lix 15.12.4 | Haxe package manager | **differs:** metadata MIT, licence text Unlicense |
 | `tink_parse` 0.4.1, `tink_core` 2.1.1, `html-entities` 1.0.0, `helder.set` 0.3.1 | HXX parser and Genes dependencies | metadata MIT, **no licence text** |
 | `tink_macro` 0.23.0 | HXX parser | MIT |
+| reflaxe 4.0.0-beta | the framework that `reflaxe.php` is written with | MIT |
 | Haxe Formatter 1.18.0, Gitleaks 8.30.0 | checks | MIT |
 | Composer 2.10.2 and the ten packages of `tooling/php-quality` | checks of generated PHP | MIT, LGPL-3.0-or-later, BSD-3-Clause |
 | `actions/checkout`, `krdlab/setup-haxe` | CI | MIT |

@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "WordPressHx lock-derived build inputs",
-  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/c8d6acf84535a0ace6712f4c7d9c8e3a234d07c1318abfd405e073c895be7f99",
+  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/ccfe1daa28e57af49008bdb85231d8515a0ba87e0575628e634168983f9ba4cd",
   "creationInfo": {
     "created": "1970-01-01T00:00:00Z",
     "creators": [
@@ -443,6 +443,24 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:generic/html-entities@1.0.0?ecosystem=haxelib"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Package-07e6c205f560eb1f42de",
+      "name": "reflaxe",
+      "versionInfo": "4.0.0-beta",
+      "downloadLocation": "NOASSERTION",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: haxelib:reflaxe@4.0.0-beta#aa00d8613ce750b2",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:generic/reflaxe@4.0.0-beta?ecosystem=haxelib"
         }
       ]
     },
@@ -37773,6 +37791,11 @@
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
       "relatedSpdxElement": "SPDXRef-Package-aba06e3e5340bde375bc"
+    },
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-07e6c205f560eb1f42de"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",

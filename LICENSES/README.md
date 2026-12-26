@@ -22,8 +22,8 @@ Open today:
 
 - **Contributor rights.** Only the owner can confirm that nobody else holds
   rights in the work, such as an employer.
-- **Notices in the packages.** The npm package of the CLI would hold no
-  `LICENSE` file and no notices. (The ZIP of a plugin or theme has them, in
+- **Notices in the packages.** The npm package of the CLI has a `LICENSE` file,
+  but no notices for the work of others in it. (The ZIP of a plugin or theme has them, in
   `third-party-licenses.txt`.)
 - **Generated files.** The parts of the SDK and of Haxe that reach a built
   plugin, theme or REST client package are not all listed with their licences,

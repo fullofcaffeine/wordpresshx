@@ -116,7 +116,7 @@
     {
       "path": "packages/hxx/dependency-lock.json",
       "parser": "haxe-or-browser-dependency-lock",
-      "componentObservationCount": 9
+      "componentObservationCount": 10
     },
     {
       "path": "profiles/classification-decision-lock.json",
@@ -842,6 +842,33 @@
       ]
     },
     {
+      "id": "haxelib:reflaxe@4.0.0-beta#aa00d8613ce750b2",
+      "ecosystem": "haxelib",
+      "name": "reflaxe",
+      "version": "4.0.0-beta",
+      "resolution": "sha256:59755de1dfddb8cefab556b6a153eabbec899d69534715c4c8f584209ee7e2d0",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [
+        "reflaxe-4.0.0-beta"
+      ],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/hxx/dependency-lock.json",
+          "locator": "/dependencies/1",
+          "scope": "compile-time",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
       "id": "haxelib:reflaxe.php@0.0.0#8378c8dc9b524057",
       "ecosystem": "haxelib",
       "name": "reflaxe.php",
@@ -888,7 +915,7 @@
       "observedIn": [
         {
           "source": "packages/hxx/dependency-lock.json",
-          "locator": "/dependencies/1",
+          "locator": "/dependencies/2",
           "scope": "compile-time",
           "declaredLicenses": [
             "MIT"
@@ -915,7 +942,7 @@
       "observedIn": [
         {
           "source": "packages/hxx/dependency-lock.json",
-          "locator": "/dependencies/2",
+          "locator": "/dependencies/3",
           "scope": "compile-time",
           "declaredLicenses": [
             "MIT"
@@ -972,7 +999,7 @@
       "observedIn": [
         {
           "source": "packages/hxx/dependency-lock.json",
-          "locator": "/dependencies/3",
+          "locator": "/dependencies/4",
           "scope": "compile-time",
           "declaredLicenses": [
             "MIT"
@@ -999,7 +1026,7 @@
       "observedIn": [
         {
           "source": "packages/hxx/dependency-lock.json",
-          "locator": "/dependencies/4",
+          "locator": "/dependencies/5",
           "scope": "compile-time",
           "declaredLicenses": [
             "MIT"
@@ -65707,8 +65734,8 @@
   "unresolvedLicenseEvidence": [],
   "summary": {
     "sourceCount": 27,
-    "componentObservationCount": 3754,
-    "uniqueComponentCount": 2091,
+    "componentObservationCount": 3755,
+    "uniqueComponentCount": 2092,
     "unresolvedLicenseEvidenceCount": 0
   }
 }

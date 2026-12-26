@@ -187,6 +187,7 @@ for path in ("packages/gutenberg/scripts/test-hxx.sh", "packages/gutenberg/scrip
 # Their fixtures, and the sources they compile, run every lane.
 expect("static block fixture", lanes("packages/gutenberg/test-negative-static-block/save_effect_browser/Main.hx"), EVERYTHING)
 expect("quick start", lanes("scripts/examples/test-quick-start.sh"), {"cli", "node-range"})
+expect("npm package", lanes("packages/cli/scripts/pack.sh"), {"cross-platform"})
 expect(
     "plugin helpers",
     lanes("scripts/scaffold/test-plugin-production.py"),

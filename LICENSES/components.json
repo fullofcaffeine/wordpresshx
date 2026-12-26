@@ -478,6 +478,38 @@
       "notes": "The graph contains Composer 2.10.2; dealerdirect/phpcodesniffer-composer-installer 1.2.1; php-stubs/wordpress-stubs 7.0.0; PHPCompatibility packages 9.3.5, 1.3.4, and 2.1.8; PHPCSExtra 1.5.1; PHPCSUtils 1.2.3; PHPStan 2.2.5; PHP_CodeSniffer 3.13.6; and WPCS 3.4.1. Vendor bytes remain ephemeral and absent from generated artifacts."
     },
     {
+      "id": "reflaxe-4.0.0-beta",
+      "name": "reflaxe",
+      "version": "4.0.0-beta",
+      "role": "compile-time-php-compiler-dependency",
+      "repository": "https://github.com/SomeRanDev/reflaxe",
+      "commit": null,
+      "tree": null,
+      "artifact": {
+        "name": "reflaxe-4,0,0-beta.zip",
+        "url": "https://lib.haxe.org/files/3.0/reflaxe-4,0,0-beta.zip",
+        "sha256": "59755de1dfddb8cefab556b6a153eabbec899d69534715c4c8f584209ee7e2d0"
+      },
+      "distribution": {
+        "sourceCopiedIntoRepository": false,
+        "bundledInCurrentPublicArtifact": false,
+        "plannedTreatment": "compile-time-only-dependency"
+      },
+      "declaredLicense": "MIT",
+      "licenseEvidence": [
+        {
+          "kind": "exact-source-license",
+          "locator": "https://lib.haxe.org/files/3.0/reflaxe-4,0,0-beta.zip#LICENSE",
+          "blob": null,
+          "sha256": "091dcef3e01fc680736f7e8c28a10e2e65224cc0fda7ba8a614f2daa9b10702d",
+          "observation": "MIT license text in the Haxelib archive agrees with its metadata."
+        }
+      ],
+      "licenseConclusion": "verified-declaration",
+      "noticeStatus": "build-provenance-only-unless-bytes-copied",
+      "notes": "The framework that reflaxe.php is written with. It runs in the compile; no byte of it is in generated PHP."
+    },
+    {
       "id": "reflaxe-php-port-origin",
       "name": "reflaxe.php imported compiler origin",
       "version": "wordpresshx-port@20b9c974",

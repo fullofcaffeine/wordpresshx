@@ -83,6 +83,15 @@ existing project without adopting native files. `profile use` and `lock` are
 explicit reviewable mutations; ordinary `build`, `check`, and `dev` never
 silently rewrite a stale project lock or install a package.
 
+Amended 2026-12-26 (`wordpresshx-g8.30`): `setup` is the one command that
+downloads the tools that a build runs and the npm package of the CLI does not
+contain: Haxe and its libraries, the bundler of WordPress, and the PHP checks.
+It works once per computer, outside a project. It is not an npm `postinstall`
+script, because npm skips those under `--ignore-scripts` and an install would
+then need the network and PHP; and it is not part of `new`, because a scaffold
+should not need the network. A build without the tools stops with one fix,
+`wphx setup`.
+
 There is no separate stable `watch` command in v1. `wphx dev` is the memorable
 one-command loop, and `wphx dev --services=none` is its compile/watch-only form.
 `wphx build` is the one-shot equivalent and the default in CI. This avoids two
@@ -269,9 +278,9 @@ output. A diagnostic's `source` gives the reported file, line and column, with
 an `origin` (`project`, `generated` or `external`). A project file has its
 project-relative path. A file outside the project is named below a named root
 instead of by its absolute path: a build stage (`<wphx-api>/`,
-`<editor-build>/`, `<markup-build>/`), the SDK checkout (`<browser-sdk>/`,
-`<reflaxe>/`), Haxe's standard library (`<haxe-std>/`), a Haxe library
-(`<haxelib:NAME>/`), or `<external>/` and the file name for any other file.
+`<editor-build>/`, `<markup-build>/`), the SDK checkout (`<browser-sdk>/`),
+Haxe's standard library (`<haxe-std>/`), a Haxe library (`<haxelib:NAME>/`),
+or `<external>/` and the file name for any other file.
 Only the terminal rendering shows the absolute path, so that an editor can open
 it. Each `... ` note that Haxe attaches to an error keeps its own position by
 the same rule. A diagnostic without a position has no `source` instead of

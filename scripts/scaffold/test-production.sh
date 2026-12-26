@@ -98,17 +98,11 @@ fi
   bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
 # The markup package compiles server HXX with the pinned tink_hxx parser
-# closure of packages/hxx and reflaxe 4.0.0-beta.
+# closure and the reflaxe of packages/hxx.
 (
   cd "${repository_root}/packages/hxx"
   bash "${repository_root}/scripts/ci/fetch.sh" lix --silent download
 )
-# wphx finds reflaxe with the haxelib next to the Lix shim.
-lix_haxelib="$(dirname "${lix_command}")/haxelib"
-if [[ ! -f "$("${lix_haxelib}" libpath reflaxe:4.0.0-beta 2>/dev/null)haxelib.json" ]]; then
-  echo "SDK-045 production scaffold gate requires: ${lix_haxelib} install reflaxe 4.0.0-beta" >&2
-  exit 1
-fi
 bash "${repository_root}/packages/gutenberg/scripts/install-build-tooling.sh" --full
 # Every lane runs this wphx build.
 mkdir -p "${test_root}/runtime-a"
