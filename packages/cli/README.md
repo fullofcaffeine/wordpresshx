@@ -107,12 +107,12 @@ range or a `file:` path (`WPHX1013`).
 
 ### npm packages in a project
 
-`npm install` works in a project, for example for a linter. npm and you may
-change `package.json` and `package-lock.json`, but wphx requires
-`"packageManager": "npm@10.9.2"`, `"lockfileVersion": 3`, and in `scripts` the
-four entries that `wphx new` writes and no others. Both files are inputs of the
-build. The packages do not go into the plugin, and a block cannot use one yet
-(`WPHX7622`).
+`npm install` works in a project: for a package that a block's editor view uses
+([npm packages in the editor](#npm-packages-in-the-editor)), or for a tool such
+as a linter. npm and you may change `package.json` and `package-lock.json`, but
+wphx requires `"packageManager": "npm@10.9.2"`, `"lockfileVersion": 3`, and in
+`scripts` the four entries that `wphx new` writes and no others. Both files are inputs of the
+build. Only the packages that the browser code uses go into the plugin.
 
 A project that `wphx new` or `wphx init` wrote before 2026-12-25 names
 `@wordpress-hx/cli` `0.0.0` as a dev dependency. wphx still builds it, but
@@ -2156,7 +2156,7 @@ own names; the error message fills it in.
 | <a id="wphx7619"></a>`WPHX7619` | A meta panel's `controls` hides every field, so the panel would show nothing. | Remove this `{entry}` entry. |
 | <a id="wphx7620"></a>`WPHX7620` | A meta panel's `controls` is not an object literal that maps fields to `Hidden` or a control. | Write `controls` as an object literal, such as `{example}`. |
 | <a id="wphx7621"></a>`WPHX7621` | An `@:jsRequire` names a file by a relative path, or a file that is missing, is not TypeScript or is not in a source root. | Write the path of the `.ts` or `.tsx` file from the project root, such as `@:jsRequire("{path}", ...)`. |
-| <a id="wphx7622"></a>`WPHX7622` | An `@:jsRequire` names an npm package other than `react` or one of WordPress's own, `@wordpress/...`, or a webpack loader. | Write the component in a `.tsx` file of the project, and name that file in `@:jsRequire` by its path from the project root. |
+| <a id="wphx7622"></a>`WPHX7622` | An `@:jsRequire` names a webpack loader, a web address or other text that is neither a file of the project nor an npm package. | Name a `.ts` or `.tsx` file of the project by its path from the project root, or an npm package by its name. |
 | <a id="wphx7623"></a>`WPHX7623` | A sidebar or a meta panel names a post type with `hiddenFromVisitors`, whose posts WordPress opens in the classic editor, which shows neither. | Remove {entry}. Only if every visitor may read these posts, remove `hiddenFromVisitors` instead. |
 | <a id="wphx7701"></a>`WPHX7701` | Code outside the markup package uses a module of it, other than in a registration of `WordPress.plugin`. | Use `{module}` only in a `WordPress.plugin` registration, or move what this code needs out of `{markup}`. |
 | <a id="wphx7702"></a>`WPHX7702` | Code in the markup package uses `wordpresshx.api`, directly or through other project code, but markup only renders the values it is given. | Call `{api}` in a loader instead, and take what it returns as a parameter of the render function or intro. |
@@ -3927,10 +3927,11 @@ allowed; move this to an editor entry". Editor entries have a script of their
 own (see [Editor entries](#editor-entries-sidebars-stores-and-code-that-runs-when-the-editor-loads)).
 
 The bundler gets only `PATH`, `TMPDIR`, `NODE_ENV=production`, and private
-browserslist and Babel cache settings, so variables such as `BROWSERSLIST` or
+browserslist and Babel cache settings, the project folder and the paths of its
+two reports, so variables such as `BROWSERSLIST` or
 `BABEL_ENV`, or a `.browserslistrc` above the temporary directory, cannot change
 `editor.js`. A bundle with any other output file, such as a split chunk from a
-dynamic import or editor CSS, fails as `WPHX3505` instead of shipping without
+dynamic import of your own code, fails as `WPHX3505` instead of shipping without
 it.
 
 ### Components and script handles
@@ -3949,8 +3950,9 @@ catalogs disagree (`WPX3202`). A component that no
 catalog admits, or a private one, fails as `WPX3207` at the tag.
 
 The bundle may depend only on the script handles these catalogs admit: the
-base catalog's packages and JSX runtime, React, and every handle a catalog
-maps a WordPress package to. For `wp70-release` these are `react`, `react-jsx-runtime`,
+base catalog's packages and JSX runtime, React and ReactDOM, and every handle a
+catalog maps a WordPress package to. For `wp70-release` these are `react`,
+`react-dom`, `react-jsx-runtime`,
 `wp-api-fetch` (for `Rest.use` and `Rest.call`), `wp-block-editor`,
 `wp-blocks`, `wp-components`, `wp-data`, `wp-editor`,
 `wp-element`, `wp-i18n`, `wp-plugins` and `wp-server-side-render` (for
@@ -4007,22 +4009,22 @@ the generated code does not always have the order of your code. A mistake
 inside the `.tsx` file is reported at its own line and column. A
 `@:jsRequire` path that names no TypeScript file of a source root is
 `WPHX7621`, one in the wrong letter case `WPHX7064`. `wphx check` finds the
-same errors. A project without `.ts` and `.tsx` files does not run TypeScript.
+same errors. A project without `.ts` and `.tsx` files and without npm packages
+under `dependencies` does not run TypeScript.
 
 **React is WordPress's own copy.** The component's `import ... from "react"`
 becomes `window.React`, and `editor.asset.php` names the handle `react`, so
 hooks and context work across your component and WordPress's.
 
-**What the file may import:** `react`, WordPress's packages
+**What the file may import:** `react`, `react-dom`, WordPress's packages
 (`@wordpress/...`, whose script handle must be admitted, as above; only
-`@wordpress/element` has types here) and other `.ts` and `.tsx` files of the
+`@wordpress/element` has types here), the project's [npm
+packages](#npm-packages-in-the-editor), and other `.ts` and `.tsx` files of the
 project, by a relative path. The limits:
 
-- npm packages are not bundled yet: `@:jsRequire("chart-kit")` is `WPHX7622`,
-  and an import of one in the `.tsx` file is `WPHX3509`, also with
-  `@ts-ignore`, `require` or `import()`. The same goes for a `@wordpress`
-  package that WordPress has no script for, such as `@wordpress/icons`.
-- A CSS import is `WPHX3509` too. Put the CSS in the block's `style`
+- A `@wordpress` package that WordPress has no script for, such as
+  `@wordpress/icons`, is refused (`WPHX3510`).
+- A CSS import is `WPHX3509`. Put the CSS in the block's `style`
   stylesheet, which WordPress loads in the editor and on the page.
 - A static block's `save` view cannot use the component (`WPX6122`), because
   the compiler cannot see that it only builds markup.
@@ -4044,6 +4046,119 @@ mistakes above, `scripts/scaffold/plugin-dynamic-block-playwright.mjs` uses
 the component in the WordPress 7.0 editor, and
 `packages/cli/scripts/test-dev-bundle-reuse.py` changes a `.tsx` file while
 `wphx dev` runs.
+
+### npm packages in the editor
+
+A view can use a React component, or a function, of an npm package. Install the
+package in the project, and give its type in Haxe:
+
+```console
+npm install chart-kit
+```
+
+```haxe
+// src/typed/news/editor/ChartKit.hx
+@:jsRequire("chart-kit", "Sparkline")
+extern function Sparkline(props:{values:Array<Float>, label:String}):BrowserNode;
+```
+
+```haxe
+// in an edit view, with `import typed.news.editor.ChartKit;`
+<Sparkline values={[3, 5]} label="Sales" />
+```
+
+A `.tsx` or `.ts` file of the project imports it as usual, with
+`import { Sparkline } from "chart-kit"`. When the package has types, its own or
+in an `@types` package, `wphx check` and `build` compare them with the Haxe type
+(`WPHX3509`), as for a `.tsx` file. Without types, the extern's type stands
+alone in Haxe code: nothing compares it with the package, and an extern for an
+export that the package does not have builds without an error and is `undefined`
+in the browser. A `.tsx` file then needs a `.d.ts` file in a source root with
+`declare module "chart-kit";`.
+
+**Where a package comes from.** Only from the project's `node_modules`, where
+npm put it, and only when `package.json` names it under `dependencies`. The
+installed version must be the one in `package-lock.json`. The same is checked
+for the packages that it uses in turn. A build never uses the network, and never
+takes a package that is only installed for wphx itself. That includes
+`@babel/runtime`, which many packages use: it comes from the project like any
+other, and npm installs it with the package that needs it.
+
+**One React.** `react`, `react-dom`, `react/jsx-runtime` and `@wordpress/...`
+stay the scripts that WordPress loads, also inside a package. npm may install
+its own copy of React because a package asks for one; the bundle does not use
+it. An import that leads to such a copy is refused (`WPHX3510`): wphx looks at
+the name in the `package.json` of each package in the bundle, so it also finds
+a copy under another name (`npm install view-lib@npm:react`). It does not see
+React code that a package has inside its own files.
+
+WordPress 7.0 has React 18.3.1. To let npm refuse a package that needs another
+version, install the same one:
+`npm install --save-dev react@18.3.1 react-dom@18.3.1`.
+
+**What goes into the plugin.** The code that the script uses, inside
+`editor/editor.js`, `editor/extensions.js` or `view/view.js`, and
+`third-party-licenses.txt` with the name, version, license and license text of
+each package that is really in those scripts. A plugin without npm packages has
+no such file, with one exception: when Babel translates your own code for older
+browsers, it can add helper functions of `@babel/runtime`, and the file then has
+the license of that package.
+
+**Licenses.** A plugin is distributed under the GPL, so the build accepts a
+bundled package only under a license whose code may be part of a work under
+version 3 of the GPL: `0BSD`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`,
+`CC0-1.0`, `GPL-2.0-or-later`, `GPL-3.0-only`, `GPL-3.0-or-later`, `ISC`,
+`LGPL-2.1-only`, `LGPL-2.1-or-later`, `LGPL-3.0-only`, `LGPL-3.0-or-later`,
+`MIT`, `MIT-0`, `MPL-2.0`, `Unlicense` or `Zlib`. With `A OR B` one of them is
+enough, with `A AND B` both are needed. With `Apache-2.0` or version 3 of the
+GPL or LGPL, the whole plugin can be passed on only under version 3 of the GPL.
+Any other license fails as `WPHX3511`. If you know that your plugin may contain
+the package, name it in `package.json` with exactly the license that it states:
+
+```json
+"wphx": {"licenseExceptions": {"chart-kit": "SEE LICENSE IN EULA.txt"}}
+```
+
+wphx reads what a package states about itself. It does not read the license
+texts, or find other code that a package copied into its own files.
+
+`WPHX3510` reports, at the `@:jsRequire` or the import that leads to it, a
+package that is not under `dependencies`, not installed, a link to another
+folder, or of another version than the lock. When TypeScript finds one of these
+first, the code is `WPHX3509`. `WPHX3510` also reports a package that needs what
+wphx cannot ship:
+
+- CSS, images or other files than JavaScript and JSON. Put a package's CSS in
+  the stylesheet that the block's `style` names, and import a file of the
+  package that does not import the CSS.
+- code that is loaded later (`import()`), because wphx publishes one script;
+- `import.meta.url`, the address of the module's file, because a script has none
+  and the bundler would write the path on your computer. This holds for your
+  own `.tsx` files too;
+- an import through a loader of webpack, such as `!!./loader.js!./data.txt`,
+  because a loader is a program that would run during the build;
+- a file outside the project's `node_modules`, or a `data:` or `file:` address;
+- a module of Node, such as `fs`;
+- a part of React that WordPress has no script for, such as `react-dom/client`,
+  or a WordPress package without a script.
+
+Other limits: a package that uses `lodash`, `moment` or `jquery` by its bare
+name, or `@babel/runtime/regenerator`, fails as `WPHX3504`, because WordPress has
+scripts for those names and the profile does not admit them yet. A package's
+JavaScript goes into the script as it is, only minified; Babel does not
+translate it for older browsers. A comment for webpack in an import, such as
+`/* webpackMode: "eager" */`, works only with plain values: `true`, `false`,
+`null`, a number, a text without a backslash, a list of such texts or a regular
+expression. wphx ignores any other, because webpack would run it as a program
+during the build.
+
+`wphx dev` builds again after `npm install` or `npm ci`. An edit by hand of a
+file in `node_modules` is in the next build, but does not start one.
+
+`scripts/scaffold/test-npm-packages.py` builds such a plugin with packages of its
+own and the mistakes above, runs the script with one React, and changes the
+packages while `wphx dev` runs. `scripts/scaffold/plugin-dynamic-block-playwright.mjs`
+uses a component of a package in the WordPress 7.0 editor.
 
 ### Two compiles, one declaration
 

@@ -287,7 +287,7 @@ All notable project changes will be recorded here once versioning policy is acce
 - A block's edit view can use a React component from a `.tsx` file of the project:
   `@:jsRequire("src/typed/news/editor/StarRating.tsx", "StarRating")` on a Haxe extern. `wphx check`, `build` and `dev`
   run TypeScript when the project has `.ts` or `.tsx` files, and a Haxe type that does not fit the component is
-  `WPHX3509`. An `@:jsRequire` with a relative path (`WPHX7621`) or an npm package (`WPHX7622`) is now a compile error.
+  `WPHX3509`. An `@:jsRequire` with a relative path is now a compile error (`WPHX7621`).
 - `ReactNode` includes null, as React's own type does: `{title}` as a child and `return null` need
   no test. For the check, a value of type `ReactNode` can therefore be null where your code reads it,
   such as in a text; passing it on needs nothing.
@@ -304,10 +304,23 @@ All notable project changes will be recorded here once versioning policy is acce
 - `wphx dev` no longer fails with "WPX6111: duplicate block registration" from the second or third save on. Plugins
   with a block failed when an editor entry used the class of the block's views, for example. Each kind of compile of a
   build now has a compile server of its own, started when it is first needed.
+- A block's editor view, a sidebar and a view script can use React components and functions of npm packages, from
+  Haxe through `@:jsRequire("chart-kit", "Sparkline")` or from a `.tsx` file. The package must be under
+  `dependencies` in `package.json`, installed, and in the version of `package-lock.json` (`WPHX3510`), and its license
+  must fit the GPL, or `package.json` names an exception (`WPHX3511`). React and WordPress's packages stay
+  WordPress's own copies, and a second copy that npm installed, also under another name, is refused. The plugin gets
+  `third-party-licenses.txt` with the licenses of the packages in its scripts. A script may now depend on WordPress's
+  `react-dom`.
+- A plugin whose scripts contain a helper of `@babel/runtime`, which Babel adds for some syntax, now has the license of
+  that package in `third-party-licenses.txt`, also when it uses no npm package.
+- A comment for webpack in an import, such as `/* webpackMode: "eager" */`, is read only when its values are plain.
+  webpack would run any other as a program during the build.
+- A `.tsx` file of a project that uses `import.meta.url` no longer builds (`WPHX3510`): the script contained the path of
+  the file on the author's computer.
 - `npm install <package>` works in a project, and an edit of `package.json` or `package-lock.json` no longer makes
   wphx refuse it. New projects do not name `@wordpress-hx/cli`, which is not published, and the project lock no
   longer holds the SHA-256 of the two files. An existing project still builds: to use npm in it, delete the
-  `@wordpress-hx/cli` line from its `package.json`. A block cannot use an npm package yet.
+  `@wordpress-hx/cli` line from its `package.json`.
 - The errors about a damaged project lock, a missing project file and `--profile` no longer name a lock command
   that wphx does not have.
 - `wphx check`, `build` and `dev` no longer refuse a plugin because the PHP made from its own Haxe code and the

@@ -364,6 +364,9 @@ assert.equal(await stars.getByRole("button", { name: "5 items" }).getAttribute("
 // Back to the default count, which the stored comment leaves out; the server's markup follows it.
 await stars.getByRole("button", { name: "3 items" }).click();
 assert.equal(await countAttribute(), 3);
+// TitleMeter, a React component of an npm package in the bundle, keeps state with a hook: it uses the page's one React.
+await canvas.getByRole("button", { name: "Title length" }).click();
+await canvas.getByRole("button", { name: `${secondTitle.length} characters` }).waitFor({ state: "visible" });
 // The ToggleControl, with a label translated through @wordpress/i18n (wp-i18n, which only the
 // editor-plugin and data-store catalogs map).
 await canvas.getByLabel("Highlighted").click();

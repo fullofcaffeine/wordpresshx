@@ -89,6 +89,9 @@ class DevEngine {
 	**/
 	var liveBlind:Null<String> = null;
 
+	/** `ProjectPackages.installed` when the last build began. */
+	var builtInstall:Null<String> = null;
+
 	public static function start(context:ProjectContext, invocation:CliInvocation, events:CliEventStream):Void {
 		if (active != null) {
 			throw new CliFailure("WPHX2101", "a development engine is already active in this process", 7, "watching");
@@ -158,6 +161,7 @@ class DevEngine {
 		};
 		guarded(failed, () -> {
 			prepareServicePlan(attempt);
+			builtInstall = ProjectPackages.installed(attempt);
 			final blind = CommentBlindInputs.identity(attempt, PluginEditorBuild.exposedSdk());
 			final publish = ProjectBuild.prepare(attempt, events, "initial", buildId, compiler.typeProject, true, false, generation + 1, true);
 			beforePublication(attempt, buildId, "initial", () -> guarded(failed, () -> {
@@ -299,7 +303,7 @@ class DevEngine {
 		final paths = effectivePaths.length == 0 ? observedPaths : effectivePaths;
 		emitChanges(paths);
 
-		if (attempt.fingerprint() == context.fingerprint()) {
+		if (attempt.fingerprint() == context.fingerprint() && !reinstalled(attempt)) {
 			context = attempt;
 			events.stageSkipped("watching", "filesystem event did not change the authenticated effective-input fingerprint", "rebuild");
 			building = false;
@@ -329,7 +333,8 @@ class DevEngine {
 	}
 
 	function rebuild(attempt:ProjectContext, buildId:String):Void {
-		final blindLive = liveBlind;
+		final blindLive = reinstalled(attempt) ? null : liveBlind;
+		builtInstall = ProjectPackages.installed(attempt);
 		// Until this build succeeds, the live generation stands for no inputs a later save could match.
 		liveBlind = null;
 		final failed = (failure:CliFailure) -> {
@@ -575,6 +580,9 @@ class DevEngine {
 				}
 			} else {
 				context = latest;
+				if (reinstalled(latest)) {
+					pending.set(ProjectPackages.INSTALL_RECORD, true);
+				}
 			}
 		} catch (_:Exception) {
 			// The inputs no longer resolve, so they changed during the build: build them as a change, so that flush reports the problem.
@@ -617,12 +625,21 @@ class DevEngine {
 					pending.set(path, true);
 				}
 				schedulePending();
+			} else if (reinstalled(latest)) {
+				pending.set(ProjectPackages.INSTALL_RECORD, true);
+				schedulePending();
 			}
 		} catch (failure:CliFailure) {
 			inputsBroken(failure.message);
 		} catch (_:Exception) {
 			inputsBroken(internalFailure().message);
 		}
+	}
+
+	/** Whether npm installed packages since the last build began; a first `npm install` or an `npm ci` changes no effective input. */
+	function reinstalled(attempt:ProjectContext):Bool {
+		final installed = ProjectPackages.installed(attempt);
+		return installed != null && installed != builtInstall;
 	}
 
 	/**

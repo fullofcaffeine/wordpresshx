@@ -9,11 +9,13 @@ import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
+import wordpresshx.cli.project.ProjectPackages.PackageEntry;
 
-/** What one `@wordpress/scripts` build wrote: the script and its dependency file. */
+/** What one `@wordpress/scripts` build wrote: the script, its dependency file, and the report on its npm packages. */
 typedef EditorBundle = {
 	final script:String;
 	final asset:String;
+	final packages:Array<PackageEntry>;
 }
 
 /**
@@ -28,8 +30,9 @@ typedef EditorBundle = {
 	was made:
 
 	- the content of each file of the script's folder: the TSX that the
-	  editor compile of this build wrote, and the bundler's `package.json`
-	  beside it (`key`);
+	  editor compile of this build wrote, the bundler's `package.json` beside
+	  it, and the project's `package-lock.json` when it has npm packages that
+	  the bundle may use (`key`);
 	- the content of the bundler's lock file and of npm's record of the
 	  installed packages, and the Node that runs the bundler (`key`);
 	- each file outside that folder that webpack read, or looked for and did
