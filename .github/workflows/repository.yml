@@ -789,7 +789,8 @@ jobs:
     #
     # The Linux leg then installs wphx from its npm package, outside the
     # checkout and with an empty home folder, and compares what it builds with
-    # what the checkout's wphx builds (packages/cli/scripts/test-package.py).
+    # what the checkout's wphx builds, and runs its wphx dev with a WordPress
+    # site (packages/cli/scripts/test-package.py).
     name: cross-platform (${{ matrix.os }})
     needs: affected
     if: ${{ !contains(fromJSON(needs.affected.outputs.skip), 'cross-platform') }}
@@ -848,10 +849,10 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
-      - name: Install wphx from its npm package and compare its builds
+      - name: Install wphx from its npm package, compare its builds and use its wphx dev
         if: runner.os == 'Linux'
-        timeout-minutes: 12
-        run: python3 packages/cli/scripts/test-package.py
+        timeout-minutes: 14
+        run: python3 packages/cli/scripts/test-package.py --dev-site
 
   cross-platform-compare:
     name: cross-platform (compare)
