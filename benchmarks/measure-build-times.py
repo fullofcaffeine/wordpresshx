@@ -8,7 +8,8 @@ benchmarks/build-twin.sh) and runs it. Dependencies are already installed.
 Samples of the two sides alternate, so a slow minute of the machine reaches
 both.
 
-- Clean build: `wphx build` in a new copy of examples/first-vertical, and
+- Clean build: `wphx build` in a new copy of the benchmark's Haxe project
+  (benchmarks/copy-haxe-project.sh), and
   `wp-scripts build` with `wp-scripts plugin-zip` in the twin, without earlier
   output or caches. Each writes the plugin folder and its ZIP. They do not do
   the same work: `wphx build` also types all the code and runs PHPStan and the
@@ -39,10 +40,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "packages/cli/scripts"))
 warm_server = import_module("test-warm-server")
-warm_editor = import_module("test-warm-editor")
 
-EXAMPLE = "examples/first-vertical"
 EDITOR_TEXT = "Show one more"
+
+
+def copy_project(destination: Path) -> Path:
+    subprocess.run(["bash", str(ROOT / "benchmarks/copy-haxe-project.sh"), str(destination)], check=True)
+    return destination
 
 
 def edit(path: Path, old: str, new: str) -> float:
@@ -133,14 +137,14 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="wordpresshx-build-times-") as raw:
         scratch = Path(raw).resolve()
         for sample in range(arguments.samples):
-            project = warm_editor.copy_example(EXAMPLE, scratch / f"clean-{sample}/first-vertical")
+            project = copy_project(scratch / f"clean-{sample}/recipe-cards")
             seconds, quality = clean_haxe(wphx, project)
             clean["haxe"].append(seconds)
             clean["quality"].append(quality)
             clean["twin"].append(clean_twin(twin))
             shutil.rmtree(project)
 
-        project = warm_editor.copy_example(EXAMPLE, scratch / "dev/first-vertical")
+        project = copy_project(scratch / "dev/recipe-cards")
         kitchen = project / "src/recipe/cards/Kitchen.hx"
         haxe_editor = project / "src/recipe/cards/editor/LatestRecipesEditor.hx"
         twin_editor = twin / "src/latest-recipes/index.js"
