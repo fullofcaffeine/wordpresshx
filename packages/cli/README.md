@@ -10728,6 +10728,31 @@ or a stylesheet that no declaration names stays out. `wphx build` does not look
 for secrets in what it copies or compiles. Keep them out of the code, and read
 them on the site at run time, for example from a setting.
 
+Before you publish a plugin, you can look for a forgotten key with
+[Gitleaks](https://github.com/gitleaks/gitleaks), which you install yourself.
+This was tested with version 8.30.0:
+
+```console
+wphx build
+gitleaks dir build/wordpress/<slug> --redact --verbose
+```
+
+It ends with status 1 when it finds something, and prints the file, the line
+and the rule, but not the secret. Scan the built plugin, and not only your
+repository: a value that a macro reads from the environment is only in the
+build. Of a ZIP, Gitleaks reads nothing unless you add
+`--max-archive-depth 1`.
+
+A scan without findings is no proof. Gitleaks knows the usual forms of keys and
+tokens, and not a password in a sentence. It also misses a key:
+
+- in a file whose name or type it skips, such as `*.svg`, `bootstrap.js` or an
+  image;
+- on a line with the comment `gitleaks:allow`; and
+- where it cuts a long file in parts. In a file of more than about 100 kB
+  without blank lines, such as a large minified script, a key that lies across
+  a cut is not found.
+
 ### How the ZIP is written
 
 Two builds of the same project give the same bytes. Entries are sorted by
