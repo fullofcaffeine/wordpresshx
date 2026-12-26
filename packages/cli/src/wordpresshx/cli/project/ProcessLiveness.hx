@@ -37,14 +37,14 @@ class ProcessLiveness {
 		at that time. False when `ps` cannot tell.
 	**/
 	public static function startedAfter(pid:Int, time:Float):Bool {
-		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("env", ["LC_ALL=C", "ps", "-o", "lstart=", "-p", Std.string(pid)], {
+		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync("env", ["LC_ALL=C", "TZ=UTC", "ps", "-o", "lstart=", "-p", Std.string(pid)], {
 			encoding: "utf8",
 			shell: false,
 			stdio: ["ignore", "pipe", "ignore"],
 			timeout: 10000
 		});
-		// `ps` counts in seconds. The comparison with NaN, for a text that is no date, is false.
-		return result.error == null && js.lib.Date.parse(StringTools.trim(Std.string(result.stdout))) > time + 2000;
+		// `ps` counts in seconds, and in UTC here: Node may still have the time zone from before a journey. The comparison with NaN, for a text that is no date, is false.
+		return result.error == null && js.lib.Date.parse(StringTools.trim(Std.string(result.stdout)) + " UTC") > time + 2000;
 	}
 
 	/**

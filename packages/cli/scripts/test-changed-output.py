@@ -42,9 +42,10 @@ SITE = "src/changed/output/Site.hx"
 class Started:
     """A wphx that runs beside the test."""
 
-    def __init__(self, command: list[str], folder: Path) -> None:
+    def __init__(self, command: list[str], folder: Path, zone: str | None = None) -> None:
         self.log = tempfile.TemporaryFile("w+")
-        self.process = subprocess.Popen(command, cwd=folder, stdout=self.log, stderr=subprocess.STDOUT)
+        environment = os.environ | ({"TZ": zone} if zone else {})
+        self.process = subprocess.Popen(command, cwd=folder, stdout=self.log, stderr=subprocess.STDOUT, env=environment)
 
     def output(self) -> str:
         self.log.seek(0)
@@ -76,8 +77,8 @@ class Project:
         assert result.returncode == status, f"wphx {' '.join(arguments)} exited {result.returncode}, not {status}:\n{output}"
         return output
 
-    def start(self, *arguments: str) -> Started:
-        return Started(["node", str(self.entry), *arguments], self.root)
+    def start(self, *arguments: str, zone: str | None = None) -> Started:
+        return Started(["node", str(self.entry), *arguments], self.root, zone)
 
     def stopped_build(self, description: str) -> Started:
         """A build of a changed plugin that is stopped in the middle of its write."""
@@ -206,7 +207,8 @@ def check_two(project: Project) -> None:
     source = (project.root / SITE).read_text()
     first = project.stopped_build("While others wait.")
     machine = project.start("check", "--json")
-    others = {f"wphx {name}": project.start(name) for name in ("build", "check", "doctor")}
+    # In a time zone far from the first one, its start must not look later than its lock.
+    others = {f"wphx {name}": project.start(name, zone="Pacific/Kiritimati") for name in ("build", "check", "doctor")}
     for name, other in others.items():
         other.waits_for(first, name)
     first.process.send_signal(signal.SIGCONT)

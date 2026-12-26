@@ -299,9 +299,9 @@ class ArtifactOwner {
 			} catch (failure:OwnershipFailure) {
 				unlinkRelative(repairPath);
 				throw failure;
-			} catch (_:js.lib.Error) {
+			} catch (failure:js.lib.Error) {
 				unlinkRelative(repairPath);
-				fail("the interrupted write of the built files could not be repaired", "filesystem-write", journalPath);
+				fail("the interrupted write of the built files could not be repaired (" + errorCode(failure) + ")", "filesystem-write", journalPath);
 			}
 		}
 	}
