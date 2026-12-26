@@ -78,6 +78,10 @@ through.
 
 `--php-floor <recipe-cards.zip>` runs step 6 alone on a ZIP that wphx built.
 
+`--current-wordpress <wphx.js>` runs steps 0 to 5 on the current WordPress
+release (the wordpressCurrentPhp84 image) in place of 7.0, with the same ZIP
+and the same expected values, and leaves out step 6.
+
 Every expected status, JSON body and HTML fragment is written by hand from the
 example's source and WordPress 7.0 behavior, named next to each value.
 """
@@ -108,6 +112,7 @@ first_vertical_build = import_module("test-first-vertical-build")
 rest_client = import_module("test-rest-client")
 
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
+CURRENT_COMPOSE_FILE = ROOT / "docker/wordpress/compose.current.yml"
 PHP_FLOOR_COMPOSE_FILE = ROOT / "docker/wordpress/compose.php-floor.yml"
 # Where php-floor.Dockerfile makes PHP log every message.
 PHP_ERROR_LOG = "/var/log/wordpresshx-php-errors.log"
@@ -241,13 +246,17 @@ def require(condition: bool, message: str) -> None:
 
 
 class Site:
-    """A fresh WordPress 7.0/MariaDB site from the repository's pinned images, on PHP 8.4 or on the PHP floor, 7.4."""
+    """A fresh WordPress/MariaDB site from the repository's pinned images: WordPress 7.0 on PHP 8.4 or on the PHP floor, 7.4, or the current release."""
 
-    def __init__(self, php_floor: bool = False) -> None:
-        self.php_floor = php_floor
-        self.php_version = IMAGES["wordpressPhp74Apache" if php_floor else "wordpress70Php84"]["observedPhpVersion"]
+    def __init__(self, php_floor: bool = False, current: bool = False) -> None:
+        self.current = current
+        # The image with WordPress's files, and, on the PHP floor, the one whose PHP runs them.
+        wordpress = "wordpressCurrentPhp84" if current else "wordpress70Php84"
+        self.images = [wordpress, *(["wordpressPhp74Apache"] if php_floor else [])]
+        self.wordpress_version = IMAGES[wordpress]["expectedWordPressVersion"]
+        self.php_version = IMAGES[self.images[-1]]["observedPhpVersion"]
         self.project = f"wordpresshx-first-vertical-{os.getpid()}"
-        files = [COMPOSE_FILE, PHP_FLOOR_COMPOSE_FILE] if php_floor else [COMPOSE_FILE]
+        files = [COMPOSE_FILE, *([PHP_FLOOR_COMPOSE_FILE] if php_floor else []), *([CURRENT_COMPOSE_FILE] if current else [])]
         self.compose = ["docker", "compose", "--project-name", self.project, *(part for file in files for part in ("--file", str(file))), "--profile", "mariadb"]
 
     def run(self, *arguments: str) -> str:
@@ -274,7 +283,7 @@ class Site:
     def start(self) -> None:
         subprocess.run([sys.executable, str(ROOT / "scripts/docker/check-image-lock.py")], check=True, stdout=sys.stderr)
         self.down()
-        for image in ("mariadb", "wordpress70Php84", *(["wordpressPhp74Apache"] if self.php_floor else [])):
+        for image in ("mariadb", *self.images):
             subprocess.run(["bash", str(ROOT / "scripts/ci/fetch.sh"), "docker", "pull", IMAGES[image]["reference"]], check=True, stdout=sys.stderr)
         subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/verify-distribution.py")], check=True, stdout=sys.stderr)
         subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/start-containers.py"), *self.compose, "up", "--detach", "--wait", "--wait-timeout", "180", "mariadb", SERVICE], check=True, stdout=sys.stderr)
@@ -1153,7 +1162,7 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
     _, on = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "on")
     require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
     try:
-        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", [])
+        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", ["current-wordpress"] if site.current else [])
     finally:
         site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "off")
 
@@ -1367,8 +1376,8 @@ def prepare_site(site: Site) -> None:
     # health.php loads WordPress and reads PHP_VERSION and $wp_version.
     _, health = site.php("/opt/wordpresshx/health.php")
     require(
-        (health["phpVersion"], health["wordpressVersion"]) == (site.php_version, "7.0"),
-        f"the site is not WordPress 7.0 on PHP {site.php_version}: {health!r}",
+        (health["phpVersion"], health["wordpressVersion"]) == (site.php_version, site.wordpress_version),
+        f"the site is not WordPress {site.wordpress_version} on PHP {site.php_version}: {health!r}",
     )
     for helper in ("scripts/scaffold/plugin-zip-wordpress.php", "compiler/wordpress/runtime/activate-plugin.php", "scripts/examples/first-vertical-wordpress.php"):
         site.copy(ROOT / helper, "/opt/wordpresshx/" + Path(helper).name)
@@ -1498,7 +1507,7 @@ def check_floor_controls(site: Site, visitor: Session, admin: Session, package: 
     return ["php8-syntax", "notice", "stray-output", "without-protections"]
 
 
-def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
+def run(build: Callable[[Path], dict[str, object]], current: bool = False) -> dict[str, object]:
     started = time.monotonic()
     seconds: dict[str, int] = {}
 
@@ -1514,7 +1523,7 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
         extraction = check_extraction(built["package"], scratch)
         mo = make_german(scratch, extraction.pop("pot"))
         lap("extraction")
-        site = Site()
+        site = Site(current=current)
         try:
             prepare_site(site)
             lap("wordpressStart")
@@ -1534,8 +1543,10 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
             lap("writeClient")
         finally:
             site.down()
-        php_floor = check_php_floor(built["package"], scratch)
-        lap("phpFloor")
+        php_floor = {}
+        if not current:
+            php_floor = {"phpFloor": check_php_floor(built["package"], scratch)}
+            lap("phpFloor")
     return {
         "check": "wordpresshx-first-vertical-wordpress-v1",
         "build": built["summary"],
@@ -1551,7 +1562,8 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
         "removal": removal,
         "namespaceVariant": namespace,
         "restClients": clients,
-        "phpFloor": php_floor,
+        **php_floor,
+        "wordpress": site.wordpress_version,
         "seconds": {**seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
     }
@@ -1570,11 +1582,14 @@ def main() -> None:
     if len(sys.argv) == 2:
         cli = Path(sys.argv[1])
         result = run(lambda scratch: build_projects(cli, scratch))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--current-wordpress":
+        cli = Path(sys.argv[2])
+        result = run(lambda scratch: build_projects(cli, scratch), current=True)
     elif len(sys.argv) == 3 and sys.argv[1] == "--php-floor":
         with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-floor-") as raw:
             result = check_php_floor(Path(sys.argv[2]).resolve(), Path(raw))
     else:
-        raise SystemExit("usage: test-first-vertical.py <packages/cli/build/wphx.js> | --php-floor <recipe-cards.zip>")
+        raise SystemExit("usage: test-first-vertical.py [--current-wordpress] <packages/cli/build/wphx.js> | --php-floor <recipe-cards.zip>")
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
 
 

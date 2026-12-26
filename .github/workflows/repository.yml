@@ -321,7 +321,7 @@ jobs:
       fail-fast: false
       matrix:
         exclude: ${{ fromJSON(needs.affected.outputs.haxe-exclude) }}
-        lane: [compiler, examples, cli, cli-foundation, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, project-api, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-bundle-1, dev-bundle-2, dev-php]
+        lane: [compiler, examples, current-wordpress, cli, cli-foundation, scaffold, scaffold-core, plugins-rest-settings, plugins-blocks, plugins-nested, plugins-supports, project-api, scaffold-theme, scaffold-editor, gutenberg, editor-dev, dev-warm, dev-saves, dev-bundle-1, dev-bundle-2, dev-php]
     steps:
       - name: Check out repository
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -405,7 +405,7 @@ jobs:
 
       # The examples and theme lanes scan the ZIPs they build for secrets.
       - name: Install checksum-pinned Gitleaks
-        if: matrix.lane == 'examples' || matrix.lane == 'scaffold-theme'
+        if: matrix.lane == 'examples' || matrix.lane == 'current-wordpress' || matrix.lane == 'scaffold-theme'
         timeout-minutes: 3
         run: |
           bash scripts/ci/install-gitleaks.sh --install-dir "$RUNNER_TEMP/bin"
@@ -442,6 +442,12 @@ jobs:
         if: matrix.lane == 'examples'
         timeout-minutes: 8
         run: bash scripts/examples/test-editor-examples.sh
+
+      # current-wordpress lane: the same Recipe Cards check, in the current
+      # WordPress release. Every other lane uses WordPress 7.0.
+      - name: Check the first-vertical example in the current WordPress release
+        if: matrix.lane == 'current-wordpress'
+        run: bash scripts/examples/test-first-vertical.sh --current-wordpress
 
       # cli lane
       # The README quick start as written: build and link wphx, then run

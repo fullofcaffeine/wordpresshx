@@ -377,7 +377,7 @@ Because these are ordinary WordPress calls with named static methods:
 
 One precision about "readable". The adapters and the markup classes are compared with PHP that a person reviewed, in the tests named above. The bodies of your callbacks are compiled by Haxe's standard PHP target into `private/wordpresshx/`. That is plain PHP as well, but it is compiler output with Haxe's runtime library, and this page makes no readability claim for it.
 
-"Works with all of WordPress" is the intended architecture, not a current claim. WordPress 7.0 is the only version tested.
+"Works with all of WordPress" is the intended architecture, not a current claim. Every check runs in WordPress 7.0; in the current release, 7.2, only Recipe Cards is checked.
 
 ## 5. What it costs today
 
