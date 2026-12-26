@@ -161,10 +161,9 @@ class ProjectBuild {
 		}
 		final diagnosis = Doctor.inspect(context);
 		if (!diagnosis.passed) {
-			throw new CliFailure("WPHX1200", "toolchain/ownership preflight failed; run wphx doctor for the exact mismatch", diagnosis.exitStatus,
-				"configuration", null, [
-					"Restore the exact project-local tools and authenticated owned files reported by wphx doctor."
-				]);
+			final failed = [for (check in diagnosis.checks) if (check.status == "failed") check];
+			throw new CliFailure("WPHX1200", "a build cannot start: " + [for (check in failed) check.id + ": " + check.actual].join("; "),
+				diagnosis.exitStatus, "configuration", null, [for (check in failed) check.remediation]);
 		}
 		// A Node or npm outside the supported range runs, with one warning per
 		// process: once for `wphx build` or `check`, once per `wphx dev` session,

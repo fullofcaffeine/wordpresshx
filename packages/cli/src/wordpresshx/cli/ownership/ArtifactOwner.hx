@@ -124,6 +124,54 @@ class ArtifactOwner {
 		return transact(next, new Map<String, Buffer>(), AdoptGenerated, sortedRelinquished);
 	}
 
+	/**
+		Drop each owned file that is no longer there from the manifest, such as
+		after `rm -rf dist`. Nothing is left of it to protect, so a build may
+		write it again, and `clean` has nothing to remove. A changed file stays
+		owned, and `publish` and `clean` still refuse it.
+
+		No generated file changes, and the manifest changes in one rename, so
+		this needs the lock but no journal: a crash leaves the old manifest or
+		the new one, and the lock.
+	**/
+	public function forgetDeleted():Void {
+		preflightRecovery();
+		final before = readCurrentManifest();
+		if (before == null || remaining(before).length == before.files.length) {
+			return;
+		}
+		final transactionId = Crypto.randomBytes(32).toString("hex");
+		final workRoot = transactionRoot + "/" + transactionId;
+		try {
+			acquireLock(transactionId);
+		} catch (_:js.lib.Error) {
+			fail("the lock of the built files could not be written", "ownership-locked", lockPath);
+		}
+		try {
+			// Read again: another process may have published before this one had the lock.
+			final current = readCurrentManifest();
+			if (current != null) {
+				final next = workRoot + "/next-manifest.json";
+				atomicWrite(next, OwnershipJson.encodeDocument(OwnershipContract.deriveManifest(current, remaining(current)).json), GENERATED_FILE_MODE);
+				checkpoint("after-deleted-files-prepared");
+				renameRelative(next, manifestPath);
+				checkpoint("after-deleted-files-dropped");
+			}
+		} catch (failure:OwnershipFailure) {
+			cleanupPreJournal(workRoot);
+			throw failure;
+		} catch (_:js.lib.Error) {
+			cleanupPreJournal(workRoot);
+			fail("the record of the built files could not be written", "publication-failed", manifestPath);
+		}
+		cleanupPreJournal(workRoot);
+	}
+
+	/** The owned files that are still there, or have something else in their place. **/
+	function remaining(manifest:OwnershipManifest):Array<String> {
+		return [for (item in manifest.files) if (lexists(relativeAbsolute(item.path))) item.path];
+	}
+
 	/** Resolve a durable journal by exact hashes, or refuse to guess. **/
 	public function recover():OwnershipResult {
 		revalidateProjectRoot();
@@ -131,7 +179,8 @@ class ArtifactOwner {
 		final lockExists = lexists(relativeAbsolute(lockPath));
 		if (!journalExists) {
 			if (lockExists || lexists(relativeAbsolute(journalTemporaryPath))) {
-				fail("ownership lock exists without a durable journal; explicit diagnosis is required", "orphan-lock");
+				fail("ownership lock exists without a durable journal; explicit diagnosis is required", "orphan-lock",
+					lockExists ? lockPath : journalTemporaryPath);
 			}
 			return NothingToRecover;
 		}
@@ -662,7 +711,7 @@ class ArtifactOwner {
 		if (lexists(relativeAbsolute(lockPath))
 			|| lexists(relativeAbsolute(journalPath))
 			|| lexists(relativeAbsolute(journalTemporaryPath))) {
-			fail("ownership transaction state already exists", "ownership-locked");
+			fail("ownership transaction state already exists", "ownership-locked", lockPath);
 		}
 		ensureParent(lockPath);
 		final lock = OwnershipJson.object([

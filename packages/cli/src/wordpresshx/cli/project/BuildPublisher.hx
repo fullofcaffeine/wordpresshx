@@ -34,10 +34,10 @@ class BuildPublisher {
 		try {
 			final owner = new ArtifactOwner(context.bootstrap.root, paths.layout);
 			final result:OwnershipResult = owner.recover();
+			owner.forgetDeleted();
 			return result;
 		} catch (failure:OwnershipFailure) {
-			throw new CliFailure("WPHX3000", failure.message, 5, "ownership-publish", failure.relativePath,
-				["Run wphx doctor and diagnose the exact lock/journal bytes before retrying."]);
+			throw OwnershipPreflight.failure(context, "WPHX3000", failure);
 		}
 	}
 
@@ -73,9 +73,7 @@ class BuildPublisher {
 			publication = {outcome: result, manifest: manifest};
 		} catch (failure:OwnershipFailure) {
 			removeTemporary(temporaryRoot);
-			throw new CliFailure("WPHX3001", failure.message, 5, "ownership-publish", failure.relativePath, [
-				"Run wphx doctor, restore exact owned bytes, and retry without editing generated files."
-			]);
+			throw OwnershipPreflight.failure(context, "WPHX3001", failure);
 		} catch (failure:haxe.Exception) {
 			removeTemporary(temporaryRoot);
 			throw failure;
@@ -88,11 +86,11 @@ class BuildPublisher {
 		final paths = OwnershipPaths.resolve(context.bootstrap);
 		try {
 			final owner = new ArtifactOwner(context.bootstrap.root, paths.layout);
+			owner.forgetDeleted();
 			final result:OwnershipResult = owner.clean();
 			return result;
 		} catch (failure:OwnershipFailure) {
-			throw new CliFailure("WPHX3002", failure.message, 5, "ownership-publish", failure.relativePath,
-				["Run wphx doctor and restore exact owned bytes before cleaning."]);
+			throw OwnershipPreflight.failure(context, "WPHX3002", failure);
 		}
 	}
 

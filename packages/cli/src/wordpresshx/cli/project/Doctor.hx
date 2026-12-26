@@ -127,7 +127,7 @@ class Doctor {
 			checks.push(check("compiler.haxe", haxeExpected, "not run before wphx setup", "failed", RUN_SETUP));
 			passed = false;
 		} else {
-			passed = add(checks, "compiler.haxe", haxeExpected, CompilerRunner.version("haxe"), "Restore the project-local Haxe 4.3.7/Lix scope.")
+			passed = add(checks, "compiler.haxe", haxeExpected, CompilerRunner.version("haxe"), installLix(components) + " Then run `wphx setup`.")
 				&& passed;
 		}
 		final npmActual = CompilerRunner.version("npm");
@@ -146,12 +146,7 @@ class Doctor {
 				"Upgrade the CLI adapter before accepting a different Lix package version."));
 			passed = false;
 		} else {
-			passed = add(checks, "tool.lix-cli", lixExpected, lixActual, "Restore Lix package "
-				+ lixPackage
-				+ " (reported CLI "
-				+ lixExpected
-				+ ").")
-				&& passed;
+			passed = add(checks, "tool.lix-cli", lixExpected, lixActual, installLix(components)) && passed;
 		}
 		return {checks: checks, passed: passed};
 	}
@@ -190,6 +185,11 @@ class Doctor {
 		} catch (_:Error) {
 			return null;
 		}
+	}
+
+	/** Lix brings the `haxe` command, which runs the Haxe version that the project names in `.haxerc`. */
+	static function installLix(components:Map<String, JsonValue>):String {
+		return "Run `npm install --global lix@" + version(components, "tool.lix") + "`.";
 	}
 
 	static function version(components:Map<String, JsonValue>, id:String):String {
