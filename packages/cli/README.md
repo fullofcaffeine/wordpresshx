@@ -812,20 +812,20 @@ functions, `Kitchen.hx` and `KitchenTest.hx` do not.
   (`@:markup "..."`, `BrowserHxx.lower("...")`, whose escapes could spell
   an import or a macro), or a file that holds bytes that are not UTF-8, or
   `#if`, which could hide a macro: then every save is built;
-- a compile of the project could run a Haxe other than the one that built
-  `wphx` (4.3.7, which `packages/cli/.haxerc` pins): the project lock or the
-  project's `.haxerc` names another version, or so does the `.haxerc` of the
-  SDK's `packages/hxx` (markup compile) or `packages/gutenberg` (editor
-  compile). The comment scan follows one version's lexer, so with another
-  Haxe every save is built;
+- a compile of the project could run a Haxe other than 4.3.7, whose lexer the
+  comment scan was compared with: the project lock or the project's `.haxerc`
+  names another version, or so does the `.haxerc` of the SDK's `packages/hxx`
+  (markup compile) or `packages/gutenberg` (editor compile). Then every save is
+  built;
 - it is the first save after a failed build.
 
 A change of any Haxe pin of the SDK (`packages/cli/.haxerc`,
 `packages/hxx/.haxerc`, `packages/gutenberg/.haxerc`, and the `.haxerc` that
 `wphx` writes into projects) must audit the comment scan (`HaxeLineComments`)
 again against the new Haxe's lexer and parser (`src/syntax/lexer.ml`,
-`parser.ml`) before it is released: the scan accepts the new version as soon
-as `wphx` is built with it.
+`parser.ml`). `HaxeLineComments.AUDITED_HAXE` names the version that was
+compared. Until somebody changes it, a test fails for a `wphx` that is built
+with another Haxe, and `wphx dev` builds every save of a project with one.
 
 One limit: the typing compile runs in the project root, which Haxe searches
 for modules, so a macro module outside the source and test roots is not

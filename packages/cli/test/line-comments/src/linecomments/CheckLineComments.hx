@@ -19,6 +19,14 @@ class CheckLineComments {
 	static var failures = 0;
 
 	static function main():Void {
+		final builtWith:String = haxe.macro.Compiler.getDefine("haxe");
+		if (builtWith != HaxeLineComments.AUDITED_HAXE) {
+			failures++;
+			Sys.println('wphx is built with Haxe $builtWith, but the comment scan was compared with Haxe ${HaxeLineComments.AUDITED_HAXE}. '
+				+ 'Compare HaxeLineComments with src/syntax/lexer.ml (token, comment, string, string2, code_string, regexp, not_xml, lex_xml) and '
+				+ 'parser.ml of Haxe $builtWith, then set HaxeLineComments.AUDITED_HAXE.');
+		}
+
 		// Line comments: the text goes, `//` and the line break stay.
 		stripped("a; // note\nb;", "a; //\nb;");
 		stripped("a; // note at the end of the file, without a line break", "a; //");
