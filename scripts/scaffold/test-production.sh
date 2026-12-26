@@ -23,17 +23,18 @@ set -euo pipefail
 #             admin is an admin page with typed forms, also in Chromium,
 #             each in its own WordPress 7.0 site
 #   theme     the classic theme written in Haxe, in WordPress 7.0 and Chromium
+#   npm       npm packages in the browser code of a plugin
 # With no argument every lane runs. CI runs "checks queries", "editor", "core",
 # "rest settings admin", "blocks agents", "markup", "content", "nested", "supports panel",
-# "api-content" and "theme" in eleven parallel jobs, so each check runs exactly
+# "api-content" and "theme npm" in eleven parallel jobs, so each check runs exactly
 # once and no job nears its timeout. Each lane prints its start and its time.
-usage="usage: test-production.sh [all|checks|api-content|agents|editor|core|plugins|rest|blocks|nested|supports|panel|settings|admin|markup|content|queries|theme]..."
+usage="usage: test-production.sh [all|checks|api-content|agents|editor|core|plugins|rest|blocks|nested|supports|panel|settings|admin|markup|content|queries|theme|npm]..."
 selected=" "
 for lane in "${@:-all}"; do
   case "${lane}" in
-    all) selected+="checks api-content agents editor core rest blocks nested supports panel settings admin markup content queries theme " ;;
+    all) selected+="checks api-content agents editor core rest blocks nested supports panel settings admin markup content queries theme npm " ;;
     plugins) selected+="rest blocks nested supports panel settings admin markup content queries " ;;
-    checks | api-content | agents | editor | core | rest | blocks | nested | supports | panel | settings | admin | markup | content | queries | theme) selected+="${lane} " ;;
+    checks | api-content | agents | editor | core | rest | blocks | nested | supports | panel | settings | admin | markup | content | queries | theme | npm) selected+="${lane} " ;;
     *)
       echo "${usage}" >&2
       exit 2
@@ -119,7 +120,7 @@ echo "scaffold gate: setup took ${SECONDS} s"
 
 if selected_lane checks; then
   start_lane checks
-  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/plugin-inner-blocks" -s "${package_root}/test/plugin-block-supports" -s "${package_root}/test/theme" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
+  haxelib run formatter --check -s "${package_root}/src" -s "${package_root}/project-api" -s "${package_root}/test/project-api" -s "${package_root}/test/hook-adapter" -s "${package_root}/test/rest-adapter" -s "${package_root}/test/plugin-blocks" -s "${package_root}/test/settings-adapter" -s "${package_root}/test/content-adapter" -s "${package_root}/test/uninstall-adapter" -s "${package_root}/test/plugin-markup" -s "${package_root}/test/plugin-dynamic-block" -s "${package_root}/test/npm-packages" -s "${package_root}/test/plugin-inner-blocks" -s "${package_root}/test/plugin-block-supports" -s "${package_root}/test/theme" -s "${package_root}/test/wordpress-api" -s "${package_root}/test/editor-entry" -s "${package_root}/test/display-requests"
   python3 "${package_root}/scripts/test-project-api.py" hooks
   python3 "${package_root}/scripts/test-admin-pages.py"
   # The theme reader's run-time URL check against written verdicts, without WordPress.
@@ -181,6 +182,8 @@ if selected_lane checks; then
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorBuild.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginEditorScriptAdapter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/PluginMarkupCompiler.hx" \
+	"${package_root}/src/wordpresshx/cli/project/ProjectPackages.hx" \
+	"${package_root}/src/wordpresshx/cli/project/PackageLicense.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ThemeEmitter.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ThemePlanReader.hx" \
 	"${package_root}/src/wordpresshx/cli/project/ThemeProjectBuild.hx" \
@@ -193,6 +196,7 @@ if selected_lane checks; then
 	"${package_root}/test/uninstall-adapter" \
 	"${package_root}/test/plugin-markup" \
 	"${package_root}/test/plugin-dynamic-block" \
+	"${package_root}/test/npm-packages" \
 	"${package_root}/test/plugin-inner-blocks" \
 	"${package_root}/test/plugin-block-supports" \
 	"${package_root}/test/plugin-meta-panel" \
@@ -332,6 +336,14 @@ fi
 if selected_lane theme; then
   start_lane theme
   python3 "${repository_root}/scripts/scaffold/test-theme.py" "${test_root}/runtime-a"
+  finish_lane
+fi
+if selected_lane npm; then
+  start_lane npm
+  # A copy, because the shared runtime must not expose the browser SDK (test-plugin-blocks.py).
+  cp -RP "${test_root}/runtime-a" "${test_root}/runtime-npm"
+  bash "${repository_root}/scripts/scaffold/expose-browser-sdk.sh" "${test_root}/runtime-npm"
+  python3 "${repository_root}/scripts/scaffold/test-npm-packages.py" "${test_root}/runtime-npm"
   finish_lane
 fi
 echo "SDK-045 Haxe-first scaffold gate passed (lanes:${selected% })"

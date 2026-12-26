@@ -246,6 +246,8 @@ class WatchGraph {
 		for (value in ProjectContract.array(context.effectiveInputs, "files", "effective inputs")) {
 			paths.push(Path.resolve(root, ProjectContract.string(value, "path", "effective input file")));
 		}
+		// No input, but wphx dev builds again after npm installed packages (DevEngine.reinstalled).
+		paths.push(Path.resolve(root, ProjectPackages.INSTALL_RECORD));
 		final next:Map<String, String> = [];
 		for (absolute in paths) {
 			final known = checked.get(absolute);
