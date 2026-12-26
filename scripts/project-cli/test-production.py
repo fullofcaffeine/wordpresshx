@@ -223,8 +223,6 @@ def run(runtime_root: Path) -> dict[str, object]:
         make_tools(evidence)
         runtime = Runtime(runtime_root, evidence)
 
-        help_result = runtime.invoke(["--help"])
-        assert "wphx build" not in help_result.stdout or "build" in help_result.stdout
         assert runtime.invoke(["--version"]).stdout == "0.0.0\n"
 
         project = evidence / "project"

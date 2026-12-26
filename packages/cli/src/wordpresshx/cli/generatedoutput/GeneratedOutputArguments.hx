@@ -1,6 +1,7 @@
 package wordpresshx.cli.generatedoutput;
 
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.CommandHelp;
 import wordpresshx.cli.generatedoutput.GeneratedOutputRequest.GeneratedOutputOperation;
 import wordpresshx.cli.project.ProjectContract;
 
@@ -54,7 +55,7 @@ class GeneratedOutputArguments {
 					}
 					index += 2;
 				case _:
-					return usage("unknown generated-output option: " + option);
+					return usage("unknown generated-output option: " + option, option);
 			}
 		}
 		roots.sort(compareText);
@@ -74,9 +75,7 @@ class GeneratedOutputArguments {
 		return left < right ? -1 : left > right ? 1 : 0;
 	}
 
-	static function usage<T>(message:String):T {
-		throw new CliFailure("WPHX3400", message, 2, "generated-output-command", null, [
-			"Use: wphx generated-output enable --root <id> [--root <id>...] [--project <path>] [--dry-run] [--json], or wphx generated-output check [--project <path>] [--json]."
-		]);
+	static function usage<T>(message:String, ?unknownOption:String):T {
+		throw new CliFailure("WPHX3400", message, 2, "generated-output-command", null, CommandHelp.fix("generated-output", unknownOption));
 	}
 }

@@ -6,6 +6,11 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Added
 
+- `wphx <command> --help` shows what a command does and its options, and a
+  mistyped command or option gets a suggestion. `wphx new` says what to do next
+  in place of a list of checksums, and the README of a new project is in plain
+  words. With `--json`, the plan of `wphx new` has no field `limitations` any
+  more: its two entries were out of date.
 - `wphx trace <file>` shows the Haxe line of an error in the browser. Each build
   writes the source maps that it reads to `dist/<slug>-source-maps/`, beside the
   ZIP and not in it. In the site of `wphx dev`, the browser's developer tools
