@@ -1,8 +1,8 @@
 # Research: what a spin-off of WordPressHx would look like
 
-Date: 2026-12-26. Tracker: `wordpresshx-khj.2.23`. Status: research only. Nothing here is scheduled, and none of it comes before the first release (`wordpresshx-khj`).
+Date: 2026-12-26. Tracker: `wordpresshx-khj.2.23`. Status: research, with two decisions at the end. None of it comes before the first release (`wordpresshx-khj`).
 
-The owner asked what the possible spin-offs would look like. Two AI research agents answered separately, one from the user's side and one from the code. A third tried to break both answers and decided where they disagreed. The sources marked **[checked]** were opened again for this page; the others were opened by one of the agents. It continues [the report on a port of WordPress](wordpress-port-and-playground.md) and [the report on other languages](sdk-in-other-languages.md).
+The owner asked what the possible spin-offs would look like. Two AI research agents answered separately, one from the user's side and one from the code. A third tried to break both answers and decided where they disagreed; it also proposed the words of the two decisions. The sources marked **[checked]** were opened again for this page; the others were opened by one of the agents. It continues [the report on a port of WordPress](wordpress-port-and-playground.md) and [the report on other languages](sdk-in-other-languages.md).
 
 ## The answer
 
@@ -17,7 +17,7 @@ The owner asked what the possible spin-offs would look like. Two AI research age
 |---|---|---|---|---|
 | Facts about WordPress's hooks | A contribution to WordPress's or PHPStan's rules | Ask in their issue tracker; offer three checked corrections | Their maintainers | They decline |
 | What a WordPressHx plugin registers, and what changed between two versions | A feature of WordPressHx | Give the summary that `wphx build` writes a name and version of its own | A recorded start of the plugin in real WordPress | Two starts of one build differ |
-| AI agents with and without WordPressHx | A measurement | Choose the model and the budget; people outside the project write the tasks and hidden tests | Real WordPress | WordPressHx does not win |
+| AI agents with and without WordPressHx | A measurement | Write the rules now; after the release candidate, somebody outside the project writes the tasks and hidden tests | Real WordPress | WordPressHx does not win |
 | One plugin, two hosts | A second output of `wphx build` | One route of Recipe Cards under Node, with an API backend in memory | The HTTP checks that WordPress passes | The list of behaviors that the plan does not describe keeps growing |
 | What any plugin registers and may do | A project of its own, after the second row | Ask three people who update many sites | Pairs of versions with a public security advisory | "WordPress.org does this already", or it misses the change in the advisory |
 | Checking that PHP and JavaScript agree | A test offered to Gutenberg | One difference that a maintainer confirms | A Gutenberg maintainer | Three reports are closed as intended |
@@ -80,8 +80,12 @@ Its users need no Haxe, because it reads other people's PHP. The tool can still 
 3. It can name more than one WordPress version.
 4. A stranger can test against it.
 
-## The recommendation
+## The owner's decisions, 2026-12-26
 
-Replace "no spin-off until a small prototype works and a real person wants it" with:
+1. These words replace "no spin-off until a small prototype works and a real person wants it":
 
-> **No spin-off yet.** An idea gets its own name and repository only when three things are true: a named person outside the project has said that they want it; a small prototype has passed a check that this project did not write; and its user needs no WordPressHx. Ask first when a question costs less than a prototype.
+   > **No spin-off yet.** An idea gets its own name and repository only when three things are true: a named person outside the project has used the prototype and wants to keep it; the prototype has passed a check that this project did not write; and its users need no WordPressHx. Ask first when a question costs less than a prototype.
+
+2. The comparison of AI agents with and without WordPressHx is the first work after the release candidate, before any spin-off. Only its rules are written before the release. An author who has not seen the SDK chooses the tasks and writes the hidden tests. A pilot of two tasks measures the cost, and the owner chooses the model and approves the budget before each paid step.
+
+The other rows of the table are proposals.
