@@ -243,6 +243,16 @@ All notable project changes will be recorded here once versioning policy is acce
 - A plugin or theme loads each PHP class of its server HXX when a request first
   uses it, not on every request. A public page without the blocks of the
   example plugin Recipe Cards loads 12 of its PHP files; before, 16.
+- The [benchmark](benchmarks/README.md) of Recipe Cards against a hand-written PHP and JavaScript plugin measures
+  its own copy of the source, `benchmarks/recipe-cards-haxe`, so the example can grow and the published numbers keep
+  comparing the same behavior. The copy builds to the same ZIP as the example did, byte for byte.
+- The example plugin [Recipe Cards](examples/first-vertical/README.md) keeps real recipes: a post type with typed custom
+  fields and an editor panel for them, and a taxonomy of courses. Its card shows a recipe that the author chooses from a
+  list, and its routes, blocks and title filter read the same fields. A site with the earlier build sees its old card
+  blocks as unsupported; the README lists what else changes.
+- Recipe Cards also corrects a recipe: `PATCH /recipe-cards/v1/recipes/<id>` changes the fields that its body has, for
+  a user who may edit that recipe, and the card's edit view calls it. Its third block, Ingredient, is a static block
+  that writes a line such as "250 g flour (9 oz)" in the post.
 - A theme, or a plugin with only blocks and markup, that uses `toUpperCase` or
   `toLowerCase` says so on a site without PHP's mbstring extension. Before, the
   first such call stopped the page with an error.

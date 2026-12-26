@@ -1,12 +1,14 @@
 package recipe.cards;
 
 /**
-	The attributes of the recipe card block: each initializer gives the type
-	and the default. WordPress keeps them in the post's block comment, the
-	edit view changes them, and `RecipeCard.render` reads them as one record.
+	A recipe: a post type of its own, with a page for each recipe, an archive and
+	a place in the admin menu. Its title is the dish and its content the steps.
+	Each field is a custom field of the post, with its type and default. The
+	editor's panel edits them, and the blocks, the routes and the title filter
+	read them.
 **/
 @:structInit final class Recipe {
-	public final dish = "Untitled dish";
-	public final minutes = 30;
-	public final vegetarian = false;
+	@:label("Cooking time in minutes") public final minutes = 30;
+	@:label("Servings") public final servings = 4;
+	@:label("Vegetarian") public final vegetarian = false;
 }

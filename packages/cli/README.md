@@ -282,9 +282,9 @@ class. The command prints `✓` or `✗` and the test's name for each test, then
 
 ```text
 ✓ recipe.cards.KitchenTest.convertRoundsToWholeOunces
-✗ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces (test/recipe/cards/KitchenTest.hx:23): expected 60, got 61
+✗ recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces (test/recipe/cards/KitchenTest.hx:24): expected 60, got 61
 1 passed, 1 failed
-test/recipe/cards/KitchenTest.hx:23: wphx WPHX2003 [test]: recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
+test/recipe/cards/KitchenTest.hx:24: wphx WPHX2003 [test]: recipe.cards.KitchenTest.cleanFooterKeepsSixtyCharactersWithoutEdgeSpaces: expected 60, got 61
   fix: Fix the code or the test so that every test returns without throwing.
 ```
 
@@ -636,7 +636,7 @@ result could pass PHP that fails without it. Measured on the first-vertical
 example, it saved nothing when the gate runs anyway: with a warm cache, a
 changed file took about as long with it as without it.
 
-PHPStan time for the first-vertical example (Recipe Cards: 11 public and 23
+PHPStan time for the first-vertical example (Recipe Cards, then with 11 public and 23
 private PHP files), on a busy macOS host at load average 18 to 30:
 
 | time | cold temporary directory | warm |
@@ -1366,7 +1366,7 @@ The React lines import modules, not a package: `ReactNode` and `useState`
 are declared inside `ReactTypes` and `Hooks`, and a package wildcard such as
 `import wordpress.hx.gutenberg.react.*;` finds only a type named like its
 module, so it would not find them. Delete a line that the lane does not use;
-Recipe Cards' block views use no React types, so its `editor/import.hx` has
+The sources in Recipe Cards' editor package use no React types, so its `editor/import.hx` has
 no React lines.
 
 Haxe adds the imports of an `import.hx` to every module in its directory and
@@ -1374,7 +1374,7 @@ below. So the modules of a lane start without import lines, and an import that
 several of them need goes into the lane's `import.hx` once. They need no
 import for the plugin's own classes either: Haxe looks for a type in the
 module's package and then in each parent package, so `markup/RecipeCard.hx`
-uses `Recipe` and `CardSettings` from `recipe.cards` as they are. Haxe finds a
+uses `Card` and `CardSettings` from `recipe.cards` as they are. Haxe finds a
 parent package's module only by its own name, not the other types that the
 module declares; Todo Data-Store Lab's `editor/import.hx` therefore imports
 `todo.lab.TodoDomain` for its `SyncResult` and `TodoState`. `Site.hx` imports
@@ -3459,9 +3459,9 @@ types, outside an enum's constants, beyond either end of the `Int` range or
 `1e400`, text that is not UTF-8, `DELETE ?force=true`, `force` sent in a JSON
 or form body instead, and a `PATCH`
 with a path value, query values and a body, and checks the `args` that the
-namespace index shows. `scripts/examples/test-first-vertical.py` checks
-Recipe Cards' routes that return `Post`, `Array<Post>` and a record holding
-them, with hand-written JSON.
+namespace index shows. `benchmarks/measure-costs.py` requires of its plugin's
+routes that return `Post`, `Array<Post>` and a record holding them the same JSON,
+in WordPress 7.0, as of a plugin written by hand in PHP.
 
 Limits: one namespace per plugin; path values, query values and a write
 route's JSON body only; a query value is a `String`, `Int`, `Bool` or enum
@@ -3940,7 +3940,7 @@ The editor compile types the views with every browser HXX catalog of the
 catalog (`Button`, `Notice`), `static-block` (`PlainText`, `ToggleControl`),
 `editor-plugin` and `data-store` (`PanelBody`, `ToggleControl`,
 `PluginSidebar`, `PluginSidebarMoreMenuItem`). So a block's `edit` view may
-use a `ToggleControl`, as Recipe Cards does for its vegetarian flag, and `__`
+use a `ToggleControl`, and `__`
 from `wordpress.hx.gutenberg.i18n.I18n`, as the dynamic block of the blocks
 lane does. Catalogs that admit the same component agree on its Haxe type,
 props, children and import; the Gutenberg profile refuses a compile whose
@@ -5858,13 +5858,13 @@ before it calls the loader, passes the intro the rebuilt list, and on a
 mismatch prints no intro, still prints the form, and reports once.
 `scripts/examples/test-first-vertical-build.py` rewrites the latest recipes
 block's loader in the plan (refused by the plan reader) and gives its render
-function a post title typed `ServerMarkup` in the reflaxe.php compile only
+function a recipe's name typed `ServerMarkup` in the reflaxe.php compile only
 (refused there). In WordPress 7.0, the first-vertical example's
-`recipe-cards/latest-recipes` block lists the newest published posts on
-public pages for a visitor, a subscriber, an author with drafts and an
-administrator, with a password-protected post's title as core REST lists
-it, never a draft, a pending, scheduled, private, trashed or page post, with
-a `<script>` title escaped as text, and in the editor and in German
+`recipe-cards/latest-recipes` block lists the newest published recipes on
+public pages for a visitor, a subscriber, an author with a draft and an
+administrator, with a password-protected recipe's name as core REST lists
+it, never a draft, pending, scheduled, private or trashed recipe, a blog post or
+a page, with a `<script>` name escaped as text, and in the editor and in German
 (`scripts/examples/test-first-vertical.py`). An intro loader that lists the
 post meta of drafts is checked in WordPress 7.0 by
 `scripts/scaffold/test-plugin-content.py`.
@@ -6434,7 +6434,7 @@ outside the markup and editor packages, with only `public final` `String` and
 `Bool` fields that have constant initializers. `@:structInit` gives it the
 constructor that the generated adapter calls, and lets a test build one with
 an object literal, where left-out fields keep their defaults:
-`Kitchen.card({footer: "Fresh"})`.
+`Kitchen.footerOf({footer: "Fresh"})`.
 
 The stock typing compile fails at the class, the field, or the `SettingsPage.of`
 call for:
@@ -8354,10 +8354,10 @@ import wordpresshx.I18n.*; // tr and trn; also in markup/import.hx and editor/im
 <strong><if {settings.showTime}>{tr("yes", {comment: "whether cards show the cooking time"})}<else>{tr("no")}</if></strong>
 
 // Kitchen.hx, compiled by stock Haxe
-return tr('$dish (recipe)', {context: "post title"});
+return tr('$title (${recipe.meta.minutes} min)', {context: "post title"});
 
-// editor/RecipeEditor.hx, the block's edit view, compiled to JavaScript by Genes
-<Button onClick={...}>{tr("Add 5 minutes")}</Button>
+// editor/CardEditor.hx, the block's edit view, compiled to JavaScript by Genes
+<p>{tr("The card shows the recipe that you choose.")}</p>
 ```
 
 The generated PHP is the ordinary WordPress call, with the literal English
@@ -8377,15 +8377,15 @@ string:
 	/* translators: whether cards show the cooking time */
 	\__( 'yes', 'recipe-cards' )
 ) : \esc_html( \__( 'no', 'recipe-cards' ) ) )
-\sprintf(\_x("%1\$s (recipe)", "post title", "recipe-cards"), $dish)
+\sprintf(\_x("%1\$s (%2\$d min)", "post title", "recipe-cards"), $title, Std::string($recipe->meta->minutes))
 ```
 
 In the editor package `tr` and `trn` write `@wordpress/i18n`'s functions, and
 the built editor script keeps them, as webpack writes an imported function:
 
 ```js
-(0,e.__)("Add 5 minutes","recipe-cards")
-(0,e._n)("Ready in %1$d minute","Ready in %1$d minutes",i.minutes,"recipe-cards")
+(0,o.__)("The card shows the recipe that you choose.","recipe-cards")
+(0,o._n)("Ready in %1$d minute","Ready in %1$d minutes",r.minutes,"recipe-cards")
 ```
 
 - **Text.** The text is a string literal. In a single-quoted string, `$name`
@@ -8491,29 +8491,27 @@ call reachable from a hook that fires before `after_setup_theme`, such as
 and `trn` on the Haxe interpreter against a hand-written output, and
 compiles a `tr` call to JavaScript, which writes `__` with the text and the
 slug. `scripts/examples/test-first-vertical.sh` builds Recipe Cards, whose
-card, settings intro, title filter and block edit view use `tr` and `trn`,
+blocks, settings intro, filters and card edit view use `tr` and `trn`,
 and runs `wp i18n make-pot` (WP-CLI 2.12.0, pinned in
 `docker/images.lock.json`) on the plugin: it must find exactly the
-hand-written list of messages, in both PHP lanes, the generated settings
-adapter and the editor script, the expected `translators:` comments, and
-none on "Vegetarian" and "no", which follow a commented text in the same
-template. It then gives a hand-written German translation
+hand-written list of messages, in both PHP lanes, the generated code of the
+settings, the post type and the taxonomy, and both editor scripts, the expected
+`translators:` comments, and none on "Vegetarian" and "no", which follow a
+commented text in the same template. It then gives a hand-written German translation
 (`scripts/examples/recipe-cards-de_DE.po`) the plugin's references with
-`wp i18n update-po`, compiles it with `make-mo` and, for the editor script,
-`make-json`, installs both where language packs go, sets the site language
+`wp i18n update-po`, compiles it with `make-mo` and, for the editor scripts,
+`make-json`, installs them where language packs go, sets the site language
 to German, and checks the card
-(the singular "Fertig in 1 Minute"), the title filter, the settings page's
-title, menu entry, labels and intro, that `<b>` and `&` in the translations
+(the singular "Fertig in 1 Minute"), a recipe's title, the settings page's
+title, menu entry, labels and intro, the names of the post type and the taxonomy
+in the menu, that `<b>` and `&` in the translations
 show as text, and that WordPress reports no translation loaded too early: a
 must-use plugin records each `_doing_it_wrong` report, which WordPress makes
 whether `WP_DEBUG` is on or not, and the check first sees it record a
 too-early load it causes on purpose. In Playwright it then opens a card in
-the block editor: the edit view reads "Fertig in 1 Minute", "Vegetarisch:
-ja" and "Gericht", and its "Add 5 minutes" button shows the translation's
-`<b>5</b> Minuten & mehr` as text. The hand-written PHP twin in
-`benchmarks/recipe-cards-php` passes the same checks, without the two
-settings error texts and the edit view's placeholder, which it does not
-have. `scripts/examples/test-editor-examples.sh` does the same for the
+the block editor, whose edit view reads "Fertig in 1 Minute" and shows the
+translation `Rezept <b>&</b> Karte wählen` as text in its list, and the recipe
+itself, whose panel of fields is in German. `scripts/examples/test-editor-examples.sh` does the same for the
 editor-sidebar example's script, `editor/extensions.js`: `make-pot` finds
 the sidebar's title and `Runway`'s texts, and a German administrator sees
 the sidebar's panel in German, with `<b>` and `&` shown as text.
@@ -8549,12 +8547,12 @@ typedef LatestPosts = {
     final posts:Array<Post>;
 }
 
-// GET /recipe-cards/v1/latest: the site title and the five newest published blog posts.
+// GET /my-blog/v1/latest: the site title and the five newest published blog posts.
 public static function latest():LatestPosts {
     return {site: SiteInfo.name(), posts: Posts.list(Post, {perPage: 5})}; // published by default, newest first
 }
 
-// GET /recipe-cards/v1/posts/<id>: the blog post or the page, or 404 when it is null.
+// GET /my-blog/v1/posts/<id>: the blog post or the page, or 404 when it is null.
 public static function post(id:Int):Null<Post> {
     return Posts.find(Post, id) ?? Posts.find(Page, id);
 }
@@ -8622,8 +8620,8 @@ What WordPress may return, and what plugin code gets:
   `PostStatus`, and only then applies the read check.
 - **The raw stored title.** `title` is `post_title` as stored, without the
   `the_title` filters. So a `the_title` filter that reads posts cannot call
-  itself, and Recipe Cards' own title filter does not change what its route
-  returns. WordPress treats a stored title as HTML: it filters it with KSES
+  itself, and Recipe Cards' own title filter does not change what its routes
+  return. WordPress treats a stored title as HTML: it filters it with KSES
   when a user without `unfiltered_html` saves it, and themes print the output
   of `the_title` without escaping. So a title that plugin code returns from a
   String-returning filter such as `the_title` is HTML to WordPress. A REST
@@ -8694,11 +8692,13 @@ reflaxe.php compile of a markup package: it is the first and only error.
 `scripts/scaffold/test-plugin-production.py` refuses `wordpresshx/` modules in
 `src/` and in the project root (`WPHX3302`).
 `scripts/examples/test-first-vertical.py` checks the Recipe Cards routes in
-WordPress 7.0. It stores published, draft, private and trashed posts, an
-author's drafts older than two drafts by others, a page, an attachment, a
-revision and a post of a custom type. It then checks the answers for a
-visitor, a subscriber, an author, an administrator, and the administrator's
-cookies without a REST nonce, which WordPress treats as a visitor.
+WordPress 7.0, which read a post type of the plugin. It stores published, draft,
+pending, scheduled, private and trashed recipes, a draft of an author, a blog
+post and a page. It then checks the answers for a visitor, a subscriber, an
+author, an administrator, and the administrator's cookies without a REST nonce,
+which WordPress treats as a visitor. `benchmarks/measure-costs.py` compares
+routes that read blog posts, pages and the site's name with hand-written PHP
+there.
 
 Limits: two site options; no users or comments; and `wphx dev` with the API is untested.
 The plugin's own post types, their post meta and their terms have the reads

@@ -62,6 +62,8 @@ SCAFFOLD = (
     "scaffold-theme",
     "scaffold-editor",
 )
+# The lanes that build or edit Recipe Cards, examples/first-vertical.
+RECIPE_CARDS = ("examples", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform")
 # The plugin lanes' shared helpers (test-plugin-production.py,
 # test-plugin-blocks.py, test-plugin-settings.py and the WordPress and
 # Playwright files they load) are imported by every scaffold lane but
@@ -241,9 +243,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
         ),
         ("cli",),
     ),
-    # measure-build-times.py, in the plugin-costs job, copies the example with it,
-    # and so does test-dev-bundle-reuse.py, whose two parts have a lane each.
-    (("packages/cli/scripts/test-warm-editor.py",), ("editor-dev", "dev-bundle-1", "dev-bundle-2", "plugin-costs")),
+    # test-dev-bundle-reuse.py, whose two parts have a lane each, copies the example with it.
+    (("packages/cli/scripts/test-warm-editor.py",), ("editor-dev", "dev-bundle-1", "dev-bundle-2")),
     # The node-range job runs six of the dev checks on newer Node lines.
     (
         ("packages/cli/scripts/test-haxe-client.py", "packages/cli/scripts/test-dev-shutdown.py"),
@@ -276,7 +277,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/examples/test-cross-platform-build.py",), ("cross-platform",)),
     # The theme lane runs WP-CLI's make-pot through wp_i18n.py, as the example checks do.
     (("scripts/examples/wp_i18n.py",), ("examples", "scaffold-theme", "plugin-costs")),
-    # The plugin-costs job measures Recipe Cards and its twin in the site that test-first-vertical.py starts.
+    # The plugin-costs job measures the benchmark's Recipe Cards and its twin in the site that test-first-vertical.py starts.
     (
         (
             "scripts/examples/test-first-vertical.py",
@@ -298,7 +299,9 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     ),
     # test-project-api.py also copies type-matches.php.
     (("scripts/wordpress-hooks/**",), ("examples", "scaffold")),
-    (("examples/first-vertical/**",), ("examples", "cli", "editor-dev", "dev-bundle-1", "dev-bundle-2", "node-range", "cross-platform", "plugin-costs")),
+    # The benchmark in the plugin-costs job has its own copy of the source, and takes the project files from here.
+    (("examples/first-vertical/src/**", "examples/first-vertical/test/**"), RECIPE_CARDS),
+    (("examples/first-vertical/**",), (*RECIPE_CARDS, "plugin-costs")),
     (("examples/editor-sidebar/**", "examples/todo-data-store-lab/**"), ("examples", "editor-dev")),
     # The Gutenberg package's checks.
     (("packages/gutenberg/scripts/package-source-correlation.py",), ("cli", "wordpress-runtime")),
@@ -382,8 +385,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("scripts/determinism/**",), ("scaffold",)),
     # The checks of these lanes scan the ZIPs they build for secrets.
     (("scripts/security/scan-built-zips.py", ".gitleaks.toml"), ("examples", "scaffold-theme")),
-    # The density count runs in the repository job, the twin's WordPress check by hand.
-    (("benchmarks/**/*.md", "benchmarks/count-density.py", "benchmarks/test-recipe-cards-php.sh"), NONE),
+    # The density count runs in the repository job.
+    (("benchmarks/**/*.md", "benchmarks/count-density.py"), NONE),
     (("benchmarks/recipe-cards-php-single/**",), NONE),
     (("benchmarks/**",), ("plugin-costs",)),
     # Only the jobs that every pull request runs read these. The
