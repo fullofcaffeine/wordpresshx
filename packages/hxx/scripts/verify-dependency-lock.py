@@ -202,7 +202,8 @@ def main() -> None:
     if not arguments.metadata_only:
         verify_artifact("lix", lock["toolchain"]["lix"]["artifact"])
         verify_haxelib(lock["parser"])
-        verify_git(lock["parser"], lock["dependencies"])
+        # tink_hxx chose the versions of every library except reflaxe, which it does not use.
+        verify_git(lock["parser"], [entry for entry in lock["dependencies"] if entry["name"] != "reflaxe"])
         for dependency in lock["dependencies"]:
             if dependency["sourceKind"] == "haxelib":
                 verify_haxelib(dependency)
