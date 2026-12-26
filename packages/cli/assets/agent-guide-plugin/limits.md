@@ -7,8 +7,6 @@
 - The HTML in a post's rendered content.
 - Your rules in general, and how the plugin looks and works. Only `wphx dev` shows that.
 
-**Name each escape hatch in your report or pull request, with its reason**: every new `Public` route, `extern`, `WithoutPermissionCheck` call, `@:nullSafety(Off)` and declared hook.
-
 ## What WordPressHx cannot do yet
 
 If a task needs one of these, stop and say so. Do not invent an API or write PHP into `build/`. An extern may be a way; propose it first.

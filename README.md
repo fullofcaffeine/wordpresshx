@@ -86,7 +86,7 @@ We wrote one plugin both ways and counted what a language model reads:
 | **All code of the plugin, without comments** | **1,771** | **3,979** |
 | **All code, with its comments** | **2,947** | **5,035** |
 
-Your agent also reads the `AGENTS.md` of the project, about 1,200 tokens once per session, and a page of the guide for each kind of code that it writes, 374 to 1,516 tokens. All of it together is about 6,300 tokens. On a plugin this small, that pays back at the fourth full read, and the guide does not grow with your plugin. An agent on plain WordPress reads instructions too: WordPress's own [agent skills](https://github.com/WordPress/agent-skills) for the same kind of work are about 4,500 tokens, before their reference files. This is one small plugin and one tokenizer: [how we counted, and how to repeat it](benchmarks/README.md#what-a-language-model-reads).
+Your agent also reads the `AGENTS.md` of the project, about 1,200 tokens once per session, and a page of the guide for each kind of code that it writes, 329 to 1,516 tokens. All of it together is about 6,300 tokens. On a plugin this small, that pays back at the fourth full read, and the guide does not grow with your plugin. An agent on plain WordPress reads instructions too: WordPress's own [agent skills](https://github.com/WordPress/agent-skills) for the same kind of work are about 4,500 tokens, before their reference files. This is one small plugin and one tokenizer: [how we counted, and how to repeat it](benchmarks/README.md#what-a-language-model-reads).
 
 ## Why not plain WordPress?
 
