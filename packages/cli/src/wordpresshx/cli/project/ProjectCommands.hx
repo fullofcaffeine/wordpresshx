@@ -58,7 +58,10 @@ class ProjectCommands {
 		final dryRun = invocation.dryRun;
 		final mode = dryRun ? "dry-run" : "initial";
 		final buildId = (dryRun ? "dry-run/" : check ? "check/" : "build/") + context.fingerprint().substr(0, 16);
-		ProjectBuild.run(context, events, mode, buildId, CompilerRunner.typeProject, !check && !dryRun, dryRun, 1);
+		final publish = ProjectBuild.prepare(context, events, mode, buildId, CompilerRunner.typeProject, !check && !dryRun, dryRun, 1);
+		if (publish != null) {
+			publish();
+		}
 		return 0;
 	}
 

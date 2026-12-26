@@ -171,6 +171,16 @@ it must use an exact version. `wphx lock`, `wphx upgrade` and
 `wphx profile use`, which this ADR describes, do not exist yet, so the errors
 about a damaged lock say to restore it from version control.
 
+Amended 2026-12-25 (`wordpresshx-khj.1.163`): the browser code of a plugin may
+contain npm packages. `package.json` and `package-lock.json` are the only
+authority for them: a package counts when it is under `dependencies`, in the
+lock, and installed in that version in the project's `node_modules`. The build
+never installs one and never takes one that is only installed for the bundler.
+The exceptions to the license rule are in `package.json` too
+(`wphx.licenseExceptions`), beside the packages they are about and in a file
+that belongs to the author; an exception in `wordpress-hx.json` would need a
+new project lock, which no command can write.
+
 `build`, `check`, and `dev` consume an already installed exact graph and perform
 no implicit network resolution. Networked resolution belongs to explicit
 `new`, `init`, `lock`, or `upgrade` work, produces a reviewable lock diff, and

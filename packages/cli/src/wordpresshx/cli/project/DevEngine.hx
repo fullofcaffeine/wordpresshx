@@ -2,6 +2,7 @@ package wordpresshx.cli.project;
 
 import haxe.Exception;
 import haxe.Timer;
+import js.Node;
 import js.node.events.EventEmitter.Event;
 import wordpresshx.cli.CliEventStream;
 import wordpresshx.cli.CliFailure;
@@ -40,6 +41,9 @@ class DevEngine {
 	var debounce:Null<Timer>;
 	var building = false;
 	var shuttingDown = false;
+
+	/** Reports a build that waits to publish (`beforePublication`) as stopped by a signal; null at any other time. */
+	var stopBuild:Null<String->Void> = null;
 
 	/** Whether a Ctrl-C (or SIGTERM) during the shutdown ended it without waiting (`forceExit`). */
 	var forced = false;
@@ -84,6 +88,9 @@ class DevEngine {
 		build stands on the live generation (ProjectBuild.commentsOnly).
 	**/
 	var liveBlind:Null<String> = null;
+
+	/** `ProjectPackages.installed` when the last build began. */
+	var builtInstall:Null<String> = null;
 
 	public static function start(context:ProjectContext, invocation:CliInvocation, events:CliEventStream):Void {
 		if (active != null) {
@@ -143,11 +150,26 @@ class DevEngine {
 		building = true;
 		final attempt = context;
 		final buildId = nextBuildId();
-		try {
+		final failed = (failure:CliFailure) -> {
+			retain(attempt, buildId, "initial", failure);
+			activateWatcher(attempt, () -> {
+				finishAttempt(attempt);
+				if (Std.isOfType(failure, ServerTypingFailure)) {
+					checkTyping(attempt);
+				}
+			});
+		};
+		guarded(failed, () -> {
 			prepareServicePlan(attempt);
+			builtInstall = ProjectPackages.installed(attempt);
 			final blind = CommentBlindInputs.identity(attempt, PluginEditorBuild.exposedSdk());
-			final result = ProjectBuild.run(attempt, events, "initial", buildId, compiler.typeProject, true, false, generation + 1, true);
-			if (result != null) {
+			final publish = ProjectBuild.prepare(attempt, events, "initial", buildId, compiler.typeProject, true, false, generation + 1, true);
+			beforePublication(attempt, buildId, "initial", () -> guarded(failed, () -> {
+				final result = publish == null ? null : publish();
+				if (result == null) {
+					activateWatcher(attempt, () -> finishAttempt(attempt));
+					return;
+				}
 				generation++;
 				lastManifestDigest = result.manifestDigest;
 				liveBlind = result.commentBlind ? blind : null;
@@ -159,21 +181,37 @@ class DevEngine {
 						startQuality(attempt, buildId, result.deferredQuality);
 					});
 				});
-				return;
-			}
-		} catch (failure:ServerTypingFailure) {
-			retain(attempt, buildId, "initial", failure);
-			activateWatcher(attempt, () -> {
-				finishAttempt(attempt);
-				checkTyping(attempt);
-			});
-			return;
+			}));
+		});
+	}
+
+	/** Run a part of a build. `failed` gets its failure, or an internal one for an exception that is no `CliFailure`. */
+	static function guarded(failed:CliFailure->Void, part:Void->Void):Void {
+		try {
+			part();
 		} catch (failure:CliFailure) {
-			retain(attempt, buildId, "initial", failure);
+			failed(failure);
 		} catch (_:Exception) {
-			retain(attempt, buildId, "initial", internalFailure());
+			failed(internalFailure());
 		}
-		activateWatcher(attempt, () -> finishAttempt(attempt));
+	}
+
+	/**
+		Publish a build (`next`) after Node has run the handler of a Ctrl-C
+		that waits. The build blocks Node, so a signal that ended none of its
+		steps, because it came between two of them, is seen only now; then the
+		build is stopped (`shutdown`) and does not publish. Node reads signals
+		between two turns of its event loop, and the first of the two callbacks
+		may still run in the turn of the build.
+	**/
+	function beforePublication(attempt:ProjectContext, buildId:String, mode:String, next:Void->Void):Void {
+		stopBuild = signal -> retain(attempt, buildId, mode, new CompileInterrupted("the build", signal, "ownership-publish"));
+		Node.setImmediate(() -> Node.setImmediate(() -> {
+			if (!shuttingDown) {
+				stopBuild = null;
+				next();
+			}
+		}));
 	}
 
 	/**
@@ -265,7 +303,7 @@ class DevEngine {
 		final paths = effectivePaths.length == 0 ? observedPaths : effectivePaths;
 		emitChanges(paths);
 
-		if (attempt.fingerprint() == context.fingerprint()) {
+		if (attempt.fingerprint() == context.fingerprint() && !reinstalled(attempt)) {
 			context = attempt;
 			events.stageSkipped("watching", "filesystem event did not change the authenticated effective-input fingerprint", "rebuild");
 			building = false;
@@ -295,20 +333,28 @@ class DevEngine {
 	}
 
 	function rebuild(attempt:ProjectContext, buildId:String):Void {
-		final blindLive = liveBlind;
+		final blindLive = reinstalled(attempt) ? null : liveBlind;
+		builtInstall = ProjectPackages.installed(attempt);
 		// Until this build succeeds, the live generation stands for no inputs a later save could match.
 		liveBlind = null;
-		try {
+		final failed = (failure:CliFailure) -> {
+			retain(attempt, buildId, "rebuild", failure);
+			repeatQualityFailure(attempt, buildId);
+			finishAttempt(attempt);
+			if (Std.isOfType(failure, ServerTypingFailure)) {
+				checkTyping(attempt);
+			}
+		};
+		guarded(failed, () -> {
 			prepareServicePlan(attempt);
 			final blind = CommentBlindInputs.identity(attempt, PluginEditorBuild.exposedSdk());
 			final live = lastManifestDigest;
-			// Only the text of line comments changed since the live generation was built, unless that generation was replaced.
-			final skipped = blind != null
-				&& blind == blindLive
-				&& live != null ? ProjectBuild.commentsOnly(attempt, events, buildId, generation + 1, live, livePhpStage, pendingQuality) : null;
-			final result = skipped != null ? skipped : ProjectBuild.run(attempt, events, "rebuild", buildId, compiler.typeProject, true, false,
-				generation + 1, true);
-			if (result != null) {
+			final published = (result:Null<ProjectBuildResult>) -> {
+				if (result == null) {
+					repeatQualityFailure(attempt, buildId);
+					finishAttempt(attempt);
+					return;
+				}
 				generation++;
 				lastManifestDigest = result.manifestDigest;
 				liveBlind = result.commentBlind ? blind : null;
@@ -322,21 +368,18 @@ class DevEngine {
 					finishAttempt(attempt);
 					startQuality(attempt, buildId, result.deferredQuality);
 				});
+			};
+			// Only the text of line comments changed since the live generation was built, unless that generation was replaced.
+			final skipped = blind != null
+				&& blind == blindLive
+				&& live != null ? ProjectBuild.commentsOnly(attempt, events, buildId, generation + 1, live, livePhpStage, pendingQuality) : null;
+			if (skipped != null) {
+				published(skipped);
 				return;
 			}
-		} catch (failure:ServerTypingFailure) {
-			retain(attempt, buildId, "rebuild", failure);
-			repeatQualityFailure(attempt, buildId);
-			finishAttempt(attempt);
-			checkTyping(attempt);
-			return;
-		} catch (failure:CliFailure) {
-			retain(attempt, buildId, "rebuild", failure);
-		} catch (_:Exception) {
-			retain(attempt, buildId, "rebuild", internalFailure());
-		}
-		repeatQualityFailure(attempt, buildId);
-		finishAttempt(attempt);
+			final publish = ProjectBuild.prepare(attempt, events, "rebuild", buildId, compiler.typeProject, true, false, generation + 1, true);
+			beforePublication(attempt, buildId, "rebuild", () -> guarded(failed, () -> published(publish == null ? null : publish())));
+		});
 	}
 
 	/**
@@ -537,6 +580,9 @@ class DevEngine {
 				}
 			} else {
 				context = latest;
+				if (reinstalled(latest)) {
+					pending.set(ProjectPackages.INSTALL_RECORD, true);
+				}
 			}
 		} catch (_:Exception) {
 			// The inputs no longer resolve, so they changed during the build: build them as a change, so that flush reports the problem.
@@ -579,12 +625,21 @@ class DevEngine {
 					pending.set(path, true);
 				}
 				schedulePending();
+			} else if (reinstalled(latest)) {
+				pending.set(ProjectPackages.INSTALL_RECORD, true);
+				schedulePending();
 			}
 		} catch (failure:CliFailure) {
 			inputsBroken(failure.message);
 		} catch (_:Exception) {
 			inputsBroken(internalFailure().message);
 		}
+	}
+
+	/** Whether npm installed packages since the last build began; a first `npm install` or an `npm ci` changes no effective input. */
+	function reinstalled(attempt:ProjectContext):Bool {
+		final installed = ProjectPackages.installed(attempt);
+		return installed != null && installed != builtInstall;
 	}
 
 	/**
@@ -691,6 +746,11 @@ class DevEngine {
 			return;
 		}
 		shuttingDown = true;
+		final stop = stopBuild;
+		if (stop != null) {
+			stopBuild = null;
+			stop(signal);
+		}
 		if (debounce != null) {
 			debounce.stop();
 			debounce = null;

@@ -77,6 +77,8 @@ page.on("console", (entry) => {
 page.on("pageerror", (error) => pageErrors.push(error.message));
 
 await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+// WordPress moves the focus to the name 200 ms after the page has loaded: before that, the password could go into the name's field.
+await page.locator("#user_login:focus").waitFor();
 await page.locator("#user_login").fill("wordpresshx_admin");
 await page.locator("#user_pass").fill("wordpresshx-test-only");
 await Promise.all([
@@ -362,6 +364,9 @@ assert.equal(await stars.getByRole("button", { name: "5 items" }).getAttribute("
 // Back to the default count, which the stored comment leaves out; the server's markup follows it.
 await stars.getByRole("button", { name: "3 items" }).click();
 assert.equal(await countAttribute(), 3);
+// TitleMeter, a React component of an npm package in the bundle, keeps state with a hook: it uses the page's one React.
+await canvas.getByRole("button", { name: "Title length" }).click();
+await canvas.getByRole("button", { name: `${secondTitle.length} characters` }).waitFor({ state: "visible" });
 // The ToggleControl, with a label translated through @wordpress/i18n (wp-i18n, which only the
 // editor-plugin and data-store catalogs map).
 await canvas.getByLabel("Highlighted").click();

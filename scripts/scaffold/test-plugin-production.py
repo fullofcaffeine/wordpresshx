@@ -914,11 +914,15 @@ def expected_registrations(namespace: str) -> str:
     )
 
 
+def names_of(namespace: str) -> tuple[str, str]:
+    """The name and the slug of the plugin with this PHP namespace, which has a `_` after a word that PHP reserves."""
+    words = [word.removesuffix("_") for word in namespace.split("\\")]
+    return " ".join(words), "-".join(word.lower() for word in words)
+
+
 def expected_adapter_lines(namespace: str) -> list[str]:
     """Hand-written adapter lines: loose parameters, an exact type check (an Int may be its decimal string), then the typed call or a pass-through."""
-    words = namespace.split("\\")
-    name = " ".join(words)
-    slug = "-".join(word.lower() for word in words)
+    name, slug = names_of(namespace)
     escaped = namespace.replace("\\", "\\\\")
     title_args = "(string $title, int $postId)"
     return [
@@ -947,10 +951,10 @@ def expected_loose_calls() -> dict[str, object]:
     """
 
     def wrong(namespace: str, method: str, arguments: str) -> dict[str, str]:
-        words = namespace.split("\\")
+        name, slug = names_of(namespace)
         return {
             "function": namespace + "\\PrivateBridge::" + method,
-            "message": " ".join(words) + " (" + "-".join(word.lower() for word in words) + "): the_title passed arguments "
+            "message": f"{name} ({slug}): the_title passed arguments "
             f"that do not match {arguments}; {method} was skipped and the first argument was returned unchanged.",
             "version": "0.0.0",
         }
@@ -958,7 +962,7 @@ def expected_loose_calls() -> dict[str, object]:
     title_args = "(string $title, int $postId)"
     skipped_filter = [
         wrong("Typed\\News", "filterTitle", title_args),
-        wrong("Typed\\Pages", "filterTitle", title_args),
+        wrong("Typed\\Print_", "filterTitle", title_args),
     ]
     return {
         "oneArgument": {"title": "[[seed]]", "doingItWrong": skipped_filter},
@@ -967,7 +971,7 @@ def expected_loose_calls() -> dict[str, object]:
             "title": ":news1:pages1",
             "doingItWrong": [
                 wrong("Typed\\News", "bracketTitle", "(string $title)"),
-                wrong("Typed\\Pages", "bracketTitle", "(string $title)"),
+                wrong("Typed\\Print_", "bracketTitle", "(string $title)"),
             ],
         },
     }
@@ -1606,24 +1610,25 @@ def exercise_private_runtime(
     assert ownership["payload"]["reason"] == "no-op"
     assert output_snapshot(first) == first_replay
 
+    # PHP reserves `print`. So the PHP namespace gets a `_`, and Haxe puts the package typed.print in typed\print_hx.
     third_plan = runtime.scaffold(
-        ["new", "plugin", "typed-pages", "--project", str(third_parent)]
+        ["new", "plugin", "typed-print", "--project", str(third_parent)]
     )
-    third = third_parent / "typed-pages"
-    third_source = third / "src/typed/pages/Site.hx"
+    third = third_parent / "typed-print"
+    third_source = third / "src/typed/print/Site.hx"
     third_source.write_text(ordered_site_source(third_source.read_text(), "pages", *DECLARED_ORDER))
     runtime.command(third, "build")
     assert_php_quality_report(
         runtime,
         third,
-        third / "build/wordpress/typed-pages",
+        third / "build/wordpress/typed-print",
         public_php_files=6,
         private_php_files=16,
         classmap_entries=14,
     )
 
     first_plugin = first / "build/wordpress/typed-news"
-    third_plugin = third / "build/wordpress/typed-pages"
+    third_plugin = third / "build/wordpress/typed-print"
     first_emission = json.loads(
         (first / "build/wordpress/.wphx/plugin-emission.json").read_text()
     )
@@ -1639,7 +1644,7 @@ def exercise_private_runtime(
     assert first_runtime["privatePhpFileCount"] == 16
     assert first_runtime["privatePhpBytes"] < 163_840
     assert first_runtime["stockFrontPackaged"] is False
-    for slug, value in (("typed-news", first_runtime), ("typed-pages", third_runtime)):
+    for slug, value in (("typed-news", first_runtime), ("typed-print", third_runtime)):
         prefix, digest = expected_private_prefix(slug)
         assert value["prefix"] == prefix
         assert value["derivationSha256"] == digest
@@ -1684,7 +1689,7 @@ def exercise_private_runtime(
             path.stat().st_size for path in files if path.suffix == ".php"
         ) < 409_600
         bridge = (plugin / "includes/PrivateBridge.php").read_text()
-        namespace, marker = ("Typed\\News", "news") if project == first else ("Typed\\Pages", "pages")
+        namespace, marker = ("Typed\\News", "news") if project == first else ("Typed\\Print_", "pages")
         for line in expected_adapter_lines(namespace):
             assert line in bridge.splitlines(), line
         assert (plugin / "includes/register-adapters.php").read_text() == expected_registrations(
@@ -1715,9 +1720,9 @@ def exercise_private_runtime(
     ) + expected_order_registrations("Typed\\News", "news", SWAPPED_ORDER)
 
     first_bridge = "Typed\\News\\PrivateBridge"
-    third_bridge = "Typed\\Pages\\PrivateBridge"
+    third_bridge = "Typed\\Print_\\PrivateBridge"
     assert first_runtime["privateClasses"] == [first_runtime["prefix"].replace(".", "\\") + "\\typed\\news\\Site"]
-    assert third_runtime["privateClasses"] == [third_runtime["prefix"].replace(".", "\\") + "\\typed\\pages\\Site"]
+    assert third_runtime["privateClasses"] == [third_runtime["prefix"].replace(".", "\\") + "\\typed\\print_hx\\Site"]
     first_private = first_runtime["privateClasses"][0]
     third_private = third_runtime["privateClasses"][0]
     # Outside WordPress the stub never fires init, so each filterTitle sees initCalls == 0.
@@ -1731,14 +1736,14 @@ def exercise_private_runtime(
         "seed:news0:pages0",
     )
     # In WordPress, priority 5 runs before the default priority 10, and plugins
-    # load in alphabetical order (typed-news, then typed-pages). init fires once
+    # load in alphabetical order (typed-news, then typed-print). init fires once
     # before the probe applies the_title. So: [seed] -> [[seed]] -> ...:news1 -> ...:pages1.
     # Removing typed-news' bracketTitle at its exact priority leaves one pair of brackets.
     expected_title = "[[seed]]:news1:pages1"
     expected_after_removal = "[seed]:news1:pages1"
     # WordPress runs the callbacks of one priority in the order add_filter
     # added them, which is the order of the hooks list. Each appends its color.
-    # Only typed-news is swapped; typed-pages keeps its order.
+    # Only typed-news is swapped; typed-print keeps its order.
     expected_order = {
         "declared": {"typed_news_order": "red;blue;", "typed_pages_order": "red;blue;"},
         "swapped": {"typed_news_order": "blue;red;", "typed_pages_order": "red;blue;"},
@@ -1753,8 +1758,8 @@ def exercise_private_runtime(
             first_bridge,
             first_private,
             str(third_plugin),
-            "typed-pages",
-            "Typed\\Pages\\Bootstrap",
+            "typed-print",
+            "Typed\\Print_\\Bootstrap",
             third_bridge,
             third_private,
             expected_title,

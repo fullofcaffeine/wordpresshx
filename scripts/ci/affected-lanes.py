@@ -140,6 +140,8 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # The lane of the block editor's panels for typed post meta runs in the plugins-supports job.
     (("scripts/scaffold/test-plugin-meta-panel.py", "scripts/scaffold/plugin-meta-panel-*"), ("plugins-supports",)),
     (("scripts/scaffold/test-theme.py", "scripts/scaffold/theme-*"), ("scaffold-theme",)),
+    # The theme job also runs the npm package test.
+    (("scripts/scaffold/test-npm-packages.py",), ("scaffold-theme",)),
     # The scaffold lane runs it, and test-theme.py takes its URLs to WordPress and Chromium.
     (("scripts/scaffold/test-theme-url-rule.py",), ("scaffold", "scaffold-theme")),
     # packages/cli/scripts/build.sh runs it, so every lane that builds wphx does.
@@ -190,19 +192,19 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("packages/cli/test/plugin-block-supports/**",), ("scaffold", "plugins-supports")),
     (("packages/cli/test/plugin-meta-panel/**",), ("scaffold", "plugins-supports")),
     (("packages/cli/test/theme/**",), ("scaffold", "project-api", "scaffold-theme")),
+    (("packages/cli/test/npm-packages/**",), ("scaffold", "scaffold-theme")),
     (
         (
             "packages/cli/test/browser-source-correlation/**",
             "packages/cli/test/comment-blind/**",
             "packages/cli/test/deflate/**",
             "packages/cli/test/digests/**",
-            "packages/cli/test/haxe-report/**",
             "packages/cli/test/line-comments/**",
             "packages/cli/test/php-namespace/**",
             "packages/cli/test/plugin-generations/**",
             "packages/cli/test/supported-toolchain/**",
         ),
-        ("cli",),
+        ("cli-foundation",),
     ),
     # wphx's checks in packages/cli/scripts. build.sh, test-warm-server.py
     # (which most dev checks and test-plugin-production.py import) and the
@@ -226,17 +228,23 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples", "current-wordpress", "plugin-costs")),
     (
         (
-            "packages/cli/scripts/test.sh",
             "packages/cli/scripts/test-wphx-test.py",
             "packages/cli/scripts/test-php-quality-reuse.py",
             "packages/cli/scripts/test-diagnostic-positions.py",
+            "packages/cli/test/haxe-report/**",
+        ),
+        ("cli",),
+    ),
+    (
+        (
+            "packages/cli/scripts/test.sh",
             "packages/cli/scripts/test-dev-plugin-generations.py",
             "packages/cli/scripts/*browser-source-correlation*",
             "packages/cli/scripts/create-browser-trace-mutations.py",
             "packages/cli/scripts/check-ownership-haxe.sh",
             "packages/cli/scripts/check-project-haxe.sh",
         ),
-        ("cli",),
+        ("cli-foundation",),
     ),
     # test-dev-bundle-reuse.py, whose two parts have a lane each, copies the example with it.
     (("packages/cli/scripts/test-warm-editor.py",), ("editor-dev", "dev-bundle-1", "dev-bundle-2")),
@@ -304,7 +312,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("examples/first-vertical/**",), (*RECIPE_CARDS, "plugin-costs")),
     (("examples/editor-sidebar/**", "examples/todo-data-store-lab/**"), ("examples", "editor-dev")),
     # The Gutenberg package's checks.
-    (("packages/gutenberg/scripts/package-source-correlation.py",), ("cli", "wordpress-runtime")),
+    (("packages/gutenberg/scripts/package-source-correlation.py",), ("cli-foundation", "wordpress-runtime")),
     (
         (
             "packages/gutenberg/scripts/test.sh",
@@ -382,7 +390,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
             "scripts/dev-loop/**",
             "scripts/project-cli/test-production.*",
         ),
-        ("cli",),
+        ("cli-foundation",),
     ),
     (("scripts/determinism/**",), ("scaffold",)),
     # The checks of these lanes scan the ZIPs they build for secrets.

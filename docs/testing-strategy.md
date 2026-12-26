@@ -335,7 +335,7 @@ a 15-minute timeout; on a slow runner each should still finish in about 11
 minutes. Each check runs once, in one lane. Eleven lanes share
 `scripts/scaffold/test-production.sh`, which takes lane names (`checks`,
 `api-content`, `agents`, `editor`, `core`, `rest`, `blocks`, `nested`, `supports`,
-`panel`, `settings`, `admin`, `markup`, `content`, `queries`, `theme`; no name runs
+`panel`, `settings`, `admin`, `markup`, `content`, `queries`, `theme`, `npm`; no name runs
 all of them) and prints the setup time and each lane's time. `haxe
 (scaffold)` runs `checks queries`: the checks include the `hooks` part of
 `packages/cli/scripts/test-project-api.py` (hooks, REST routes, settings,
@@ -355,10 +355,11 @@ their own, `haxe (plugins-supports)` runs `supports panel`, typed block
 supports and block styles and the block editor's panels for typed post meta,
 `haxe (project-api)` runs `api-content`, the `content` part of
 `test-project-api.py` (blocks, the editor, markup, themes, templates, post
-types, reads and translations), and `haxe (scaffold-theme)` runs `theme`, the
-classic theme written in Haxe, in WordPress 7.0 and Chromium, with a 13-minute
-step timeout. The two shared one lane until they ran into that timeout on a
-slow runner. The theme lane also
+types, reads and translations), and `haxe (scaffold-theme)` runs `theme npm`:
+the classic theme written in Haxe, in WordPress 7.0 and Chromium, then npm
+packages in the browser code of a plugin (`scripts/scaffold/test-npm-packages.py`,
+without WordPress), with a 13-minute step timeout. `theme` and `api-content`
+shared one lane until they ran into that timeout on a slow runner. The theme lane also
 requests each PHP file of the built themes by its own URL, and shows that a
 copy without the `ABSPATH` lines fails that check. The `queries`,
 `markup` and `content` lanes ran with `blocks` and with `rest settings` until
@@ -396,7 +397,9 @@ runs the HXX, browser profile and React checks. The `block.json`, static block
 and i18n scripts of `packages/gutenberg` run once, in the `wordpress-runtime`
 job: their compile checks first, then WordPress 7.0. `--skip-wordpress` leaves
 out only the WordPress part, for a local run (wordpresshx-k7g1).
-That job also has a 15-minute timeout. The static block script compiles its
+That job runs in two parts at the same time, `server` and `editor`, each with a
+15-minute timeout; as one job it once reached that limit on a slow runner
+(wordpresshx-340i). The static block script compiles its
 refused fixtures at the same time, one for each processor; the two scripts of
 `compiler/wordpress` that use several databases start a site for each at the
 same time; and the scripts that bundle in the pinned Node container share one
@@ -418,7 +421,7 @@ The `cross-platform` jobs build `wphx` and Recipe Cards on ubuntu-24.04
 and on macos-15-intel (both x86_64), the macOS one in another time zone and
 locale, and `cross-platform (compare)` requires every file of `build/` and
 `dist/` to have the same bytes (`scripts/examples/test-cross-platform-build.py`).
-The `haxe (cli)` job checks the ZIP's compressor on hard cases, with zlib and
+The `haxe (cli-foundation)` job checks the ZIP's compressor on hard cases, with zlib and
 Python as the readers (`packages/cli/test/deflate`).
 
 The `plugin-costs` job builds the benchmark's own copy of Recipe Cards
