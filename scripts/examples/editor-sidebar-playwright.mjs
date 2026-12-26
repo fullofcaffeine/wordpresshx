@@ -49,6 +49,8 @@ watch(page);
 
 async function login(user = "wordpresshx_admin", password = "wordpresshx-test-only") {
   await page.goto(`${baseUrl}/wp-login.php`, { waitUntil: "domcontentloaded" });
+  // WordPress moves the focus to the name 200 ms after the page has loaded: before that, the password could go into the name's field.
+  await page.locator("#user_login:focus").waitFor();
   await page.locator("#user_login").fill(user);
   await page.locator("#user_pass").fill(password);
   // Wait for the redirect to wp-admin, not for the dashboard's load event, which can take longer
