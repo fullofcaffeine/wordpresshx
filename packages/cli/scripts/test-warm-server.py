@@ -495,6 +495,11 @@ class Session:
             raise SystemExit("the stdout of wphx dev was still open 60 s after it exited: a process it started holds it")
 
 
+def source_maps(project: Path) -> dict[str, bytes]:
+    """The source maps of a plugin's scripts, which `wphx trace` reads; a plugin without scripts has none."""
+    return {str(path.relative_to(project)): path.read_bytes() for path in project.glob("dist/*-source-maps/**/*.map")}
+
+
 def without_quality_gate(manifest: dict[str, object]) -> dict[str, object]:
     """An ownership manifest without the PHP quality gate's validator, report entry and validator ids, and without the
     two digests computed over them, which is all that may differ when wphx dev ran the gate after publishing."""
@@ -698,6 +703,8 @@ class Checks:
         compared = subprocess.run(["cmp", str(self.dev / archive), str(self.cold / archive)], text=True, capture_output=True, check=False)
         if compared.returncode != 0:
             problems.append("cmp of the ZIPs: " + (compared.stdout + compared.stderr).strip())
+        if source_maps(self.dev) != source_maps(self.cold):
+            problems.append("the source maps beside the ZIPs differ")
         return problems
 
     def wait_for_typing_check(self, start: int) -> list[str]:

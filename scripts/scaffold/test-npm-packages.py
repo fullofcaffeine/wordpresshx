@@ -21,6 +21,10 @@ registry. The test checks:
 - that the block works with one React: Node runs `editor.js` with one real
   React as `window.React` and renders the edit view, whose component from the
   package keeps state with a hook;
+- the source map beside the ZIP: `wphx trace` leads from real errors of the
+  minified script, which Node runs, to the line in Haxe, in the project's
+  TypeScript and in the npm package, and Node's own reader of source maps
+  finds the same lines (check_traces);
 - each mistake in CASES: its code, the line it is reported at, what it says
   and the fix it names, that a failed build changes no output, and for some
   that the project builds after the fix;
@@ -39,6 +43,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -101,7 +106,8 @@ def packages(archives: Path) -> dict[str, dict[str, str]]:
         # CommonJS, in JavaScript that a package may ship, with no licence file.
         "chart-scale": {
             "package.json": manifest("chart-scale", "2.0.1", "(ISC OR GPL-3.0-only)", author="Ada Scale <ada@example.com>"),
-            "index.js": 'module.exports = (values) => values.map((value) => "chart-scale:" + value);\n',
+            # A name with a letter that is not ASCII, which the source map holds.
+            "index.js": 'module.exports = (values) =>\n  values.map((größe) => "chart-scale:" + größe);\n',
         },
         "closed-gauge": {
             "package.json": manifest("closed-gauge", "1.0.0", "UNLICENSED", type="module", sideEffects=False),
@@ -210,6 +216,99 @@ def check_runs(project: Path, environment: dict[str, str]) -> None:
         '<div class="shop-charts-chart"><figure class="chart-kit-marker" aria-label="Sales">chart-scale:3 chart-scale:5</figure>'
         "<p>tone-names:calm</p></div>\n"
     ), result.stdout
+
+
+def source_maps(project: Path) -> dict[str, bytes]:
+    folder = project / f"dist/{SLUG}-source-maps"
+    return {str(path.relative_to(folder)): path.read_bytes() for path in sorted(folder.rglob("*")) if path.is_file()}
+
+
+def place(project: Path, file: str, text: str) -> str:
+    """Where `text` is in a file, as `line:column`, both from 1; read from the file, not from a map."""
+    before, found, _ = (project / file).read_text().partition(text)
+    assert found, (file, text)
+    return f"{before.count(chr(10)) + 1}:{len(before) - before.rfind(chr(10))}"
+
+
+def check_traces(runtime: Runtime, project: Path) -> None:
+    script = project / PLUGIN / "editor/editor.js"
+    maps = source_maps(project)
+    assert list(maps) == ["editor/editor.js.map"], list(maps)
+    text = maps["editor/editor.js.map"].decode()
+    about = json.loads(text)
+    for private in (str(project), project.parent.name, str(Path.home()), tempfile.gettempdir(), "wordpresshx-editor-", "sourcesContent"):
+        assert private not in text, private
+    # The plugin neither has the maps nor names them.
+    with zipfile.ZipFile(project / f"dist/{SLUG}.zip") as archive:
+        assert not [name for name in archive.namelist() if name.endswith(".map")]
+    assert not list((project / PLUGIN).rglob("*.map")) and "sourceMappingURL" not in script.read_text()
+
+    version = about["x_wordpresshx"]["version"]
+    assert f"'version' => '{version}'" in (project / PLUGIN / "editor/editor.asset.php").read_text()
+    address = f"http://localhost:8080/wp-content/plugins/{SLUG}/editor/editor.js?ver={version}"
+    result = subprocess.run(
+        ["node", str(FIXTURE / "throw-errors.cjs"), str(script), address, str(ROOT / "packages/gutenberg/build-tooling")],
+        env=runtime.environment, text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    stacks = json.loads(result.stdout)
+    stack = project.parent / "stack.txt"
+
+    def trace(error: str, expected: int = 0, *options: str) -> str:
+        stack.write_text(error)
+        ran = runtime.invoke(["trace", str(stack), *(options or ("--project", str(project)))], expected)
+        return ran.stdout + ran.stderr
+
+    view = f"{VIEWS}:{place(project, VIEWS, 'props.attributes.label} />')}"
+    component = f"{TONE}:{place(project, TONE, 'tone }: {')}"
+    haxe = trace(stacks["haxe"])
+    assert f"=> {view}\n" in haxe and haxe.endswith(f"\nFirst place in your code: {view}\n"), (view, haxe)
+    # The stack itself stays as it was, line by line.
+    assert [line for line in haxe.splitlines() if "=> " not in line][:-2] == stacks["haxe"].splitlines(), haxe
+    typescript = trace(stacks["typescript"])
+    assert typescript.endswith(f"\nFirst place in your code: {component}\n"), (component, typescript)
+    package = trace(stacks["package"])
+    called = place(project, KIT_SOURCE, "scale(values)")
+    for line in ("=> chart-scale/index.js:2:", f"=> chart-kit/Sparkline.js:{called.split(':')[0]}:"):
+        assert line in package, (line, package)
+    assert "(npm package)\n" in package and "No line of this stack is in your code" in package, package
+
+    # Node reads the map too, as a browser's developer tools do.
+    line, column = re.search(r"editor\.js\?ver=\w+:(\d+):(\d+)", stacks["haxe"]).groups()
+    entry = subprocess.run(
+        ["node", "-e", "const { SourceMap } = require('node:module'); const [map, line, column] = process.argv.slice(1);"
+         "const entry = new SourceMap(JSON.parse(require('node:fs').readFileSync(map))).findEntry(line - 1, column - 1);"
+         "console.log(`${entry.originalSource}:${entry.originalLine + 1}:${entry.originalColumn + 1}`)",
+         str(project / f"dist/{SLUG}-source-maps/editor/editor.js.map"), line, column],
+        env=runtime.environment, text=True, capture_output=True, check=True,
+    )
+    assert entry.stdout == f"wphx://{SLUG}/{view}\n", entry.stdout
+
+    # Firefox and Safari write a stack in another form.
+    assert trace(f"edit@{address}:{line}:{column}\n@{address}:{line}:{column}\n").count(f"\n=> {view}\n") == 2
+    # Outside a project, with the maps of a build that someone kept.
+    assert view in trace(stacks["haxe"], 0, "--maps", str(project / f"dist/{SLUG}-source-maps"))
+    # A site can rename the plugin's folder; the version is still the script's.
+    assert view in trace(stacks["haxe"].replace(f"/{SLUG}/", f"/{SLUG}-1/"))
+    # Another plugin's script of the same name, and a stack without places.
+    other = trace(stacks["haxe"].replace(f"/{SLUG}/", "/another-plugin/").replace(version, "0" * 20))
+    assert f"No line of this stack is in a script of {SLUG}." in other and "=>" not in other, other
+    assert "it has no address with a line and a column" in trace("TypeError: no\n")
+    # The version in the address tells whether the site runs this build.
+    assert "has no `ver=`" in trace(stacks["haxe"].replace(f"?ver={version}", ""))
+    stale = trace(stacks["haxe"].replace(version, "0" * 20), 3)
+    assert view not in stale and "WPHX1301" in stale and f"(version {'0' * 20})" in stale and "--maps <folder>" in stale, stale
+    assert "WPHX1302" in trace("\n", 2)
+    # A line that moved since the build.
+    source = (project / VIEWS).read_text()
+    (project / VIEWS).write_text("// another line\n" + source)
+    moved = trace(stacks["haxe"])
+    (project / VIEWS).write_text(source)
+    assert view in moved and f"{VIEWS} has changed since the last build" in moved, moved
+    # Before the first build there is nothing to read.
+    (project / "dist").rename(project / "elsewhere")
+    assert "WPHX1300" in trace(stacks["haxe"], 3)
+    (project / "elsewhere").rename(project / "dist")
 
 
 VIEWS = "src/shop/charts/editor/ChartViews.hx"
@@ -501,6 +600,24 @@ def check_other_scripts(runtime: Runtime, built: Path, evidence: Path) -> None:
     })
     build(runtime, project)
     check_shipped(project)
+    # The same names from another folder, with another depth of paths, and a map for each script.
+    maps = source_maps(project)
+    assert list(maps) == ["editor/editor.js.map", "editor/extensions.js.map", "view/view.js.map"], list(maps)
+    names = {source for text in maps.values() for source in json.loads(text)["sources"]}
+    assert {f"wphx://{SLUG}/{VIEWS}", f"wphx://{SLUG}/{TONE}", "wphx://_packages/tone-names/index.js"} <= names, names
+    # One stack through two scripts: each line is looked up in the map of its own script.
+    lines = []
+    for name, text in (("view/view.js", '"loud"'), ("editor/extensions.js", '"Panel"')):
+        code = (project / PLUGIN / name).read_text()
+        version = json.loads(maps[f"{name}.map"])["x_wordpresshx"]["version"]
+        line, column = code[: code.index(text)].count("\n") + 1, code.index(text) - code.rfind("\n", 0, code.index(text))
+        lines.append(f"    at http://localhost/wp-content/plugins/{SLUG}/{name}?ver={version}:{line}:{column}\n")
+    stack = evidence / "two-scripts.txt"
+    stack.write_text("Error\n" + "".join(lines))
+    traced = runtime.invoke(["trace", str(stack), "--project", str(project)]).stdout
+    view, panel = (place(project, VIEWS, text).split(":")[0] for text in ('"loud"', '"Panel"'))
+    assert re.findall(rf"=> {VIEWS}:(\d+):", traced) == [view, panel], (view, panel, traced)
+    assert not [name for name in names if not re.match(rf"wphx://(?:{SLUG}/src|_packages|_sdk)/[A-Za-z]", name) or ".." in name], names
     view, panel = ((project / PLUGIN / name).read_text() for name in ("view/view.js", "editor/extensions.js"))
     assert "tone-names:" in view and "chart-kit-marker" not in view, view
     assert "chart-kit-marker" in panel and "chart-scale:" in panel, panel
@@ -692,7 +809,8 @@ def check_dev(runtime: Runtime, built: Path, evidence: Path) -> None:
         stop.set()
         beside.join()
         session.stop()
-    cold = evidence / "cold"
+    # In a deeper folder: no path of the computer is in what a build writes.
+    cold = evidence / "another/folder/cold"
     shutil.copytree(project, cold, symlinks=True, ignore=shutil.ignore_patterns("build", "dist"))
     build(runtime, cold)
     warm_files, cold_files = (
@@ -700,6 +818,7 @@ def check_dev(runtime: Runtime, built: Path, evidence: Path) -> None:
         for place in (project, cold)
     )
     assert f"{PLUGIN}/{LICENSES}" in cold_files and warm_files == cold_files, "wphx dev published another plugin than wphx build writes"
+    assert source_maps(cold) and source_maps(project) == source_maps(cold), "wphx dev published other source maps than wphx build writes"
 
 
 def run(runtime_root: Path, entry: str) -> dict[str, object]:
@@ -713,6 +832,7 @@ def run(runtime_root: Path, entry: str) -> dict[str, object]:
         build(runtime, project)
         check_shipped(project)
         check_runs(project, environment)
+        check_traces(runtime, project)
         # At most three at once: each is a Haxe compile, TypeScript and webpack.
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
             checks = {

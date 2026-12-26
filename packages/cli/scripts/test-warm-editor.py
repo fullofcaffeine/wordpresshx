@@ -620,6 +620,9 @@ class DevChecks:
         archive = subprocess.run(["cmp", str(self.dev / ZIP), str(self.cold / ZIP)], text=True, capture_output=True, check=False)
         if archive.returncode != 0:
             problems.append("cmp of the ZIPs: " + (archive.stdout + archive.stderr).strip())
+        maps = self.warm_server.source_maps(self.cold)
+        if not maps or self.warm_server.source_maps(self.dev) != maps:
+            problems.append("the source maps beside the ZIPs differ")
         return problems
 
     @staticmethod

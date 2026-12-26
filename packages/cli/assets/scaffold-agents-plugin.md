@@ -10,6 +10,7 @@ This WordPress plugin is written in Haxe with WordPressHx. `wphx` ({{VERSION}}, 
 4. Run `wphx test` when you changed plain logic. It runs `test/**/*Test.hx` without WordPress.
 5. Run `wphx build` when the task is done. It writes `dist/{{SLUG}}.zip`.
 6. Run `wphx dev` to try the plugin in a local WordPress. It needs Docker, prints the address and the admin password, and rebuilds on each save until you stop it, so start it in the background.
+7. A JavaScript error in the browser names a place in the minified script. Save the error with its stack in a file and run `wphx trace <file>`: it shows the Haxe line.
 
 `wphx check --json` prints one JSON object per line. An error has `"event": "diagnostic"`; its `payload.diagnostic` has these fields:
 
