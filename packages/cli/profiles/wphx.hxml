@@ -9,6 +9,13 @@
 -resource assets/rest-client.d.ts@wordpresshx-rest-client-types
 -resource assets/scaffold-agents-plugin.md@wordpresshx-agents-plugin
 -resource assets/scaffold-agents-theme.md@wordpresshx-agents-theme
+-resource assets/agent-guide-plugin/blocks.md@wordpresshx-agent-guide/plugin/blocks.md
+-resource assets/agent-guide-plugin/data.md@wordpresshx-agent-guide/plugin/data.md
+-resource assets/agent-guide-plugin/declaration.md@wordpresshx-agent-guide/plugin/declaration.md
+-resource assets/agent-guide-plugin/haxe.md@wordpresshx-agent-guide/plugin/haxe.md
+-resource assets/agent-guide-plugin/limits.md@wordpresshx-agent-guide/plugin/limits.md
+-resource assets/agent-guide-plugin/markup.md@wordpresshx-agent-guide/plugin/markup.md
+-resource assets/agent-guide-plugin/server.md@wordpresshx-agent-guide/plugin/server.md
 -resource ../../LICENSE@wordpresshx-license/gpl-2.0
 -resource assets/licenses/haxe-standard-library.txt@wordpresshx-license/haxe-standard-library
 -resource ../../LICENSES/evidence/licenses/genes-ts-2.7.1-LICENSE@wordpresshx-license/genes
