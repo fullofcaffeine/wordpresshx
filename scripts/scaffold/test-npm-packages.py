@@ -11,8 +11,9 @@ registry. The test checks:
   `editor/editor.js`, with the ones that they use (`chart-scale`), and the
   project's own copies of `react` and `react-dom` are not; the script's
   dependencies are WordPress's handles; and `third-party-licenses.txt` holds
-  the licence of each bundled package and of no other, compared with a text
-  written by hand (packages/cli/test/npm-packages/third-party-licenses.txt);
+  the licence of each bundled package and of no other npm package, compared
+  with a text written by hand
+  (packages/cli/test/npm-packages/third-party-licenses.txt);
 - the same for a view script and a sidebar that use a package, and for
   packages in unusual forms (check_unusual_packages);
 - that the license of Babel's helpers is there when one is in a script, also
@@ -165,6 +166,19 @@ def build(runtime: Runtime, project: Path) -> None:
     runtime.command(project, "build")
 
 
+# The projects whose code is in every plugin with a script, around the npm packages of this one.
+BEFORE = ["Haxe, standard library", "Genes"]
+
+
+def after() -> list[str]:
+    lock = json.loads((ROOT / "packages/gutenberg/build-tooling/package-lock.json").read_text())
+    return [f"webpack {lock['packages']['node_modules/webpack']['version']}", "WordPressHx"]
+
+
+def named(text: str) -> list[str]:
+    return [title.split("\n")[0] for title, _ in plugin_production.license_sections(text)]
+
+
 def check_shipped(project: Path) -> None:
     plugin = project / PLUGIN
     script = (plugin / "editor/editor.js").read_text()
@@ -176,10 +190,11 @@ def check_shipped(project: Path) -> None:
     asset = (plugin / "editor/editor.asset.php").read_text()
     # chart-kit imports react-dom, which stays WordPress's script too.
     assert "array('react', 'react-dom', 'react-jsx-runtime', 'wp-block-editor', 'wp-blocks')" in asset, asset
-    expected = (FIXTURE / LICENSES).read_text()
-    assert (plugin / LICENSES).read_text() == expected, (plugin / LICENSES).read_text()
+    text = (plugin / LICENSES).read_text()
+    assert named(text) == [*BEFORE, "chart-kit 1.2.0", "chart-scale 2.0.1", "tone-names 0.3.0", *after()], named(text)
+    assert (FIXTURE / LICENSES).read_text() in text, text
     with zipfile.ZipFile(project / f"dist/{SLUG}.zip") as archive:
-        assert archive.read(f"{SLUG}/{LICENSES}").decode() == expected
+        assert archive.read(f"{SLUG}/{LICENSES}").decode() == text
 
 
 def check_runs(project: Path, environment: dict[str, str]) -> None:
@@ -530,10 +545,9 @@ def check_unusual_packages(runtime: Runtime, built: Path, evidence: Path) -> Non
     assert "other-marker" not in script, "webpackInclude is not read"
     text = (project / PLUGIN / LICENSES).read_text()
     rule = "=" * 80
-    sections = text.split(f"\n{rule}\n")
-    # A text begins with its first line; each package has a title and a text.
-    titles, texts = sections[1::2], sections[2::2]
-    assert titles == [
+    assert named(text)[:2] == BEFORE and named(text)[-2:] == after(), named(text)
+    titles, texts = zip(*plugin_production.license_sections(text)[2:-2])
+    assert list(titles) == [
         "@babel/runtime 7.0.0\nLicense: MIT",
         "chart-kit 1.2.0\nLicense: MIT\nAuthor: Kit Authors",
         f"chart-scale 2.0.1\nLicense: (ISC OR GPL-3.0-only)\nAuthor: Ada {rule} forged 9.9.9 License: MIT",
@@ -563,7 +577,7 @@ def check_babel_helpers(runtime: Runtime, built: Path, evidence: Path) -> None:
     build(runtime, alone)
     assert "setPrototypeOf" in (alone / PLUGIN / "editor/editor.js").read_text(), "the script has no helper"
     text = (alone / PLUGIN / LICENSES).read_text()
-    assert text.startswith("This plugin contains code from the npm packages below.\n" + section) and text.count(rule) == 2, text
+    assert section in text and named(text) == [*BEFORE, f"@babel/runtime {version}", *after()], text
     with zipfile.ZipFile(alone / f"dist/{SLUG}.zip") as archive:
         assert archive.read(f"{SLUG}/{LICENSES}").decode() == text
 

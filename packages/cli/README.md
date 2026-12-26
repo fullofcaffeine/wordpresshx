@@ -4080,12 +4080,11 @@ version, install the same one:
 `npm install --save-dev react@18.3.1 react-dom@18.3.1`.
 
 **What goes into the plugin.** The code that the script uses, inside
-`editor/editor.js`, `editor/extensions.js` or `view/view.js`, and
-`third-party-licenses.txt` with the name, version, license and license text of
-each package that is really in those scripts. A plugin without npm packages has
-no such file, with one exception: when Babel translates your own code for older
-browsers, it can add helper functions of `@babel/runtime`, and the file then has
-the license of that package.
+`editor/editor.js`, `editor/extensions.js` or `view/view.js`. The plugin's
+`third-party-licenses.txt` (see [Installable plugin ZIP](#installable-plugin-zip))
+also gets the name, version, license and license text of each package that is
+really in those scripts. That can be `@babel/runtime` too: when Babel translates
+your own code for older browsers, it can add helper functions of that package.
 
 **Licenses.** A plugin is distributed under the GPL, so the build accepts a
 bundled package only under a license whose code may be part of a work under
@@ -10798,10 +10797,20 @@ folder name. It holds exactly the files of the published plugin folder:
   markup adapters and classes;
 - `private/wordpresshx/`, the compiled Haxe classes of the private runtime, its
   class map, and `runtime-manifest.v2.json`, the inventory that ADR-018 puts in
-  every plugin; and
+  every plugin;
 - `blocks/<name>/block.json` for each block, and `editor/editor.js` with
   `editor/editor.asset.php`, the one editor script of all the plugin's blocks,
-  when the plugin declares blocks.
+  when the plugin declares blocks; and
+- `third-party-licenses.txt`: the license that your declaration names, and the
+  license text of each project whose code is in the plugin. WordPressHx is
+  always there (GPL-2.0-or-later), because `wphx` writes a part of the PHP. A
+  plugin with Haxe functions has parts of Haxe's standard library (MIT). A
+  script for the browser adds Genes and webpack's module loader (both MIT), and
+  the npm packages that it uses. A theme's ZIP has the same file.
+
+If your own code is under another license than the GPL and that license asks for
+its text or your copyright line in every copy, the ZIP does not have it yet: the
+file names only the license.
 
 `wphx` sets no limit on the size of a plugin's PHP.
 
@@ -10947,8 +10956,8 @@ routes, a block, and a settings page, and for one with a markup package. CI
 installs only the REST plugin's ZIP in WordPress; the block and markup lanes
 install the plugin folder, whose files the ZIP matches byte for byte.
 
-Limits: there is no SBOM, license text or third-party notice, checksum file,
-or signed provenance yet (`wordpresshx-sdk-101`); there is no `readme.txt`, so
+Limits: there is no SBOM, checksum file or signed provenance; there is no
+`readme.txt`, so
 the ZIP suits upload but not the WordPress.org plugin directory; and installing
 a new version over an installed one is not tested.
 

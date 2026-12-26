@@ -164,6 +164,29 @@ def assert_public_plugin_permissions(plugin: Path) -> None:
         assert stat.S_IMODE(metadata.st_mode) == expected, path
 
 
+def license_sections(text: str) -> list[tuple[str, str]]:
+    """The projects that a plugin's or theme's license file names, in its order: the lines of the title, and the text."""
+    parts = text.split("\n" + "=" * 80 + "\n")
+    return list(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def assert_license_file(folder: Path, name: str, expected: dict[str, tuple[str, str]]) -> None:
+    """The file names the author's own license, and exactly the `expected` projects: the license, and how its text begins."""
+    text = (folder / "third-party-licenses.txt").read_text()
+    assert text.startswith(
+        f"{name}\nLicense: GPL-2.0-or-later\n\nIt contains code from the projects below, each under its own license.\n\n"
+    ), text[:300]
+    found = {}
+    for title, body in license_sections(text):
+        project, license, *_ = title.split("\n")
+        # An npm package has its version in the title; the lock file names it.
+        found[re.sub(r" \d+\.\d+\.\d+$", "", project)] = (license, body.strip())
+    assert list(found) == list(expected), list(found)
+    for project, (license, beginning) in expected.items():
+        assert found[project][0] == f"License: {license}" and found[project][1].startswith(beginning), (project, found[project][0], found[project][1][:200])
+    assert found["WordPressHx"][1] == (ROOT / "LICENSE").read_text().strip(), "the text of the GPL is not complete"
+
+
 def exact_environment() -> dict[str, str]:
     candidates: list[Path] = []
     configured = os.environ.get("WORDPRESSHX_EXACT_NODE_DIR")
@@ -1645,7 +1668,7 @@ def exercise_private_runtime(
         assert value["derivationSha256"] == digest
     assert first_runtime["prefix"] != third_runtime["prefix"]
 
-    expected_private_files = 23
+    expected_private_files = 24
     for project, plugin, emission in (
         (first, first_plugin, first_emission),
         (third, third_plugin, third_emission),
@@ -2788,6 +2811,10 @@ def run(runtime_root: Path) -> dict[str, object]:
             "typed-news.php",
         }
         assert {path.relative_to(plugin).as_posix() for path in plugin.rglob("*.php")} == expected_files
+        assert [path.name for path in plugin.rglob("*") if path.is_file() and path.suffix != ".php"] == ["third-party-licenses.txt"]
+        # A plugin without any Haxe function has only what wphx itself writes.
+        gpl = "GNU GENERAL PUBLIC LICENSE\n                       Version 2, June 1991\n"
+        assert_license_file(plugin, "Typed News", {"WordPressHx": ("GPL-2.0-or-later", gpl)})
         assert_public_plugin_permissions(plugin)
         assert_php_quality_report(
             runtime,

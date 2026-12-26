@@ -78,7 +78,18 @@ EXPECTED_FILES = (
     "editor/editor.js",
     "private/wordpresshx/classmap.php",
     "private/wordpresshx/runtime-manifest.v2.json",
+    "third-party-licenses.txt",
 )
+
+# Hand-written: the projects whose code is in the plugin besides the author's own, with the first words of each
+# license text. The private runtime and the markup classes have parts of Haxe's library, editor.js has parts of Genes
+# and webpack's module loader, and WordPressHx writes the adapters.
+EXPECTED_LICENSES = {
+    "Haxe, standard library": ("MIT", "The MIT License\n\nCopyright (C)2005-2016 Haxe Foundation\n"),
+    "Genes": ("MIT", "MIT License\n\nCopyright (c) 2019 Ben Merckx\n"),
+    "webpack": ("MIT", "Copyright JS Foundation and other contributors\n"),
+    "WordPressHx": ("GPL-2.0-or-later", "GNU GENERAL PUBLIC LICENSE\n                       Version 2, June 1991\n"),
+}
 
 # Hand-written from the block in Site.hx and the attributes class Recipe.hx;
 # every block.json of a plugin names the plugin's one editor script.
@@ -292,6 +303,7 @@ def build(cli: Path, scratch: Path) -> dict[str, object]:
     # The adapter builds a CardSettings object for Kitchen.card with new.
     assert runtime_directory + "recipe/cards/CardSettings.php" in runtime_classes, published
     assert sorted(set(published) - set(runtime_classes)) == sorted(EXPECTED_FILES), published
+    plugin_production.assert_license_file(plugin, "Recipe Cards", EXPECTED_LICENSES)
     plugin_production.assert_public_plugin_permissions(plugin)
     # The ZIP holds exactly the published folder, byte for byte, below one recipe-cards/ folder.
     entries = plugin_blocks.assert_package_holds(project, SLUG, published)
