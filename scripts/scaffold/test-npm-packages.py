@@ -23,7 +23,8 @@ registry. The test checks:
 - each mistake in CASES: its code, the line it is reported at, what it says
   and the fix it names, that a failed build changes no output, and for some
   that the project builds after the fix;
-- `wphx dev`: it uses its last bundle again when only an asset changed, makes
+- `wphx dev`: it uses its last bundle again when only an asset changed, also
+  while other programs make folders beside the project, makes
   another after `npm install` of another version, reports packages that are
   gone, and builds again when `npm ci` has brought them back, although that
   changes no file of the project. The plugin is then what `wphx build` writes.
@@ -41,6 +42,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import zipfile
 from dataclasses import dataclass, field
 from importlib import import_module
@@ -632,6 +634,15 @@ def check_dev(runtime: Runtime, built: Path, evidence: Path) -> None:
     project = evidence / "watched"
     shutil.copytree(built, project, symlinks=True)
     session = plugin_production.DevSession(runtime, project)
+    # Other programs make files and folders above a project at any time, as in a home folder. The bundle does not depend on them.
+    stop = threading.Event()
+
+    def make_folders() -> None:
+        while not stop.wait(0.2):
+            tempfile.mkdtemp(prefix="beside-", dir=evidence)
+
+    beside = threading.Thread(target=make_folders, daemon=True)
+    beside.start()
 
     def step(change: Callable[[], None], outcome: str, reason: str) -> None:
         """Make the change, and wait for the build that has this outcome; `reason` starts the reason of its bundle or is in its message."""
@@ -664,6 +675,8 @@ def check_dev(runtime: Runtime, built: Path, evidence: Path) -> None:
         assert "chart-kit-newer" in published()
         step(lambda: npm(["ci", *INSTALL_OPTIONS], project, runtime.environment), "build-published", "bundled editor/editor.js")
     finally:
+        stop.set()
+        beside.join()
         session.stop()
     cold = evidence / "cold"
     shutil.copytree(project, cold, symlinks=True, ignore=shutil.ignore_patterns("build", "dist"))
