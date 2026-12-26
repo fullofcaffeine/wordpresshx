@@ -13,7 +13,7 @@ import wordpresshx.plan.ThemePlan;
 **/
 class ThemeProjectBuild {
 	public static function finish(context:ProjectContext, plan:ThemePlan, events:CliEventStream, mode:String, buildId:String, publish:Bool, dryRun:Bool,
-			generation:Int, development:Bool):Null<ProjectBuildResult> {
+			generation:Int, development:Bool):Null<Void->ProjectBuildResult> {
 		final payload = () -> CliJson.object(["mode" => CliJson.text(mode), "buildId" => CliJson.text(buildId)]);
 		final reason = (text:String) -> CliJson.object([
 			"mode" => CliJson.text(mode),
@@ -61,24 +61,26 @@ class ThemeProjectBuild {
 			events.stageSkipped(ProjectBuild.STAGES[7], "check validates the complete theme generation without publication authority", mode);
 			return null;
 		}
-		events.stageStarted(ProjectBuild.STAGES[7], payload());
-		final publication = PluginBuildPublisher.publish(context, emission, quality);
-		PluginPhpQuality.remember(context, quality);
-		events.stageCompleted(ProjectBuild.STAGES[7], reason(publication.outcome));
-		events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
-			"mode" => CliJson.text(mode),
-			"buildId" => CliJson.text(buildId),
-			"fingerprint" => CliJson.text(context.fingerprint()),
-			"generation" => CliJson.number(generation),
-			"manifestDigest" => CliJson.text(publication.manifestDigest)
-		]));
-		return {
-			manifestDigest: publication.manifestDigest,
-			outcome: publication.outcome,
-			reload: true,
-			deferredQuality: null,
-			phpStage: PluginPhpQuality.stageIdentity(emission),
-			commentBlind: false
+		return () -> {
+			events.stageStarted(ProjectBuild.STAGES[7], payload());
+			final publication = PluginBuildPublisher.publish(context, emission, quality);
+			PluginPhpQuality.remember(context, quality);
+			events.stageCompleted(ProjectBuild.STAGES[7], reason(publication.outcome));
+			events.emit("build-published", ProjectBuild.STAGES[7], "passed", CliJson.object([
+				"mode" => CliJson.text(mode),
+				"buildId" => CliJson.text(buildId),
+				"fingerprint" => CliJson.text(context.fingerprint()),
+				"generation" => CliJson.number(generation),
+				"manifestDigest" => CliJson.text(publication.manifestDigest)
+			]));
+			return {
+				manifestDigest: publication.manifestDigest,
+				outcome: publication.outcome,
+				reload: true,
+				deferredQuality: null,
+				phpStage: PluginPhpQuality.stageIdentity(emission),
+				commentBlind: false
+			};
 		};
 	}
 
