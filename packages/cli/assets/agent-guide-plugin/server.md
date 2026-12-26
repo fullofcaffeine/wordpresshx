@@ -30,7 +30,7 @@ typedef TaskQuery = {
 	final ?topic:String;
 }
 
-/** The JSON body of POST /tasks. */
+/** POST /tasks */
 typedef NewTask = {
 	final title:String;
 	final ?due:String;
@@ -64,7 +64,7 @@ final class Tasks {
 	public static function add(body:NewTask):Null<TaskAnswer> {
 		return switch Posts.create(Task, {title: body.title, status: Draft, meta: {due: body.due}}) {
 			case Created(task): answer(task);
-			case Refused(_): null; // nothing was written; the client gets a 404
+			case Refused(_): null; // nothing was written: a 404
 			case Failed(_, _): null; // WordPress stopped, perhaps after a part
 		};
 	}
@@ -74,7 +74,7 @@ final class Tasks {
 		return [for (task in Posts.list(Task, {status: [Publish, Draft], meta: {done: false}})) row(task)];
 	}
 
-	/** Runs when the form of the admin page is sent. */
+	/** Takes the admin page's form. */
 	public static function reschedule(form:Reschedule):ActionResult {
 		return switch Posts.update(form.task, {meta: {due: form.due}}) {
 			case Updated(task):
@@ -123,7 +123,7 @@ final class Tasks {
 - Reads run as the current user: a visitor gets published posts only. Use the `WithoutPermissionCheck` variants only in code without a user, such as an import, or to store what a visitor sends, in a post type with `hiddenFromVisitors: true`.
 - `Posts.create`, `update`, `trash`, `restore` and `deletePermanently` check the user's rights and return an answer that you must use. An update keeps a field that is left out or null.
 - Other options of a list: `status` (one, or several: `[Draft, Pending]`; default `Publish`), `orderBy` (`Date`, `Modified`, `Title`, `MenuOrder`; default `Date`), `order` (default `Desc`), `ids` (keeps their order), `exclude`, `author`, `parent`, `search`. `perPage` is at most 100, default 10.
-- `post.title` is the stored title, before the filters of `the_title`. So such a filter may read posts, and your routes and loaders add their own decoration.
+- `post.title` is the stored title, before the filters of `the_title`. Such a filter may read posts; routes and loaders add their own decoration.
 - Also: `Posts.listAll`, `Posts.listWithTotal`, `Posts.renderedContent(post)`, `Terms.forPost(Topic, post)`, `SiteInfo.name()`.
 - `tr("...")` and `trn(count, "one", "many")` translate. The text must be a literal; `'...${name}...'` is one.
 
@@ -147,4 +147,4 @@ final class WordPressFunctions {
 }
 ```
 
-For a function or class of another plugin, also name the PHP file that declares it, by its path from the project root: `WordPress.plugin({externPhp: ["../old-shop/old-shop.php"], ...})`. `wphx` only reads the file, so that `wphx check` finds a misspelt or removed name (`WPHX3404`). The call is a PHP error where that plugin is not active.
+For another plugin's function or class, also give its PHP file: `externPhp: ["../old-shop/old-shop.php"]` in `Site.hx`. Then `wphx check` finds a misspelt or removed name. The call fails where that plugin is not active.

@@ -26,8 +26,8 @@ final class TaskPage {
 }
 ```
 
-- Write `class`, not `className`. In the editor package it is `className`.
-- `{value}` takes a `String`, an `Int` or `ServerMarkup`. A `String` is always text; it can never become HTML.
+- Write `class` here, and `className` in the editor package.
+- `{value}` takes a `String`, an `Int` or `ServerMarkup`. A `String` is always text, never HTML.
 - `<if {test}>...<elseif {test}>...<else>...</if>` and `<for {item in items}>...</for>` are the control tags. The test is a `Bool`: write `text != ""`, not `text`.
 - `href` and `src` take a literal such as `"https://example.com/"`, or a `ValidatedUrl`.
 - Not accepted: `style`, `onclick`, `<script>`, `<textarea>`, `<select>`. Put CSS in `assets/` and name it in the block's `style` field: `style: "assets/board.css"`.

@@ -50,7 +50,7 @@ final class TaskListEditor {
 }
 ```
 
-`ServerPreview` shows the HTML that `render` returns for the current attributes.
+`ServerPreview` shows what `render` returns for the current attributes.
 
 A static block saves its HTML in the post. A change of `save` makes stored blocks invalid, unless `deprecations` has the old form. `save` may only read its props: no `tr`, no state.
 
