@@ -10,7 +10,7 @@ This is a classic WordPress theme written in Haxe with WordPressHx. The `wphx` c
 2. Run `wphx check --json` after each small change. It writes no files. Repair the first error, then run it again.
 3. Run `wphx test` when you changed plain logic. It runs `test/**/*Test.hx` without WordPress, so a test cannot call the markup package.
 4. Run `wphx build` when the task is done. It checks everything again, then writes `build/wordpress/{{SLUG}}/` and `dist/{{SLUG}}.zip`.
-5. `wphx dev --services=none` rebuilds on each save. Plain `wphx dev` does not activate a theme in its WordPress yet: to look at the theme, upload the ZIP in Appearance > Themes of a WordPress site.
+5. `wphx dev --services=none` rebuilds on each save. Plain `wphx dev` starts no WordPress for a theme yet: to look at the theme, upload the ZIP in Appearance > Themes of a WordPress site.
 
 `wphx check --json` prints one JSON object per line. An error is the line with `"event": "diagnostic"`; its `payload.diagnostic` looks like this:
 
