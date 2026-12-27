@@ -220,8 +220,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         require(
             users
             == {
-                "wordpresshx_admin": {"roles": ["administrator"], "manageOptions": True, "preferences": ""},
-                "wordpresshx_editor": {"roles": ["editor"], "manageOptions": False, "preferences": ""},
+                "wordpresshx_admin": {"roles": ["administrator"], "manageOptions": True},
+                "wordpresshx_editor": {"roles": ["editor"], "manageOptions": False},
             },
             f"unexpected users: {users!r}",
         )

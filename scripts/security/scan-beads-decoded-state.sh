@@ -50,5 +50,6 @@ fi
 
 gitleaks stdin \
   --redact \
+  --verbose \
   --config "${repository_root}/.gitleaks.toml" \
   --no-banner < "${decoded_state}"

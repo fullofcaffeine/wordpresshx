@@ -95,6 +95,19 @@
         ]
       }
     },
+    "wordpressCurrentPhp84": {
+      "tag": "docker.io/library/wordpress:7.2.0-php8.4-apache",
+      "reference": "docker.io/library/wordpress@sha256:0e2cddfaa14243973d6954a01d82f73e6c493cb350b4458a1a9230694118b311",
+      "indexDigest": "sha256:0e2cddfaa14243973d6954a01d82f73e6c493cb350b4458a1a9230694118b311",
+      "requiredPlatforms": [
+        "linux/amd64",
+        "linux/arm64/v8"
+      ],
+      "purpose": "the current WordPress release, which the current-wordpress lane uses Recipe Cards in",
+      "evidenceStatus": "runtime-tested",
+      "expectedWordPressVersion": "7.2",
+      "observedPhpVersion": "8.4.29"
+    },
     "wordpressPhp74Apache": {
       "tag": "docker.io/library/wordpress:6.1.1-php7.4-apache",
       "reference": "docker.io/library/wordpress@sha256:7e46cf3373751b6d62b7a0fc3a7d6686f641a34a2a0eb18947da5375c55fd009",
