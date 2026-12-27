@@ -219,12 +219,15 @@ try {
 	// 548 MB after the public analysis filled part of it, 317 MB with a full
 	// one; public 430 MB, and about 490 MB for a plugin with hooks, routes, a
 	// block and a settings page. 768M leaves room above that; 512M did not.
+	// `-v` adds the kind of each finding, such as `[identifier=function.notFound]`, which wphx reads to write WPHX3404.
+	// Without it PHPStan adds the kind only when it sees that an AI agent runs it.
 	$public_phpstan = array(
 		PHP_BINARY,
 		$phpstan,
 		'analyse',
 		'--debug',
 		'--no-progress',
+		'-v',
 		'--memory-limit=' . PHPSTAN_MEMORY_LIMIT,
 		'--error-format=raw',
 		'--configuration=' . $tool_root . '/phpstan-public.neon',
@@ -235,6 +238,7 @@ try {
 		'analyse',
 		'--debug',
 		'--no-progress',
+		'-v',
 		'--memory-limit=' . PHPSTAN_MEMORY_LIMIT,
 		'--error-format=raw',
 	);
