@@ -13,7 +13,8 @@ All notable project changes will be recorded here once versioning policy is acce
   published), and the new command `wphx setup` downloads, once for each
   computer, the tools that a build runs. A build that lacks them stops before it
   compiles and names the command. The package builds Recipe Cards, a new plugin
-  and a new theme to the same bytes as the checkout.
+  and a new theme to the same bytes as the checkout. `wphx doctor` says which of
+  the tools are there and in which folder.
 - reflaxe comes through Lix, as the other Haxe libraries do. A build of `wphx`
   no longer installs it with Haxelib, which could change the version that other
   Haxe projects on the computer use.

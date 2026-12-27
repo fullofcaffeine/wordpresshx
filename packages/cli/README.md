@@ -149,6 +149,16 @@ wphx WPHX1201 [configuration]: the tools that a build runs are not installed: Ha
   fix: Run `wphx setup`. It downloads them once for this computer; a build never downloads anything.
 ```
 
+In a project, `wphx doctor` says which tools are there and in which folder. It
+also names the folders of other versions of wphx, which you can delete:
+
+```text
+  ✓ setup.bundler: in <home>/.cache/wordpress-hx/tools/bundler-1f0c7d3a9be24c58
+  ✓ setup.haxe: in <home>/haxe
+  ✓ setup.other-folders: <home>/.cache/wordpress-hx/tools/bundler-77e1b0c2d4a96f35
+  ✓ setup.php-checks: in <home>/.cache/wordpress-hx/tools/php-checks-c04a55d1e2b7f689
+```
+
 When a program is missing or a download fails, `wphx setup` ends with `WPHX1202`
 and the program's own message. Run it again after you fix the cause; it keeps
 what is installed. In CI, run it on every job and cache the two folders `~/haxe`
