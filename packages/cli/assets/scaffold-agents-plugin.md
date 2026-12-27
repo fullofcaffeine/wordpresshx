@@ -28,7 +28,7 @@ This WordPress plugin is written in Haxe with WordPressHx. `wphx` ({{VERSION}}, 
 - `WPHX2002` is the Haxe compiler's own message: a type error, a wrong name or a null.
 - An error without `source`, such as `WPHX3400` or `WPHX5200`: the generated PHP failed a check, and your Haxe may be right. Undo your last change, write it differently, and report a defect of WordPressHx.
 
-Do not edit `wordpress-hx.json`, `.wphx/` or the `scripts` of `package.json`; `wphx` owns them.
+Do not edit `.wphx/` or the `scripts` of `package.json`. After changing `wordpress-hx.json`, run `wphx lock`.
 
 ## Where things go
 
@@ -57,7 +57,7 @@ The pages are in `.wphx/runtime/ide/guide/plugin/` and match the installed `wphx
 | `blocks.md` | dynamic and static blocks, edit views |
 | `haxe.md` | null, text, records and closed sets in Haxe, and tests |
 
-Its examples are one plugin, a task board, that the tests of `wphx` compile, so copy their shape. For a name that is not there, run `grep -rn` in `.wphx/runtime/ide/api/wordpresshx/`: it is the source of the API, with a comment on each name. Git ignores both folders, so many search tools skip them: open the pages by their path.
+Its examples are one plugin, a task board, that the tests compile: copy their shape. For a name that is not there, run `grep -rn` in `.wphx/runtime/ide/api/wordpresshx/`: it is the source of the API, with a comment on each name. Git ignores both folders, so many search tools skip them: open the pages by their path.
 
 ## Rules
 

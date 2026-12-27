@@ -5,6 +5,7 @@ import js.node.Fs;
 import js.node.Path;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.Content;
+import wordpresshx.cli.WphxVersion;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldFileAction;
 import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldOwnership;
@@ -317,7 +318,7 @@ class ScaffoldRenderer {
 			.split("{{NAME}}")
 			.join(ScaffoldIdentity.displayName(projectId))
 			.split("{{VERSION}}")
-			.join("0.0.0")
+			.join(WphxVersion.CURRENT)
 			.split("{{PROFILE}}")
 			.join(profile);
 	}
@@ -327,7 +328,8 @@ class ScaffoldRenderer {
 		+
 		"They run without WordPress. `wphx test --targets interp,php,node` runs them also as PHP and as JavaScript, for a rule that the server and the editor share.\n"
 		+ "- `build/` and `dist/`: what `wphx` writes. A build replaces it, so do not edit it.\n"
-		+ "- `wordpress-hx.json`, `.wphx/` and the `scripts` of `package.json`: the setup of `wphx`. Leave them as they are.\n\n";
+		+ "- `wordpress-hx.json`: the folders that `wphx` reads and writes. After you change it, or install another `wphx`, run `wphx lock`.\n"
+		+ "- `.wphx/` and the `scripts` of `package.json`: `wphx` writes them. Leave them as they are.\n\n";
 
 	/** The README's editor setup, which `vscodeSettings` configures. */
 	static function editorSetup(kind:ScaffoldKind, packageName:String):String {

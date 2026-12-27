@@ -185,13 +185,32 @@ A project that `wphx new` or `wphx init` wrote before 2026-12-25 names
 `npm install` fails there with `E404`, and would fetch someone else's package
 if another owner ever registered the name. Delete that line from
 `package.json`; the next `npm install` also removes it from
-`package-lock.json`. Leave `.wphx/project.lock.json` as it is: wphx no longer
-compares the SHA-256 of the two files that such a lock holds.
+`package-lock.json`. Then run [`wphx lock`](#the-project-lock).
 
 `scripts/examples/test-first-vertical.sh` builds the CLI with this command
 before it builds and checks Recipe Cards, in the `haxe (examples)` CI job, and
 `scripts/examples/test-quick-start.sh` runs the root README's quick start with
 it, in the `haxe (cli)` CI job.
+
+### The project lock
+
+`.wphx/project.lock.json` names the `wphx` that builds the project, with its
+compilers and tools, and holds a checksum of `wordpress-hx.json`. Commit it.
+When it does not fit, every command that reads the project stops with
+`WPHX1019`:
+
+```text
+wphx WPHX1019 [profile-resolution]: wordpress-hx.json changed after the project lock was written
+  at .wphx/project.lock.json
+  fix: Run `wphx lock`: it writes the project lock for this wphx and this wordpress-hx.json. Then commit what it changed.
+```
+
+Run `wphx lock` after you change `wordpress-hx.json` or install another version
+of `wphx`, and when the lock has a merge conflict. It writes the lock again,
+and `.wphx/bootstrap/project.hxml` and `.haxerc` when they differ, and names
+each tool that changes. It uses no network and builds nothing. No other command
+changes the lock, so a project never moves to other tools by itself. To keep
+the old tools, use the `wphx` that wrote the lock.
 
 ### Node and npm versions
 

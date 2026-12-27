@@ -8,6 +8,9 @@ import wordpresshx.cli.project.ProjectFiles;
 
 /** Derive CLI-owned pre-typing files from the authenticated project bootstrap. */
 class ScaffoldProjection {
+	public static inline final HXML = ".wphx/bootstrap/project.hxml";
+	public static inline final HAXERC = ".haxerc";
+
 	public static function expectedHxml(bootstrap:ProjectBootstrap):String {
 		final entryPoint = ProjectContract.string(bootstrap.config, "entryPoint", "project configuration");
 		return hxml(entryPoint, bootstrap.sourceRoots, bootstrap.testRoots);
@@ -33,16 +36,15 @@ class ScaffoldProjection {
 	}
 
 	public static function validate(context:ProjectContext):Void {
-		validateFile(context, ".wphx/bootstrap/project.hxml", expectedHxml(context.bootstrap), "Haxe bootstrap");
-		validateFile(context, ".haxerc", haxerc(), "Haxe version projection");
+		validateFile(context, HXML, expectedHxml(context.bootstrap));
+		validateFile(context, HAXERC, haxerc());
 	}
 
-	static function validateFile(context:ProjectContext, relativePath:String, expected:String, label:String):Void {
-		final actual = ProjectFiles.read(context.bootstrap.root, relativePath, label, "haxe-typing-and-plan").toString("utf8");
+	static function validateFile(context:ProjectContext, relativePath:String, expected:String):Void {
+		final actual = ProjectFiles.read(context.bootstrap.root, relativePath, relativePath, "haxe-typing-and-plan").toString("utf8");
 		if (actual != expected) {
-			throw new CliFailure("WPHX3008", label + " differs from the Haxe-derived project projection", 5, "haxe-typing-and-plan", relativePath, [
-				"Regenerate the scaffold projection with the exact CLI; do not hand-edit CLI-owned bootstrap files."
-			]);
+			throw new CliFailure("WPHX3008", relativePath + " is not as wphx writes it", 5, "haxe-typing-and-plan", relativePath,
+				["Run `wphx lock`: it writes this file again. Do not edit it by hand."]);
 		}
 	}
 }

@@ -2,6 +2,7 @@ package wordpresshx.cli;
 
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.generatedoutput.GeneratedOutputCommands;
+import wordpresshx.cli.project.LockCommand;
 import wordpresshx.cli.project.ProjectCommands;
 import wordpresshx.cli.project.ScriptTrace;
 import wordpresshx.cli.project.development.ServiceHost;
@@ -23,7 +24,7 @@ class WphxMain {
 			return;
 		}
 		if (arguments.length == 1 && (arguments[0] == "--version" || arguments[0] == "-v")) {
-			nodeProcess.stdout.write("0.0.0\n");
+			nodeProcess.stdout.write(WphxVersion.CURRENT + "\n");
 			return;
 		}
 		final help = CommandHelp.asked(arguments);
@@ -60,6 +61,10 @@ class WphxMain {
 			}
 			if (arguments.length > 0 && ScriptTrace.accepts(arguments)) {
 				ScriptTrace.run(arguments);
+				return;
+			}
+			if (arguments.length > 0 && arguments[0] == "lock") {
+				LockCommand.run(arguments);
 				return;
 			}
 			if (arguments.length > 0 && arguments[0] == "setup") {

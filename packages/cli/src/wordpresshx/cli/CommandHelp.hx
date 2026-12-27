@@ -193,6 +193,22 @@ class CommandHelp {
 					]
 				},
 				{
+					name: "lock",
+					overview: [
+						{
+							use: "lock",
+							text: "Accept a changed wordpress-hx.json, or another version of wphx"
+						}
+					],
+					uses: ["lock [options]"],
+					about: [
+						"Writes .wphx/project.lock.json for this wphx and for wordpress-hx.json as it is now, and the two files that follow from it:",
+						".wphx/bootstrap/project.hxml and .haxerc. A build refuses a lock that does not fit, so a project never moves to other tools",
+						"by itself. Run it after you change wordpress-hx.json or install another wphx, and commit what it changed."
+					],
+					options: [PROJECT]
+				},
+				{
 					name: "inspect",
 					overview: [
 						{use: "inspect", text: "Show the project, what a build reads, or where a built file comes from"}
@@ -301,7 +317,7 @@ class CommandHelp {
 
 	static function overview():String {
 		final lines = [
-			"WordPressHx 0.0.0: WordPress plugins and themes in typed Haxe",
+			"WordPressHx " + WphxVersion.CURRENT + ": WordPress plugins and themes in typed Haxe",
 			"",
 			"Usage: wphx <command> [options]"
 		];

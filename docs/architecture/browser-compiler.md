@@ -289,4 +289,4 @@ runtime focus behavior. The real WordPress 7.0/Chromium check runs as
 
 ## Upgrade and rollback
 
-The generic compiler maintainers own upgrades. The immediate recorded rollback is `v1.32.0` at commit `09a17f57ae5645d719d2edbb9c795b40abd8e4f1`, tree `06f5ced331180886047161d8dfaa850ccdc6984a`. Any upgrade or rollback still requires a fresh SDK receipt; the existence of a prior release is not itself compatibility evidence.
+`python3 scripts/lib/genes_pin.py set vX.Y.Z` moves the SDK to another release of Genes, newer or older, and CI then checks that release; that an older release once passed proves nothing about the SDK of today. A project that a `wphx` with other tools wrote its lock for is refused until its author runs `wphx lock` ([ADR-016](../adr/016-project-and-cli-configuration.md)).

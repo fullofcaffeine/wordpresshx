@@ -3,6 +3,7 @@ package wordpresshx.cli.scaffold;
 import haxe.Exception;
 import haxe.Resource;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.WphxVersion;
 import wordpresshx.cli.closedjson.CanonicalJson;
 import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
@@ -16,7 +17,7 @@ private typedef ScaffoldComponentDefinition = {
 	final identity:String;
 }
 
-/** Exact pre-release component closure used by the repository consumer fixture. */
+/** The compilers and tools that this wphx builds with, as the project lock names them. */
 class ScaffoldToolchain {
 	static inline final GENES_LOCK_RESOURCE = "wordpresshx-genes-lock";
 
@@ -35,8 +36,8 @@ class ScaffoldToolchain {
 			ScaffoldJson.field("canonicalization", ScaffoldJson.text("wordpress-hx.canonical-json.v1")),
 			ScaffoldJson.field("lockDigestAlgorithm", ScaffoldJson.text("sha256-canonical-json-without-lockDigest-v1")),
 			ScaffoldJson.field("generatedBy", ScaffoldJson.object([
-				ScaffoldJson.field("sdkVersion", ScaffoldJson.text("0.0.0")),
-				ScaffoldJson.field("cliVersion", ScaffoldJson.text("0.0.0"))
+				ScaffoldJson.field("sdkVersion", ScaffoldJson.text(WphxVersion.CURRENT)),
+				ScaffoldJson.field("cliVersion", ScaffoldJson.text(WphxVersion.CURRENT))
 			])),
 			ScaffoldJson.field("project", ScaffoldJson.object([
 				ScaffoldJson.field("id", ScaffoldJson.text(projectId)),
@@ -117,9 +118,10 @@ class ScaffoldToolchain {
 			{
 				id: "compiler.reflaxe-php",
 				role: "compiler",
-				version: "0.0.0",
+				version: WphxVersion.CURRENT,
 				source: "co-located",
-				identity: "sdk:wordpress-hx@0.0.0/compiler/reflaxe.php#sha256=cf0fc152f4fe09b8a9eb92f6b9f4c1f1591ab938531d6241c245ab11a75532f6"
+				identity: "sdk:wordpress-hx@" + WphxVersion.CURRENT +
+				"/compiler/reflaxe.php#sha256=cf0fc152f4fe09b8a9eb92f6b9f4c1f1591ab938531d6241c245ab11a75532f6"
 			},
 			{
 				id: "runtime.node",
@@ -131,7 +133,7 @@ class ScaffoldToolchain {
 			{
 				id: "sdk.wordpress-hx",
 				role: "sdk",
-				version: "0.0.0",
+				version: WphxVersion.CURRENT,
 				source: "co-located",
 				identity: "repository:wordpresshx@fixture#toolchain-lock-sha256=f76230a6e27154d9ffc467362a0a75c51b633a6aa59bf696df6ab5f15e872785"
 			},
