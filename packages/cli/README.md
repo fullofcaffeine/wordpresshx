@@ -5973,7 +5973,7 @@ is broken:
   refuses them as parameters. An `Array` of anything else, such as `Array<Int>`,
   is refused too. Put the record's `typedef` in its own file: the markup compile
   reads the whole file that holds a type it uses.
-- It returns no abstract other than an enum abstract, `ValidatedUrl` ([a link](#links-in-a-loaders-result),
+- It returns no abstract other than an enum abstract, a `PostDate`, `ValidatedUrl` ([a link](#links-in-a-loaders-result),
   which the generated adapter checks) and `RenderedContent`
   ([a post's rendered content](#the-content-of-a-post-storedcontent-and-renderedcontent),
   which the adapter filters unless WordPress rendered it in this request): not `ServerMarkup`,
@@ -9271,7 +9271,7 @@ every status (one draft without an author, which WP_Query counts for a
 visitor), a password-protected task, core posts and a page, a
 hierarchical and a flat taxonomy, and meta stored by WordPress and by other
 code (a second row, `''`, `'yes'`, `'042'`), and checks through the plugin's
-routes, as a visitor and as users of each role: 31 lists (one with an empty slug) against
+routes, as a visitor and as users of each role: lists (one with an empty slug) against
 hand-written titles, totals and pages and against the same query written by
 hand with `new WP_Query`; 14 single reads with their meta (one field whose
 default is true), link, date, and terms of both taxonomies, 7 of them also

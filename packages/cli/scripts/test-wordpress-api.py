@@ -62,9 +62,9 @@ test/wordpress-api/:
    PHP with each plan of test/wordpress-api/planned, and with none; each
    fails at the read, by line, source text and message.
 
-test-first-vertical.py checks the reads of posts and pages in WordPress 7.0, through the
-Recipe Cards routes, and scripts/scaffold/test-plugin-queries.py the reads of
-a post type class.
+scripts/scaffold/test-plugin-queries.py checks the reads of core's posts and pages and of
+post type classes in WordPress 7.0, and test-first-vertical.py those of the recipes, through
+the Recipe Cards routes.
 """
 
 from __future__ import annotations
