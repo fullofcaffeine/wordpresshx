@@ -99,11 +99,12 @@ class SourceMapData {
 							if (fields.length == 5) {
 								name += fields[4];
 							}
-							Contract.require(source >= 0 && source < sources && line >= 0 && column >= 0 && name >= 0 && (fields.length == 4 || name < names),
+							Contract.require(source >= 0 && source < sources && line >= 0 && name >= 0 && (fields.length == 4 || name < names),
 								"a source map segment leads out of its map");
 							{
 								column: generatedColumn,
-								origin: {
+								// Haxe gives code without a position the file `?` and the column -1. By ECMA-426 that is a piece without an origin.
+								origin: column < 0 ? null : {
 									source: source,
 									line: line,
 									column: column,

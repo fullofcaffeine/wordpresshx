@@ -49,12 +49,13 @@ scripts of a plugin (`wordpresshx-g8.4`). Where it differs from the text below:
 Haxe, into the same folder (`wordpresshx-g7.2`):
 
 - They are Source Map v3 files too, with one place for a line, because PHP names
-  no column. The lines come from the position comments of stock Haxe, which wphx
-  removes from the PHP, and from the range maps of reflaxe.php, which wphx does
-  not publish. The PHP has the same bytes as with Haxe's `-D real-position`, which
-  writes no comments; the test compares the two.
-- A place is the first line of a statement. A line after a nested block belongs to
-  the statement around the block, not to the last one in it.
+  no column. The lines come from the source maps that stock Haxe writes with
+  `-D source-map`, and from the range maps of reflaxe.php. wphx publishes neither:
+  stock Haxe's maps have the paths of the computer. The option changes no PHP; the
+  test compares a plugin that was built with it with one that was built without.
+- Haxe also writes each position as a comment into its PHP. wphx does not use
+  them. An attempt gave wrong lines: Haxe leaves a comment out when it is the same
+  as the last one, so a shared `case _:` body got the line of another case.
 - A PHP error names no version of the file. `wphx trace` therefore cannot tell
   whether the site runs the last build, and says so; it does not fail.
 - Nothing is installed in WordPress: the command reads the error that PHP wrote.

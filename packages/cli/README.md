@@ -11352,26 +11352,27 @@ plugin or a theme.
 - PHP writes no column, and no version of the file. So the command shows only
   the line, and cannot tell whether the site runs the last build; it says so.
   For a released plugin, pass the maps of that release with `--maps`.
-- A place is the first line of a statement. An error in the third line of an
-  object literal, of a `return` with HXX, or in the condition of an `else if` has
-  the line where the literal, the `return` or the first `if` starts.
-- Haxe names no line for the start value of a static field. The command then
-  names the class: `the Haxe class trace.me.Start, which has no known line for this
-  place`.
+- One line of PHP can come from several lines of Haxe. The place is then the first
+  of them: for an error in the third line of an object literal or of a `return`
+  with HXX, the line where the literal or the `return` starts.
+- A few lines of PHP are Haxe's own, such as the one that starts a class. The
+  command then names the class: `the Haxe class trace.me.Start, which has no known
+  line for this place`.
 - Where Haxe puts the body of a small function of WordPressHx in place of the
   call, the place is the statement of your code around the call. Without one, the
   command names the line in WordPressHx and your class.
 - PHP that you wrote by hand has no place: PHP already names your own file.
-- It also reads WordPress's email about a fatal error, and a complete
+- It also reads WordPress's email about a fatal error, in English, and a complete
   `debug.log`. The summary then names the first error in the file, which is the
   oldest one.
-- On a site where the plugin's folder has another name, the markup package has no
-  places. Your other Haxe has them.
+- On a site where the plugin's folder has another name, your markup package has no
+  places, and the command says what to change in the error. Your other Haxe has
+  them.
 
 `packages/cli/scripts/test-php-trace.py` lets PHP make such errors in a built
 plugin and in a theme, and compares each place with the text of the source file.
 It also checks that the plugin has the same bytes as one that stock Haxe wrote
-without any position.
+without source maps.
 
 `packages/cli/scripts/test-warm-editor.py` requires the same maps from
 `wphx dev` as from `wphx build`. `scripts/scaffold/test-npm-packages.py` makes

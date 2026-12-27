@@ -13,9 +13,8 @@ for the few WordPress functions that the plugin calls. The expected lines come f
 (`// thrown`), not from the maps. The plugin's folder is below one with a space in its name, as some local WordPress tools
 make it.
 
-wphx takes the lines from the comments that stock Haxe writes into its PHP, and removes them. So the test builds the plugin a
-second time with a `haxe` first on PATH that adds `-D real-position`, with which stock Haxe writes no such comment. The plugin
-and its ZIP must have the same bytes.
+wphx lets stock Haxe write source maps beside its PHP. So the test builds the plugin a second time with a `haxe` first on PATH
+that leaves the option out. The plugin and its ZIP must have the same bytes.
 """
 
 from __future__ import annotations
@@ -80,7 +79,8 @@ final class Labels {
 	}
 }
 """,
-    # The PHP of each of these has a nested block before the place of the error, or a position of an unusual form.
+    # Shapes for which reading Haxe's position comments, instead of its source maps, gave a wrong line, a failed build or a path
+    # of the computer in the plugin.
     "src/trace/me/Shapes.hx": """package trace.me;
 
 import wordpresshx.api.*;
@@ -92,15 +92,28 @@ final class Shapes {
 			case "shape:do-while": doWhile(zero);
 			case "shape:closure": afterClosure(zero);
 			case "shape:abstract": new Price(zero).text();
-			case "shape:static": "" + Start.share; // static
+			case "shape:case-1": shared(Felt(Happy(2)), zero);
+			case "shape:case-2": shared(Felt(Flat), zero);
+			case "shape:case-3": shared(Text("a"), zero);
+			case "shape:static": "" + Start.share;
 			case _: unusual(name);
 		}
 	}
 
+	/** Haxe writes the last case three times, once for each way that the nested pattern can fail. */
+	static function shared(answer:Answer, zero:Int):String {
+		return switch answer {
+			case Felt(Happy(1)):
+				"happy";
+			case _:
+				"" + 10 % zero; // case
+		}
+	}
+
 	static function elseIf(zero:Int):String {
-		if (zero == 5) { // else-if
+		if (zero == 5) {
 			return "five";
-		} else if (10 % zero == 0) {
+		} else if (10 % zero == 0) { // else-if
 			return "ten";
 		}
 		return "";
@@ -108,17 +121,17 @@ final class Shapes {
 
 	static function doWhile(zero:Int):String {
 		var count = 0;
-		do { // do-while
+		do {
 			count++;
-		} while (10 % zero > count);
+		} while (10 % zero > count); // do-while
 		return "" + count;
 	}
 
 	static function afterClosure(zero:Int):String {
-		return "" + total([1, 2], item -> { // closure
+		return "" + total([1, 2], item -> {
 			final twice = item * 2;
 			return twice;
-		}, 10 % zero);
+		}, 10 % zero); // closure
 	}
 
 	static function total(list:Array<Int>, change:Int->Int, last:Int):Int {
@@ -129,6 +142,16 @@ final class Shapes {
 		trace('On ${PostDate.gmt(name)}');
 		return "two\nlines of " + Odd.place() + " # and a sign";
 	}
+}
+
+enum Feeling {
+	Happy(much:Int);
+	Flat;
+}
+
+enum Answer {
+	Felt(feeling:Feeling);
+	Text(text:String);
 }
 
 /** Haxe gives the statements of an abstract's constructor a position without a length. */
@@ -150,7 +173,11 @@ final class Start {
 		final next = n + 1;
 		return next;
 	});
-	public static final share = 12 % (Sys.getEnv("TRACE_ME_FAILS") == null ? later.length : 0);
+	public static final share = 12 % (Sys.getEnv("TRACE_ME_FAILS") == null ? later.length : 0); // field
+
+	static function __init__():Void {
+		Sys.putEnv("TRACE_ME_STARTED", "1");
+	}
 }
 """,
     "src/trace/me/Odd.hx": """package trace.me;
@@ -194,10 +221,15 @@ echo $filters[ $argv[1] ]( ...$arguments[ $argv[1] ] );
 """
 
 
-# Stock Haxe without position comments in the PHP of the private runtime.
+# Stock Haxe that writes no source maps for the PHP of the private runtime.
 REFERENCE_HAXE = """#!/bin/sh
 case " $* " in
-  *" php-lib=runtime "*) exec "$REAL_HAXE" "$@" -D real-position ;;
+  *" php-lib=runtime "*)
+    for argument in "$@"; do
+      shift
+      [ "$argument" = source-map ] && argument=real-position
+      set -- "$@" "$argument"
+    done ;;
 esac
 exec "$REAL_HAXE" "$@"
 """
@@ -279,16 +311,20 @@ def check_errors(project: Project) -> None:
     output = project.run("trace", "-", text=project.error("enter_title_here", "Title"))
     assert under(output, "Labels.php(") == [f"=> {place('near')}"], output
 
-    for shape in ("else-if", "do-while", "closure", "abstract", "static"):
-        output = project.run("trace", "-", text=project.error("the_title", f"shape:{shape}", more={"TRACE_ME_FAILS": "1"}))
-        assert "Modulo by zero" in output and f"First place in your code: {place(shape)}\n" in output, output
+    for shape in ("else-if", "do-while", "closure", "abstract", "case-1", "case-2", "case-3"):
+        output = project.run("trace", "-", text=project.error("the_title", f"shape:{shape}"))
+        exact = place("case" if shape.startswith("case-") else shape)
+        assert "Modulo by zero" in output and f"First place in your code: {exact}\n" in output, output
         assert f"=> {place('shape')}" in under(output, "Shapes::run("), output
-    # Haxe names no line for the value of a static field, so wphx names the class. The last error is that one.
-    assert under(output, "Uncaught") == ["=> the Haxe class trace.me.Start, which has no known line for this place"], output
+    # A class with `__init__` starts with the first class of the plugin, so this error is before the call of the callback.
+    output = project.run("trace", "-", text=project.error("the_title", "One", more={"TRACE_ME_FAILS": "1"}))
+    assert under(output, "Uncaught") == [f"=> {place('field')}"], output
+    # The line that starts the class is Haxe's own.
+    assert under(output, "Start::__hx__init()") == ["=> the Haxe class trace.me.Start, which has no known line for this place"], output
 
 
 def check_bytes(project: Project, folder: Path) -> None:
-    """The plugin is the one that stock Haxe writes without position comments."""
+    """The plugin is the one that stock Haxe writes without source maps."""
     tools = folder / "tools"
     tools.mkdir()
     (tools / "haxe").write_text(REFERENCE_HAXE)
@@ -299,7 +335,7 @@ def check_bytes(project: Project, folder: Path) -> None:
     shutil.copytree(project.root, reference, ignore=shutil.ignore_patterns("build", "dist"), symlinks=True)
     project.run("build", folder=reference, more={"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "REAL_HAXE": haxe})
     maps = [path.name for path in (reference / "dist").rglob("*.php.map")]
-    assert maps == ["5_Badge.php.map"], f"the reference build had position comments: {maps}"
+    assert maps == ["5_Badge.php.map"], f"the reference build had source maps of stock Haxe: {maps}"
 
     def shipped(root: Path) -> dict[str, bytes]:
         plugin = root / "build/wordpress" / SLUG
@@ -308,7 +344,7 @@ def check_bytes(project: Project, folder: Path) -> None:
 
     ours, theirs = shipped(project.root), shipped(reference)
     different = sorted(name for name in ours.keys() | theirs.keys() if ours.get(name) != theirs.get(name))
-    assert not different, f"these files are not what stock Haxe writes with -D real-position: {different}"
+    assert not different, f"these files are not what stock Haxe writes without source maps: {different}"
 
 
 def check_forms(project: Project) -> None:
@@ -320,6 +356,8 @@ def check_forms(project: Project) -> None:
         f"An error of type E_ERROR was caused in line {line} of the file {file}. Error message: Allowed memory size of 9 bytes exhausted",
         f"An error of type E_ERROR was caused in line {line} of the file C:\\{file[1:].replace('/', chr(92))}. Error message: Allowed memory size",
         f"<b>Fatal error</b>: Allowed memory size exhausted in {file} on line <i>{line}</i>",
+        # A row of Xdebug's table.
+        f"<td title='{file}' bgcolor='#eeeeec'>.../Labels.php<b>:</b>{line}</td>\n{file}<b>:</b>{line}",
         f"PHP Warning:  Undefined variable $a in {file} on line {line}",
     ):
         assert f"First place in your code: {place('divided')}\n" in project.run("trace", "-", text=text), text
@@ -331,11 +369,15 @@ def check_forms(project: Project) -> None:
         f"/var/www/{SLUG}/wp-content/plugins/other/includes/other.php:12",
         # PHP that an author wrote, in the plugin's folder.
         f"/srv/wp-content/plugins/{SLUG}/templates/mine.php:5",
-        # A theme whose markup package has the same name.
-        f"/srv/wp-content/themes/shop/{badge}:10",
+        # A theme with the plugin's name, and one with an author's own PHP.
+        f"/srv/wp-content/themes/{SLUG}/{badge}:10",
+        f"/srv/wp-content/themes/{SLUG}/includes/mine.php:10",
     ):
         output = project.run("trace", "-", text=f"PHP Fatal error:  Uncaught Error: no in {other}\n")
         assert f"No line of this error comes from the Haxe of {SLUG}.\n" in output and "=>" not in output, output
+    # A theme whose markup package has the same name, or this plugin in a folder with another name.
+    output = project.run("trace", "-", text=f"PHP Fatal error:  Uncaught Error: no in /srv/wp-content/plugins/{SLUG}-1/{badge}:10\n")
+    assert f"The folder {SLUG}-1 has a file with the path of one of {SLUG}." in output and "=>" not in output, output
     assert "it names no place in a script and no line of a PHP file" in project.run("trace", "-", text="Error: no\n")
 
 

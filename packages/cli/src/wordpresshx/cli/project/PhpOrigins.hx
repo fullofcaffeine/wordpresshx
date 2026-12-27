@@ -23,60 +23,57 @@ typedef PhpOrigin = {
 	The Haxe line of each line of a generated PHP file, for `wphx trace`.
 
 	PHP names only the line of an error, so a map needs no columns. Both
-	compilers know the lines: stock Haxe writes a comment before each
-	statement (`fromComments`), and reflaxe.php a file with the ranges of the
-	statements beside each class (`fromRanges`). Neither is in the plugin.
+	compilers write what is needed beside each class: stock Haxe a source map
+	(`fromHaxe`), and reflaxe.php a file with the ranges of the statements
+	(`fromRanges`). Neither is in the plugin.
 **/
 class PhpOrigins {
-	/**
-		The position that Haxe's `Lexer.get_error_pos` writes, as a line of its own: `#/path/Kitchen.hx:12: characters 3-20`,
-		`character 3` for a position without a length, which each constructor of an abstract has, `lines 12-14`, or `(unknown)`.
-		A macro can name a file of any kind. A string with line breaks has none in the PHP, except in `php.Syntax.code`.
-	**/
-	static final COMMENT = ~/^\t*#(?:(.+):([0-9]+): (?:characters? [0-9]+(?:-[0-9]+)?|lines [0-9]+-[0-9]+)|\(unknown\))$/;
+	/** The indentation of a function in the PHP of stock Haxe. */
+	static inline final FUNCTION = 1;
 
 	/**
-		The source without the position comments of stock Haxe, which is what
-		it writes with `-D real-position`, and the origin of each line that is
-		left.
+		The origins of a class of stock Haxe, from the map that it writes with
+		`-D source-map`: of each line, the first place in the project.
 
-		A comment is of the statement after it, which ends at the next comment
-		of the same indentation or at a line with a smaller one. The blocks in
-		the statement have comments of their own, with a larger indentation;
-		after such a block, as in `} else if (...)`, the lines are of the
-		statement again. Haxe also writes the body of a small function in
-		place of its call. When such a statement is not of the project, its
-		origin is the statement of the project around it, if there is one.
+		Haxe also writes the body of a small function in place of its call. A
+		line of such a body that has no place in the project gets the one of
+		the statement around it, if that is of the project: a line above it
+		in the same function, with a smaller indentation.
 	**/
-	public static function fromComments(source:String, file:(path:String) -> PhpOriginFile):{source:String, origins:Array<Null<PhpOrigin>>} {
-		final kept:Array<String> = [];
-		final origins:Array<Null<PhpOrigin>> = [];
-		final around:Array<{indentation:Int, origin:Null<PhpOrigin>}> = [];
-		final leave = (indentation:Int) -> while (around.length > 0 && around[around.length - 1].indentation >= indentation) {
-			around.pop();
-		};
-		for (line in source.split("\n")) {
-			var indentation = 0;
-			while (StringTools.fastCodeAt(line, indentation) == "\t".code) {
-				indentation++;
+	public static function fromHaxe(map:SourceMapData, source:String, file:(path:String) -> PhpOriginFile):Array<Null<PhpOrigin>> {
+		final files = [for (path in map.sources) file(path)];
+		final around:Array<{indentation:Int, origin:PhpOrigin}> = [];
+		return [
+			for (index => text in source.split("\n")) {
+				var first:Null<PhpOrigin> = null;
+				if (index < map.lines.length) {
+					for (segment in map.lines[index]) {
+						final from = segment.origin;
+						if (from != null && (first == null || (!first.file.project && files[from.source].project))) {
+							first = {file: files[from.source], line: from.line};
+						}
+					}
+				}
+				var indentation = 0;
+				while (StringTools.fastCodeAt(text, indentation) == "\t".code) {
+					indentation++;
+				}
+				if (indentation <= FUNCTION) {
+					// An empty line, which is before each function and static field, or the function itself.
+					around.resize(0);
+				} else if (first != null) {
+					while (around.length > 0 && around[around.length - 1].indentation >= indentation) {
+						around.pop();
+					}
+					if (first.file.project) {
+						around.push({indentation: indentation, origin: first});
+					} else if (around.length > 0) {
+						first = around[around.length - 1].origin;
+					}
+				}
+				first;
 			}
-			if (line.charAt(indentation) == "#" && COMMENT.match(line)) {
-				leave(indentation);
-				final path = COMMENT.matched(1);
-				final own:Null<PhpOrigin> = path == null ? null : {file: file(path), line: (Std.parseInt(COMMENT.matched(2)) ?? 1) - 1};
-				final outer = around.length == 0 ? null : around[around.length - 1].origin;
-				around.push({
-					indentation: indentation,
-					origin: own == null || (!own.file.project && outer != null && outer.file.project) ? outer : own});
-				continue;
-			}
-			if (line != "") {
-				leave(indentation + 1);
-			}
-			kept.push(line);
-			origins.push(around.length == 0 ? null : around[around.length - 1].origin);
-		}
-		return {source: kept.join("\n"), origins: origins};
+		];
 	}
 
 	/** The origins of a reflaxe.php class with `lines` lines, from its range map: of each line, the innermost range that it is in. */
@@ -117,8 +114,8 @@ class PhpOrigins {
 		return span.object(end, code).integer("line", code) - 1;
 	}
 
-	/** The source map of `script`, a file of `slug`, or null when no line of it comes from the project. */
-	public static function encode(slug:String, script:String, origins:Array<Null<PhpOrigin>>):Null<String> {
+	/** The source map of `script`, a file of the plugin or theme `slug`, or null when no line of it comes from the project. */
+	public static function encode(theme:Bool, slug:String, script:String, origins:Array<Null<PhpOrigin>>):Null<String> {
 		if (!Lambda.exists(origins, origin -> origin != null && origin.file.project)) {
 			return null;
 		}
@@ -152,7 +149,7 @@ class PhpOrigins {
 			"sources" => sources,
 			"names" => ([] : Array<String>),
 			"mappings" => new SourceMapData(sources, [], lines).encode(),
-			EditorSourceMap.FIELD => OwnershipJson.object(["plugin" => slug, "script" => script])
+			EditorSourceMap.FIELD => OwnershipJson.object(["plugin" => slug, "script" => script, "theme" => theme])
 		])) + "\n";
 	}
 }

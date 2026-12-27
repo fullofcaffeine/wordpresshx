@@ -21,6 +21,9 @@ private typedef TracedScript = {
 	/** The version in the script's address; empty for PHP, whose errors name none. */
 	final version:String;
 
+	/** Whether `plugin` is the name of a theme; false for a script, whose address has the version. */
+	final theme:Bool;
+
 	final map:SourceMapData;
 }
 
@@ -66,7 +69,7 @@ class ScriptTrace {
 		A path can have a space, but none after the plugin's folder. It starts where a word starts: a search from each character of
 		a word would take minutes for a log with a very long one.
 	**/
-	static final PHP_PLACE = ~/(?:^|[\s'"()<>:])([^\s'"()<>:]+\.php)(?:<\/\w+>)?(?::|\(| on line )(?:<\w+>)?([0-9]+)|\bline ([0-9]+) of the file ((?:[A-Za-z]:)?[^'"()<>:]+?\.php)/;
+	static final PHP_PLACE = ~/(?:^|[\s'"()<>:])([^\s'"()<>:]+\.php)(?:<\/?\w+>)?(?::|\(| on line )(?:<\/?\w+>)?([0-9]+)|\bline ([0-9]+) of the file ((?:[A-Za-z]:)?[^'"()<>:]+?\.php)/;
 
 	/** The folder of the plugin in the site of `wphx dev`, where PHP does not name the plugin (PluginGenerations). */
 	static final DEVELOPMENT_COPY = ~/\/wordpresshx\/plugin\/g-[0-9a-f]+\/(.+)$/;
@@ -213,6 +216,7 @@ class ScriptTrace {
 				plugin: about.string("plugin", code),
 				script: about.string("script", code),
 				version: about.has("version") ? about.string("version", code) : "",
+				theme: about.has("theme") && about.boolean("theme", code),
 				map: SourceMapData.read(json, code)
 			};
 		} catch (_:Exception) {
@@ -234,6 +238,7 @@ class ScriptTrace {
 		var other:Null<String> = null;
 		var own = false;
 		var named = false;
+		var renamed:Null<String> = null;
 		final show = (arrow:String, place:HaxePlace) -> {
 			out.push(arrow + place.text);
 			first = first ?? place.own;
@@ -250,10 +255,11 @@ class ScriptTrace {
 				var rest = line;
 				while (PHP_PLACE.match(rest)) {
 					named = true;
-					final place = phpPlace((PHP_PLACE.matched(1) ?? PHP_PLACE.matched(4)).split("\\").join("/"),
-						number(PHP_PLACE.matched(2) ?? PHP_PLACE.matched(3)) - 1, scripts);
+					final path = (PHP_PLACE.matched(1) ?? PHP_PLACE.matched(4)).split("\\").join("/");
+					final place = phpPlace(path, number(PHP_PLACE.matched(2) ?? PHP_PLACE.matched(3)) - 1, scripts);
 					rest = PHP_PLACE.matchedRight();
 					if (place == null) {
+						renamed = renamed ?? otherFolder(path, scripts);
 						continue;
 					}
 					own = true;
@@ -286,6 +292,12 @@ class ScriptTrace {
 		out.push("");
 		if (first != null) {
 			out.push("First place in your code: " + first);
+		} else if (!own && renamed != null) {
+			out.push("The folder "
+				+ renamed
+				+ " has a file with the path of one of "
+				+ scripts[0].plugin + ". If it is " + scripts[0].plugin + " under another name, write " + scripts[0].plugin +
+					" for the name of the folder in the error, and run the command again.");
 		} else if (!own) {
 			out.push("No line of this error comes from the Haxe of "
 				+ scripts[0].plugin + (named ? "." : ": it names no place in a script and no line of a PHP file that wphx can read. "
@@ -300,19 +312,36 @@ class ScriptTrace {
 	static function phpPlace(path:String, line:Int, scripts:Array<TracedScript>):Null<HaxePlace> {
 		final copy = DEVELOPMENT_COPY.match(path) ? DEVELOPMENT_COPY.matched(1) : null;
 		final haxeClass = HAXE_CLASS.match(path) ? HAXE_CLASS.matched(1).split("/").join(".") : null;
-		// The markup package of a theme and of a plugin can have the same names, so the folder must be the plugin's. A class of
-		// the private runtime has the plugin's digest in its path, so it is the plugin's in any folder.
+		// The markup packages of two projects can have the same names, so the folder must be the plugin's. A class of the
+		// private runtime has the plugin's digest in its path, so it is the plugin's in any folder.
 		final script = Lambda.find(scripts,
 			script -> copy == script.script
-				|| StringTools.endsWith(path, "/" + script.plugin + "/" + script.script)
+				|| StringTools.endsWith(path, folderOf(script, path) + script.script)
 				|| (haxeClass != null && StringTools.endsWith(path, "/" + script.script)));
 		if (script != null) {
 			return placeOf(script, line, null, haxeClass);
 		}
 		final written = Lambda.exists(["includes/", "private/wordpresshx/"],
 			folder -> (copy != null && StringTools.startsWith(copy, folder))
-				|| Lambda.exists(scripts, script -> path.indexOf("/" + script.plugin + "/" + folder) >= 0));
+				|| Lambda.exists(scripts, script -> path.indexOf(folderOf(script, path) + folder) >= 0));
 		return written ? {text: haxeClass == null ? "PHP that wphx adds" : unknownLine(haxeClass), own: null, path: null} : null;
+	}
+
+	/** The folder of the plugin or theme in `path`. A plugin and a theme can have the same name, so one in the other's place is not it. */
+	static function folderOf(script:TracedScript, path:String):String {
+		final name = "/" + script.plugin + "/";
+		return path.indexOf((script.theme ? "/plugins" : "/themes") + name) >= 0 ? (script.theme ? "/themes" : "/plugins") + name : name;
+	}
+
+	/** The name of the folder that has a file with the path of one of ours, when it is not the plugin's name. */
+	static function otherFolder(path:String, scripts:Array<TracedScript>):Null<String> {
+		final script = Lambda.find(scripts, script -> StringTools.endsWith(path, "/" + script.script));
+		if (script == null) {
+			return null;
+		}
+		final folder = path.substr(0, path.length - script.script.length - 1);
+		final name = folder.substr(folder.lastIndexOf("/") + 1);
+		return name == script.plugin ? null : name;
 	}
 
 	static function unknownLine(haxeClass:Null<String>):String {
