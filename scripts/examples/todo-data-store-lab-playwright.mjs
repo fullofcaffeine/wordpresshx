@@ -49,21 +49,11 @@ async function login() {
   ]);
 }
 
-async function dismissWelcomeGuide() {
-  // A user's first visit opens the editor's welcome guide; the preference closes it and keeps it closed.
-  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
-  const guide = page.locator(".components-guide").first();
-  if (await guide.isVisible().catch(() => false)) {
-    await guide.getByRole("button", { name: /^Close$/i }).click();
-  }
-}
-
 async function waitForEditor() {
   await page
     .locator(".edit-post-layout, .interface-interface-skeleton")
     .first()
     .waitFor({ state: "visible", timeout: 60_000 });
-  await dismissWelcomeGuide();
 }
 
 async function openOptions() {
