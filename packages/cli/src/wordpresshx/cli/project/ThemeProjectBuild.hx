@@ -22,7 +22,7 @@ class ThemeProjectBuild {
 		]);
 		final markup = PluginCompilationRegistry.markup(context.bootstrap.root);
 		if (markup == null) {
-			throw new CliFailure("WPHX5200", "the theme's markup package was not compiled", 6, "php-emission");
+			throw new CliFailure("WPHX5200", "the theme's markup package was not compiled", 5, "php-emission");
 		}
 		events.stageStarted(ProjectBuild.STAGES[1], payload());
 		final emission = ThemeEmitter.emit(context, plan, markup);

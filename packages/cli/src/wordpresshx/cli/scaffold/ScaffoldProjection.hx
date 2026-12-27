@@ -43,7 +43,7 @@ class ScaffoldProjection {
 	static function validateFile(context:ProjectContext, relativePath:String, expected:String):Void {
 		final actual = ProjectFiles.read(context.bootstrap.root, relativePath, relativePath, "haxe-typing-and-plan").toString("utf8");
 		if (actual != expected) {
-			throw new CliFailure("WPHX3008", relativePath + " is not as wphx writes it", 5, "haxe-typing-and-plan", relativePath,
+			throw new CliFailure("WPHX3008", relativePath + " is not as wphx writes it", 3, "haxe-typing-and-plan", relativePath,
 				["Run `wphx lock`: it writes this file again. Do not edit it by hand."]);
 		}
 	}

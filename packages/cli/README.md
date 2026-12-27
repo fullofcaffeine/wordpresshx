@@ -196,6 +196,25 @@ before it builds and checks Recipe Cards, in the `haxe (examples)` CI job, and
 `scripts/examples/test-quick-start.sh` runs the root README's quick start with
 it, in the `haxe (cli)` CI job.
 
+### Exit statuses
+
+The status of a command says what to repair, so that a CI script or a coding
+agent can act on it without reading the message:
+
+| Status | Meaning |
+| --- | --- |
+| `0` | The command did its work. |
+| `2` | The command line is wrong, or there is no project here. |
+| `3` | A file of the project's setup is wrong or out of date, or a generated file was changed by hand. |
+| `4` | `--profile` names another profile than the project's. |
+| `5` | The code needs a change: Haxe refused it, a build check or a test failed. |
+| `6` | The computer needs a change: a tool is missing, did not start or did not finish. |
+| `7` | A service of `wphx dev`, such as its WordPress site, failed. |
+| `70` | A fault in `wphx` itself. |
+
+`wphx dev` ends with `130` after Ctrl-C, `143` after SIGTERM and `129` when its
+terminal closes.
+
 ### The project lock
 
 `.wphx/project.lock.json` names the `wphx` that builds the project, with its
@@ -384,9 +403,8 @@ The line is that of the test's own statement that was running, also when a
 helper such as `equal` threw. [Run the tests on PHP and JavaScript
 too](#run-the-tests-on-php-and-javascript-too) describes `--targets`.
 
-Every failure exits with status 5, as ADR-016 gives to test failures, except
-that status 6 (`WPHX2001`) means the Haxe compiler, or PHP, could not start. Note that
-`wphx check` still exits with 6 for a Haxe typing error.
+A failure exits with status 5, except that status 6 (`WPHX2001`) means that the
+Haxe compiler, or PHP, could not start ([exit statuses](#exit-statuses)).
 
 - `WPHX2003`: a test failed; no class has a test; a test ended the process,
   for example with `Sys.exit`, so the run stopped before its last line; a

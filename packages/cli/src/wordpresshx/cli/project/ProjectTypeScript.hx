@@ -329,7 +329,7 @@ class ProjectTypeScript {
 				[place == null ? error.message : place.label() + ": " + error.message].concat([for (note in error.notes) "  " + note.message]).join("\n");
 			}
 		];
-		return new CliFailure(code, title + "\n" + lines.join("\n"), 6, "asset-build", entryPath, fixes, null, errors, paths);
+		return new CliFailure(code, title + "\n" + lines.join("\n"), 5, "asset-build", entryPath, fixes, null, errors, paths);
 	}
 
 	static function position(path:String, ?line:Int, ?column:Int):SourcePosition {

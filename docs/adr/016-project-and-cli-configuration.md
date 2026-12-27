@@ -322,6 +322,15 @@ Exit-code families are stable:
 - `70`: unexpected internal protocol failure; and
 - `130`: an interactive long-running command handled SIGINT and cleaned up.
 
+Amended 2026-12-26 (`wordpresshx-sdk-plan.6.22`): the commands now keep to this
+list. Before, `check` and `build` ended with 6 for an error in the author's
+code, which only `test` reported with 5, and with 7 when a tool was missing.
+Status 6 is now only for a program that is missing, does not start or stops
+before it gives a verdict, and for an incomplete installation of `wphx` or its
+tools. `doctor`, and a build that its checks stop (`WPHX1200`), end with 6 for a
+tool, and with 3 when only a generated file differs. `generated-output` ends
+with the status of the build that it runs.
+
 Human output is the default. `--json` emits canonical JSON Lines using
 [`wordpress-hx.cli-event.v1`](../../schemas/cli-event.schema.json): one ordered
 event per line, a stable run ID and sequence, integer elapsed time, command,

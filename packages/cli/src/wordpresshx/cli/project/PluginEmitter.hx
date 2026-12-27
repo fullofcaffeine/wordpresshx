@@ -546,7 +546,7 @@ class PluginEmitter {
 	}
 
 	static function invalid(message:String):Void {
-		throw new CliFailure("WPHX3304", message, 6, "php-emission", null, [
+		throw new CliFailure("WPHX3304", message, 5, "php-emission", null, [
 			"Report the typed plugin declaration and exact profile without publishing the partial artifact."
 		]);
 	}

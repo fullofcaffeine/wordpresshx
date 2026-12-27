@@ -451,10 +451,10 @@ class PluginPhpQuality {
 					final found = StringTools.replace(StringTools.replace(redacted, "\r", " "), "\n", " | ");
 					if (author != null) {
 						throw new CliFailure("WPHX3400",
-							"php -l found an error in the hand-written template " + author + " (" + file.relativePath + "): " + found, 6,
+							"php -l found an error in the hand-written template " + author + " (" + file.relativePath + "): " + found, 5,
 							"format-and-static-check", author, ["Fix the PHP of " + author + ", then build again. Nothing was published."]);
 					}
-					throw new CliFailure("WPHX3400", "php -l found an error in the generated " + file.relativePath + ": " + found, 6,
+					throw new CliFailure("WPHX3400", "php -l found an error in the generated " + file.relativePath + ": " + found, 5,
 						"format-and-static-check", null, [
 							"The generated PHP does not parse, which is a WordPressHx bug: report it with this message. Nothing was published; the last plugin stays live."
 						]);
@@ -933,7 +933,7 @@ class PluginPhpQuality {
 	}
 
 	static function qualityFailure(message:String, context:ProjectContext, toolRoot:String, temporaryRoot:String):CliFailure {
-		return new CliFailure("WPHX3400", redact(message, context, toolRoot, temporaryRoot), 6, "format-and-static-check", null, [
+		return new CliFailure("WPHX3400", redact(message, context, toolRoot, temporaryRoot), 5, "format-and-static-check", null, [
 			"Fix the reported generated-PHP violation and rerun; no failing generation was published."
 		]);
 	}

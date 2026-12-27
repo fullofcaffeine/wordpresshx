@@ -849,7 +849,7 @@ def main() -> None:
             "project-module-shadows-runner",
             plugin,
             {"test/wordpresshx/TestRunner.hx": "package wordpresshx;\n\nclass TestRunner {\n\tstatic function main():Void {}\n}\n"},
-            6,
+            5,
             diagnostic="WPHX3302",
             message_parts=("project source may not shadow the packaged WordPressHx compile-time API", "test/wordpresshx/TestRunner.hx"),
             source={"path": "test/wordpresshx/TestRunner.hx", "origin": "project"},
@@ -1085,7 +1085,7 @@ def main() -> None:
         entry = Path(executable[-1]).resolve()
         shutil.copytree(entry.parent, without_sdk, ignore=shutil.ignore_patterns("browser-sdk", "php-quality"))
         runner.executable = ["node", str(without_sdk / entry.name)]
-        runner.command("sdk-is-missing", plugin, "test", ("--targets", "node"), 7, "wphx WPHX3500 [test]: the editor build cannot run: no browser-sdk directory")
+        runner.command("sdk-is-missing", plugin, "test", ("--targets", "node"), 6, "wphx WPHX3500 [test]: the editor build cannot run: no browser-sdk directory")
         runner.executable = executable
         runner.command("targets-given-twice", plugin, "test", ("--targets=php", "--targets", "node"), 2, "--targets may be supplied only once")
         runner.command("unknown-target", plugin, "test", ("--targets", "interp,python"), 2, "--targets takes interp, php and node, each once")

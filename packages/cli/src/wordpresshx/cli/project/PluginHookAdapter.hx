@@ -168,7 +168,7 @@ class PluginHookAdapter {
 			case HookBool: PhpReturn(PhpCastBool(call));
 			// reflaxe.php declares the markup method's native `string` return.
 			case HookMarkup: PhpReturn(call);
-			case HookWpPost: throw new wordpresshx.cli.CliFailure("WPHX5200", "a hook callback cannot return a WP_Post", 6, "private-php-emission");
+			case HookWpPost: throw new wordpresshx.cli.CliFailure("WPHX5200", "a hook callback cannot return a WP_Post", 5, "private-php-emission");
 		};
 		final isFilter = callback.returnType != HookVoid;
 		final saves = onSave(plan, callback);
@@ -297,7 +297,7 @@ class PluginHookAdapter {
 	/** The `HookPost` of the `WP_Post` in `post`. */
 	static function hookPost(hookPostClass:Null<String>, post:PhpExpr):PhpExpr {
 		if (hookPostClass == null) {
-			throw new wordpresshx.cli.CliFailure("WPHX5200", "a hook callback takes a WP_Post without a private runtime", 6, "private-php-emission");
+			throw new wordpresshx.cli.CliFailure("WPHX5200", "a hook callback takes a WP_Post without a private runtime", 5, "private-php-emission");
 		}
 		return PhpStaticCall("\\" + hookPostClass, PhpTargetRules.HOOK_POSTS_FUNCTION, [post]);
 	}
@@ -373,9 +373,9 @@ class PluginHookAdapter {
 					PhpBinop("<=", value, PhpInt(WordPressRestArgument.INT32_MAXIMUM))
 				];
 			case HookBool: [PhpFunctionCall("\\is_bool", [value])];
-			case HookVoid: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be Void", 6, "private-php-emission");
-			case HookWpPost: throw new wordpresshx.cli.CliFailure("WPHX5200", "only a hook passes a WP_Post", 6, "private-php-emission");
-			case HookMarkup: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be ServerMarkup", 6, "private-php-emission");
+			case HookVoid: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be Void", 5, "private-php-emission");
+			case HookWpPost: throw new wordpresshx.cli.CliFailure("WPHX5200", "only a hook passes a WP_Post", 5, "private-php-emission");
+			case HookMarkup: throw new wordpresshx.cli.CliFailure("WPHX5200", "hook callback parameters cannot be ServerMarkup", 5, "private-php-emission");
 		};
 		var result = chain;
 		for (check in checks) {
