@@ -148,6 +148,8 @@ This maximizes release autonomy, but creates a compatibility matrix before any b
 
 This gives one install command but makes Haxe dependency resolution, IDE indexing, macro class paths, source licenses, and direct library use opaque to standard Haxe tooling. It is rejected. The Haxe API is a real public Haxelib distribution.
 
+Note 2026-12-26 (`wordpresshx-g8.30`): the release candidate has only the npm package. A project needs no Haxelib: the CLI writes the project API into the project, where the editor finds it, and compiles with the SDK's Haxe sources that are plain files in the npm package. A Haxelib would be a second copy that nothing reads yet. It stays the plan for direct use of the library, and needs a first user who does that.
+
 ### Use only one Haxelib and no CLI artifact
 
 This removes cross-ecosystem version coordination, but Haxelib is not a suitable home for Node-based scaffolding, watch orchestration, package-manager integration, or ordinary npm executable workflows. It is rejected; lockstep makes the real two-artifact boundary safe.

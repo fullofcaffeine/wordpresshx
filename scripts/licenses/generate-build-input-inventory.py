@@ -547,6 +547,10 @@ class InventoryBuilder:
                 raise ValueError(f"{relative}: invalid Haxe dependency")
             self.add_haxe_dependency(relative, f"/dependencies/{index}", dependency)
             count += 1
+        node_externs = value.get("nodeExterns")
+        if isinstance(node_externs, dict):
+            self.add_haxe_dependency(relative, "/nodeExterns", node_externs)
+            count += 1
         toolchain = value.get("toolchain")
         if isinstance(toolchain, dict):
             count += self.add_haxe_toolchain(relative, "/toolchain", toolchain)

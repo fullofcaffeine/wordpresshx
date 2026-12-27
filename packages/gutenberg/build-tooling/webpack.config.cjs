@@ -9,6 +9,9 @@ const defaultConfiguration = projectRequire(
 const DependencyExtractionWebpackPlugin = projectRequire(
   "@wordpress/dependency-extraction-webpack-plugin"
 );
+// The folder that the bundler is installed in: this one in a checkout, and one
+// in the user's cache folder for a wphx from npm (InstalledTools.hx).
+const bundlerFolder = path.resolve(projectRequire.resolve("@wordpress/scripts/package.json"), "../../../..");
 const transformTypeScript = projectRequire.resolve(
   "@babel/plugin-transform-typescript"
 );
@@ -31,7 +34,7 @@ function importedPackageName(request) {
 // directory or above them, where Node and webpack look for packages.
 function isInstalled(name) {
   const fs = require("node:fs");
-  for (const start of [process.cwd(), __dirname]) {
+  for (const start of [process.cwd(), bundlerFolder]) {
     let directory = path.resolve(start);
     while (true) {
       if (fs.existsSync(path.join(directory, "node_modules", name, "package.json"))) {
@@ -410,7 +413,7 @@ class WordPressHxBundleInputs {
       const source = process.cwd() + path.sep;
       const packages = path.join(source, "node_modules") + path.sep;
       const elsewhere = (file) => !file.startsWith(source) || file.startsWith(packages);
-      const roots = [source, __dirname + path.sep, ...(project ? [project.root + path.sep] : [])];
+      const roots = [source, bundlerFolder + path.sep, ...(project ? [project.root + path.sep] : [])];
       const outside = (file) =>
         elsewhere(file) &&
         !roots.some((folder) => folder.startsWith(file.endsWith(path.sep) ? file : file + path.sep));

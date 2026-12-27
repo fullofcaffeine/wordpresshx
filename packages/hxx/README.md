@@ -308,5 +308,4 @@ bash packages/hxx/scripts/test-server-wordpress.sh
 ```
 
 Both need npm Lix 15.12.4 installed globally (they call its `haxe` shim
-directly, as the SDK-080 gate does) and `haxelib install reflaxe
-4.0.0-beta`. The fixture plugin is in [`fixtures/server-hxx`](../../fixtures/server-hxx).
+directly, as the SDK-080 gate does). The fixture plugin is in [`fixtures/server-hxx`](../../fixtures/server-hxx).

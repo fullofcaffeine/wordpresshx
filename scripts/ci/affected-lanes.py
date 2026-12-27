@@ -281,6 +281,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     # cross-platform builds, and some wphx checks.
     (("scripts/examples/test-quick-start.sh",), ("cli", "node-range")),
     (("scripts/examples/test-node-range.py",), ("node-range", "cross-platform")),
+    (("packages/cli/scripts/pack.sh", "packages/cli/scripts/test-package.py"), ("cross-platform",)),
     (("scripts/examples/test-cross-platform-build.py",), ("cross-platform",)),
     # The theme lane runs WP-CLI's make-pot through wp_i18n.py, as the example checks do.
     (("scripts/examples/wp_i18n.py",), ("examples", "current-wordpress", "scaffold-theme", "plugin-costs")),

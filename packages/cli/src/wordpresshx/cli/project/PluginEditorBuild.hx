@@ -21,6 +21,7 @@ import wordpresshx.cli.project.LastEditorBundles.EditorBundle;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockValue;
 import wordpresshx.cli.project.ProjectPackages.PackageEntry;
+import wordpresshx.cli.setup.InstalledTools;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
@@ -121,6 +122,15 @@ class PluginEditorBuild {
 	public static inline final TEMPORARY_PREFIX = "wordpresshx-editor-";
 
 	static inline final SDK_DIRECTORY = "browser-sdk";
+
+	/** The fix for a wphx that lacks a file of its own package. */
+	public static inline final INSTALL_AGAIN = "Install @wordpress-hx/cli again. In a checkout of the repository, run npm --prefix packages/cli run build there.";
+
+	/** The fix for a computer without Lix. */
+	public static inline final INSTALL_LIX = "Run npm install --global lix@15.12.4, then `wphx setup`.";
+
+	/** The fix for installed npm packages of the bundler that lack a file. */
+	static inline final REPAIR = "Delete that folder and run `wphx setup` again. In a checkout of the repository, run bash packages/gutenberg/scripts/install-build-tooling.sh there.";
 
 	/** The exact profile's browser HXX data in the SDK: the base catalog and the catalogs layered on it. */
 	static inline final PROFILE_DIRECTORY = "packages/gutenberg/src/wordpress/hx/gutenberg/profile";
@@ -713,7 +723,7 @@ class PluginEditorBuild {
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-script", VIEW_SCRIPT, built.script));
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-asset", VIEW_ASSET, published));
 		}
-		return {files: files, licenses: npm.notices(packages, toolingRoot(sdk)), reused: reused};
+		return {files: files, licenses: npm.notices(packages, InstalledTools.bundler(sdk)), reused: reused};
 	}
 
 	/**
@@ -748,10 +758,10 @@ class PluginEditorBuild {
 	**/
 	static function bundlePart(context:ProjectContext, compilation:PluginEditorCompilation, npm:ProjectPackages, sdk:String, part:PluginEditorScript,
 			reused:Array<String>):EditorBundle {
-		final tooling = toolingRoot(sdk);
+		final tooling = InstalledTools.bundler(sdk);
 		final wpScripts = Path.join(tooling, "node_modules/@wordpress/scripts/bin/wp-scripts.js");
 		if (!Fs.existsSync(wpScripts)) {
-			throw missingSdk("the browser SDK has no installed @wordpress/scripts build tooling");
+			throw missingSdk("the installed bundler of WordPress is not complete: " + tooling, REPAIR);
 		}
 		final tsxRoot = Path.join(compilation.root, part.directory, "tsx");
 		final bundleRoot = Path.join(compilation.root, part.directory, "bundle");
@@ -786,7 +796,7 @@ class PluginEditorBuild {
 			"build",
 			part.entry + ".tsx",
 			"--config",
-			Path.join(tooling, "webpack.config.cjs"),
+			Path.join(InstalledTools.bundlerSource(sdk), "webpack.config.cjs"),
 			"--output-path",
 			bundleRoot
 		], {
@@ -814,10 +824,6 @@ class PluginEditorBuild {
 			session.bundles.keep(part.directory, key, bundle, inputList, startedAt);
 		}
 		return bundle;
-	}
-
-	static function toolingRoot(sdk:String):String {
-		return Path.join(sdk, "packages/gutenberg/build-tooling");
 	}
 
 	/** The editor script's handle: `wphx-` and the plugin slug, then `-editor`. */
@@ -1275,7 +1281,7 @@ class PluginEditorBuild {
 	static function haxeShim():String {
 		final shim = lixHaxeShim();
 		if (shim == null) {
-			throw missingSdk("no Lix Haxe shim is on PATH");
+			throw missingSdk("no Lix Haxe shim is on PATH", INSTALL_LIX);
 		}
 		return shim;
 	}
@@ -1311,10 +1317,8 @@ class PluginEditorBuild {
 		return Fs.readFileSync(path).toString("utf8");
 	}
 
-	static function missingSdk(message:String):CliFailure {
-		return new CliFailure("WPHX3500", "the editor build cannot run: " + message, 7, "haxe-typing-and-plan", null, [
-			"Expose the WordPressHx browser SDK next to the CLI (scripts/scaffold/expose-browser-sdk.sh), install its Gutenberg build tooling, and run lix download in packages/gutenberg."
-		]);
+	static function missingSdk(message:String, fix = INSTALL_AGAIN):CliFailure {
+		return new CliFailure("WPHX3500", "the editor build cannot run: " + message, 7, "haxe-typing-and-plan", null, [fix]);
 	}
 
 	static function temporaryPrefix():String {
