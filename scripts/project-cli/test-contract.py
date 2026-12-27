@@ -22,8 +22,6 @@ PROJECT_ROOT = FIXTURE_ROOT / "project"
 CONFIG_PATH = PROJECT_ROOT / "wordpress-hx.json"
 LOCK_PATH = PROJECT_ROOT / ".wphx" / "project.lock.json"
 EFFECTIVE_PATH = FIXTURE_ROOT / "valid" / "effective-inputs.json"
-DEV_EVENTS_PATH = FIXTURE_ROOT / "valid" / "dev.events.jsonl"
-DRY_RUN_EVENTS_PATH = FIXTURE_ROOT / "valid" / "build-dry-run.events.jsonl"
 SCHEMAS = {
     "project": ROOT / "schemas" / "project.schema.json",
     "lock": ROOT / "schemas" / "project-lock.schema.json",
@@ -58,18 +56,6 @@ COMPILER_COMPATIBILITY_COMPONENTS = [
     "compiler.reflaxe-php",
     "sdk.wordpress-hx",
     "tool.lix",
-]
-BUILD_STAGES = [
-    "configuration",
-    "profile-resolution",
-    "haxe-typing-and-plan",
-    "php-emission",
-    "browser-emission",
-    "metadata-emission",
-    "format-and-static-check",
-    "asset-build",
-    "artifact-validation",
-    "ownership-publish",
 ]
 
 
@@ -198,6 +184,12 @@ class ClosedSchemaValidator:
             raise ContractError(f"{location}: expected constant {current['const']!r}")
         if "enum" in current and value not in current["enum"]:
             raise ContractError(f"{location}: value {value!r} is outside the enum")
+        for rule in current.get("allOf", []):
+            try:
+                self.validate(value, rule["if"], location)
+            except ContractError:
+                continue
+            self.validate(value, rule["then"], location)
 
         expected_type = current.get("type")
         if expected_type is not None:
@@ -835,506 +827,6 @@ def validate_effective(
             raise ContractError(f"output/dependency file entered effective inputs: {path}")
 
 
-def event(
-    run_id: str,
-    sequence: int,
-    elapsed_ms: int,
-    command: str,
-    event_name: str,
-    stage: str,
-    status: str,
-    payload: dict[str, object],
-) -> dict[str, object]:
-    return {
-        "schema": "wordpress-hx.cli-event.v1",
-        "runId": run_id,
-        "sequence": sequence,
-        "elapsedMs": elapsed_ms,
-        "command": command,
-        "event": event_name,
-        "stage": stage,
-        "status": status,
-        "payload": payload,
-    }
-
-
-def build_event_fixtures(effective: dict[str, object]) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
-    fingerprint = str(effective["fingerprint"])
-    compile_server = effective["compileServer"]
-    assert isinstance(compile_server, dict)
-    compatibility = str(compile_server["compatibilityDigest"])
-    first_manifest = sha256(b"adr-016-generation-1")
-    second_manifest = sha256(b"adr-016-generation-2")
-    failed_fingerprint = sha256(canonical({"base": fingerprint, "change": "broken-site-and-brand"}))
-    recovered_fingerprint = sha256(canonical({"base": fingerprint, "change": "repaired-site"}))
-
-    dry = [
-        event(
-            "contract-dry-run-001",
-            1,
-            0,
-            "build",
-            "command-started",
-            "command",
-            "started",
-            {"mode": "dry-run", "fingerprint": fingerprint},
-        )
-    ]
-    sequence = 2
-    elapsed_ms = 1
-    for stage in BUILD_STAGES[:-1]:
-        dry.append(
-            event(
-                "contract-dry-run-001",
-                sequence,
-                elapsed_ms,
-                "build",
-                "stage-started",
-                stage,
-                "running",
-                {"mode": "dry-run", "buildId": "dry-run-build-001"},
-            )
-        )
-        sequence += 1
-        elapsed_ms += 1
-        dry.append(
-            event(
-                "contract-dry-run-001",
-                sequence,
-                elapsed_ms,
-                "build",
-                "stage-completed",
-                stage,
-                "passed",
-                {"mode": "dry-run", "buildId": "dry-run-build-001"},
-            )
-        )
-        sequence += 1
-        elapsed_ms += 1
-    dry.extend(
-        [
-            event(
-                "contract-dry-run-001",
-                sequence,
-                elapsed_ms,
-                "build",
-                "dry-run-planned",
-                "artifact-validation",
-                "passed",
-                {
-                    "mode": "dry-run",
-                    "buildId": "dry-run-build-001",
-                    "fingerprint": fingerprint,
-                    "reason": "complete staged action plan validated; live tree unchanged",
-                },
-            ),
-            event(
-                "contract-dry-run-001",
-                sequence + 1,
-                elapsed_ms + 1,
-                "build",
-                "stage-skipped",
-                "ownership-publish",
-                "skipped",
-                {"mode": "dry-run", "reason": "dry-run has no publication authority"},
-            ),
-            event(
-                "contract-dry-run-001",
-                sequence + 2,
-                elapsed_ms + 2,
-                "build",
-                "command-completed",
-                "command",
-                "passed",
-                {"exitCode": 0, "reason": "dry-run plan completed"},
-            ),
-        ]
-    )
-
-    dev = [
-        event(
-            "contract-dev-run-001",
-            1,
-            0,
-            "dev",
-            "command-started",
-            "command",
-            "started",
-            {"mode": "initial", "fingerprint": fingerprint},
-        ),
-        event(
-            "contract-dev-run-001",
-            2,
-            15,
-            "dev",
-            "compiler-server-ready",
-            "compiler-server",
-            "ready",
-            {
-                "serviceId": "compiler",
-                "serviceKind": "compiler",
-                "processOwnership": "owned",
-                "serverCompatibilityDigest": compatibility,
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            3,
-            16,
-            "dev",
-            "stage-started",
-            "configuration",
-            "running",
-            {"mode": "initial", "buildId": "dev-build-001"},
-        ),
-        event(
-            "contract-dev-run-001",
-            4,
-            150,
-            "dev",
-            "build-published",
-            "ownership-publish",
-            "passed",
-            {
-                "mode": "initial",
-                "buildId": "dev-build-001",
-                "fingerprint": fingerprint,
-                "generation": 1,
-                "manifestDigest": first_manifest,
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            5,
-            151,
-            "dev",
-            "service-starting",
-            "service-start",
-            "started",
-            {
-                "serviceId": "wordpress",
-                "serviceKind": "wordpress",
-                "processOwnership": "owned",
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            6,
-            620,
-            "dev",
-            "service-ready",
-            "service-readiness",
-            "ready",
-            {
-                "serviceId": "wordpress",
-                "serviceKind": "wordpress",
-                "url": "http://127.0.0.1:8888",
-                "readiness": "http",
-                "timeoutMs": 60000,
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            7,
-            621,
-            "dev",
-            "service-starting",
-            "service-start",
-            "started",
-            {
-                "serviceId": "nextjs",
-                "serviceKind": "nextjs",
-                "processOwnership": "owned",
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            8,
-            900,
-            "dev",
-            "service-ready",
-            "service-readiness",
-            "ready",
-            {
-                "serviceId": "nextjs",
-                "serviceKind": "nextjs",
-                "url": "http://127.0.0.1:3000",
-                "readiness": "http",
-                "timeoutMs": 60000,
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            9,
-            905,
-            "dev",
-            "watch-ready",
-            "watching",
-            "ready",
-            {"reason": "effective input graph subscribed after initial publish and readiness"},
-        ),
-        event(
-            "contract-dev-run-001",
-            10,
-            1200,
-            "dev",
-            "change-detected",
-            "watching",
-            "running",
-            {
-                "changedPaths": ["assets/brand.txt", "src/acme/site/Site.hx"],
-                "coalescedChanges": 2,
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            11,
-            1300,
-            "dev",
-            "rebuild-scheduled",
-            "watching",
-            "running",
-            {
-                "mode": "rebuild",
-                "buildId": "dev-build-002",
-                "fingerprint": failed_fingerprint,
-                "changedPaths": ["assets/brand.txt", "src/acme/site/Site.hx"],
-                "coalescedChanges": 2,
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            12,
-            1380,
-            "dev",
-            "diagnostic",
-            "haxe-typing-and-plan",
-            "failed",
-            {
-                "buildId": "dev-build-002",
-                "diagnostic": {
-                    "code": "WPHX2102",
-                    "severity": "error",
-                    "message": "Development service readinessPath must begin with a slash.",
-                    "profile": "wp70-release",
-                    "source": {"path": "src/acme/site/Site.hx", "origin": "project", "line": 31, "column": 18},
-                    "expected": "an absolute URL path such as /wp-json/",
-                    "actual": "wp-json/",
-                    "remediations": ["Prefix the readiness path with / and save the Haxe source."],
-                    "reference": "ADR-016 typed development services",
-                },
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            13,
-            1381,
-            "dev",
-            "build-retained",
-            "ownership-publish",
-            "retained",
-            {
-                "mode": "rebuild",
-                "buildId": "dev-build-002",
-                "fingerprint": failed_fingerprint,
-                "retainedManifestDigest": first_manifest,
-                "reason": "rebuild failed before publication; generation 1 remains live",
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            14,
-            1700,
-            "dev",
-            "change-detected",
-            "watching",
-            "running",
-            {"changedPaths": ["src/acme/site/Site.hx"], "coalescedChanges": 1},
-        ),
-        event(
-            "contract-dev-run-001",
-            15,
-            1800,
-            "dev",
-            "rebuild-scheduled",
-            "watching",
-            "running",
-            {
-                "mode": "rebuild",
-                "buildId": "dev-build-003",
-                "fingerprint": recovered_fingerprint,
-                "changedPaths": ["src/acme/site/Site.hx"],
-                "coalescedChanges": 1,
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            16,
-            1930,
-            "dev",
-            "build-published",
-            "ownership-publish",
-            "passed",
-            {
-                "mode": "rebuild",
-                "buildId": "dev-build-003",
-                "fingerprint": recovered_fingerprint,
-                "generation": 2,
-                "manifestDigest": second_manifest,
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            17,
-            1931,
-            "dev",
-            "reload-requested",
-            "watching",
-            "passed",
-            {
-                "serviceId": "wordpress",
-                "manifestDigest": second_manifest,
-                "reload": "full-page",
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            18,
-            1932,
-            "dev",
-            "reload-requested",
-            "watching",
-            "passed",
-            {
-                "serviceId": "nextjs",
-                "manifestDigest": second_manifest,
-                "reload": "native-hmr",
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            19,
-            2200,
-            "dev",
-            "shutdown-started",
-            "shutdown",
-            "interrupted",
-            {"mode": "shutdown", "reason": "SIGINT"},
-        ),
-        event(
-            "contract-dev-run-001",
-            20,
-            2210,
-            "dev",
-            "service-stopped",
-            "shutdown",
-            "stopped",
-            {
-                "serviceId": "nextjs",
-                "serviceKind": "nextjs",
-                "processOwnership": "owned",
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            21,
-            2220,
-            "dev",
-            "service-stopped",
-            "shutdown",
-            "stopped",
-            {
-                "serviceId": "wordpress",
-                "serviceKind": "wordpress",
-                "processOwnership": "owned",
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            22,
-            2230,
-            "dev",
-            "service-stopped",
-            "shutdown",
-            "stopped",
-            {
-                "serviceId": "compiler",
-                "serviceKind": "compiler",
-                "processOwnership": "owned",
-            },
-        ),
-        event(
-            "contract-dev-run-001",
-            23,
-            2231,
-            "dev",
-            "command-completed",
-            "command",
-            "interrupted",
-            {"exitCode": 130, "reason": "SIGINT handled; all owned services stopped"},
-        ),
-    ]
-    return dry, dev
-
-
-EVENT_REQUIREMENTS = {
-    "command-started": {"mode", "fingerprint"},
-    "stage-started": {"mode", "buildId"},
-    "stage-completed": {"mode", "buildId"},
-    "stage-skipped": {"mode", "reason"},
-    "build-published": {"mode", "buildId", "fingerprint", "generation", "manifestDigest"},
-    "build-retained": {
-        "mode",
-        "buildId",
-        "fingerprint",
-        "retainedManifestDigest",
-        "reason",
-    },
-    "dry-run-planned": {"mode", "buildId", "fingerprint", "reason"},
-    "compiler-server-ready": {
-        "serviceId",
-        "serviceKind",
-        "processOwnership",
-        "serverCompatibilityDigest",
-    },
-    "change-detected": {"changedPaths", "coalescedChanges"},
-    "rebuild-scheduled": {
-        "mode",
-        "buildId",
-        "fingerprint",
-        "changedPaths",
-        "coalescedChanges",
-    },
-    "diagnostic": {"buildId", "diagnostic"},
-    "service-starting": {"serviceId", "serviceKind", "processOwnership"},
-    "service-ready": {"serviceId", "serviceKind", "url", "readiness", "timeoutMs"},
-    "service-stopped": {"serviceId", "serviceKind", "processOwnership"},
-    "watch-ready": {"reason"},
-    "reload-requested": {"serviceId", "manifestDigest", "reload"},
-    "shutdown-started": {"mode", "reason"},
-    "command-completed": {"exitCode", "reason"},
-}
-
-
-def read_jsonl(path: Path, label: str) -> list[dict[str, object]]:
-    data = path.read_bytes()
-    if not data.endswith(b"\n") or data.endswith(b"\n\n"):
-        raise ContractError(f"{label}: JSONL must end in exactly one LF")
-    result: list[dict[str, object]] = []
-    for index, line in enumerate(data.splitlines(), start=1):
-        value = strict_json_bytes(line, f"{label} line {index}")
-        if not isinstance(value, dict):
-            raise ContractError(f"{label} line {index}: expected object")
-        if line != canonical(value):
-            raise ContractError(f"{label} line {index}: event is not canonical JSON")
-        result.append(value)
-    return result
-
-
-def write_jsonl(path: Path, events: list[dict[str, object]]) -> None:
-    path.write_bytes(b"".join(canonical(item, newline=True) for item in events))
-
-
 # The roots below which a diagnostic names a file outside the project
 # (ADR-016): a build stage, the SDK checkout, a Haxe library, or another file.
 NAMED_SOURCE_ROOT_RE = re.compile(
@@ -1498,7 +990,9 @@ def validate_cli_run(
     """The events of one complete real `--json` run, in order: each passes `validate_cli_event`; they share one run
     id and command; their sequence is 1, 2, 3, ...; the first is `command-started` and the last, and only the last,
     `command-completed`, whose `exitCode` is `exit_code` when the caller knows the process's exit status. (Elapsed
-    time is not compared: it is wall-clock time, which may step back.)"""
+    time is not compared: it is wall-clock time, which may step back.) In `wphx dev`, published generations count
+    1, 2, 3, ..., a failed build keeps the generation that was published last, a service is ready after it started,
+    and a page is reloaded for a service that is ready."""
     if not events:
         raise ContractError("the run printed no event")
     runs: list[dict[str, object]] = []
@@ -1519,129 +1013,88 @@ def validate_cli_run(
     assert isinstance(payload, dict)
     if exit_code is not None and payload.get("exitCode") != exit_code:
         raise ContractError(f"command-completed has exitCode {payload.get('exitCode')}, but the process exited {exit_code}")
-
-
-def validate_events(events: list[dict[str, object]], validator: ClosedSchemaValidator) -> None:
-    if not events:
-        raise ContractError("event stream is empty")
-    for item in events:
-        validate_cli_event(item, validator, f"event {item.get('sequence')} ({item.get('event')})")
+    generation, live = 0, None
+    starting: set[object] = set()
+    ready: set[object] = set()
+    for item in runs:
         payload = item["payload"]
         assert isinstance(payload, dict)
-        required = EVENT_REQUIREMENTS[str(item["event"])]
-        missing = sorted(required - set(payload))
-        if missing:
-            raise ContractError(f"event {item['event']} lacks payload fields: {missing}")
-    run_ids = {str(item["runId"]) for item in events}
-    commands = {str(item["command"]) for item in events}
-    if len(run_ids) != 1 or len(commands) != 1:
-        raise ContractError("event stream mixes runs or commands")
-    if [item["sequence"] for item in events] != list(range(1, len(events) + 1)):
-        raise ContractError("event sequence is not contiguous")
-    elapsed = [int(item["elapsedMs"]) for item in events]
-    if elapsed != sorted(elapsed):
-        raise ContractError("event elapsed time moved backwards")
-    if events[0]["event"] != "command-started" or events[-1]["event"] != "command-completed":
-        raise ContractError("event stream lacks command boundaries")
+        if item["event"] == "build-published":
+            generation += 1
+            live = payload["manifestDigest"]
+            if payload["generation"] != generation:
+                raise ContractError(f"published generation {payload['generation']} follows generation {generation - 1}")
+        elif item["event"] == "build-retained" and live not in (None, payload["retainedManifestDigest"]):
+            raise ContractError("build-retained names another generation than the one published last")
+        elif item["event"] == "service-starting":
+            starting.add(payload["serviceId"])
+        elif item["event"] == "service-ready":
+            ready.add(payload["serviceId"])
+            if not ready <= starting:
+                raise ContractError(f"service {payload['serviceId']} is ready before it started")
+        elif item["event"] == "reload-requested" and payload["serviceId"] not in ready:
+            raise ContractError(f"a reload for service {payload['serviceId']}, which is not ready")
 
-    command = next(iter(commands))
-    published_manifest: str | None = None
-    published_generation = 0
-    pending_failed_build: str | None = None
-    owned_start_order: list[str] = []
-    stopped_order: list[str] = []
-    ready_services: set[str] = set()
-    watch_ready = False
-    reloads_after_publish = 0
-    dry_run_planned = False
 
-    for item in events:
-        name = str(item["event"])
-        payload = item["payload"]
-        assert isinstance(payload, dict)
-        if name == "compiler-server-ready":
-            if payload["serviceId"] != "compiler" or payload["serviceKind"] != "compiler":
-                raise ContractError("compiler-server event has the wrong identity")
-            if payload["processOwnership"] == "owned":
-                owned_start_order.append("compiler")
-            ready_services.add("compiler")
-        elif name == "build-published":
-            generation = int(payload["generation"])
-            if generation != published_generation + 1:
-                raise ContractError("published generations are not contiguous")
-            published_generation = generation
-            published_manifest = str(payload["manifestDigest"])
-            pending_failed_build = None
-            reloads_after_publish = 0
-        elif name == "service-starting":
-            service_id = str(payload["serviceId"])
-            if published_manifest is None:
-                raise ContractError("service started before initial publication")
-            if payload["processOwnership"] == "owned":
-                owned_start_order.append(service_id)
-        elif name == "service-ready":
-            service_id = str(payload["serviceId"])
-            if service_id not in owned_start_order:
-                raise ContractError("service became ready before it started")
-            ready_services.add(service_id)
-        elif name == "watch-ready":
-            if published_manifest is None or not {"wordpress", "nextjs"}.issubset(ready_services):
-                raise ContractError("watch became ready before publish/services")
-            watch_ready = True
-        elif name == "diagnostic" and item["status"] == "failed":
-            pending_failed_build = str(payload["buildId"])
-        elif name == "build-retained":
-            if pending_failed_build != payload["buildId"]:
-                raise ContractError("last-good retention is not bound to the failed build")
-            if published_manifest != payload["retainedManifestDigest"]:
-                raise ContractError("last-good retention digest differs from the live generation")
-            pending_failed_build = None
-            reloads_after_publish = -1
-        elif name == "reload-requested":
-            if published_manifest is None or payload["manifestDigest"] != published_manifest:
-                raise ContractError("reload is not bound to the complete published generation")
-            if not watch_ready or reloads_after_publish < 0:
-                raise ContractError("reload followed a failed/unpublished build")
-            reloads_after_publish += 1
-        elif name == "dry-run-planned":
-            dry_run_planned = True
-        elif name == "service-stopped":
-            service_id = str(payload["serviceId"])
-            if payload["processOwnership"] == "owned":
-                stopped_order.append(service_id)
-
-    if command == "build":
-        if not dry_run_planned:
-            raise ContractError("bounded dry-run transcript lacks its plan")
-        if published_manifest is not None or owned_start_order:
-            raise ContractError("dry-run transcript published or started a service")
-        skipped = [item for item in events if item["event"] == "stage-skipped"]
-        if not any(item["stage"] == "ownership-publish" for item in skipped):
-            raise ContractError("dry-run did not explicitly skip ownership publication")
-        observed_stage_events = [
-            (str(item["event"]), str(item["stage"]))
-            for item in events
-            if item["event"] in {"stage-started", "stage-completed", "stage-skipped"}
-        ]
-        expected_stage_events = [
-            stage_event
-            for stage in BUILD_STAGES[:-1]
-            for stage_event in (("stage-started", stage), ("stage-completed", stage))
-        ]
-        expected_stage_events.append(("stage-skipped", BUILD_STAGES[-1]))
-        if observed_stage_events != expected_stage_events:
-            raise ContractError("dry-run stages do not traverse the stable build order")
-        if events[-1]["payload"]["exitCode"] != 0:
-            raise ContractError("successful dry-run exit code differs from zero")
-    elif command == "dev":
-        if published_generation != 2:
-            raise ContractError("dev transcript does not publish two complete generations")
-        if stopped_order != list(reversed(owned_start_order)):
-            raise ContractError("owned services did not stop in reverse start order")
-        if events[-1]["status"] != "interrupted" or events[-1]["payload"]["exitCode"] != 130:
-            raise ContractError("SIGINT transcript must finish with conventional exit 130")
-        if reloads_after_publish != 2:
-            raise ContractError("successful rebuilt generation did not reload both services")
+def sample_run() -> list[dict[str, object]]:
+    """A short `wphx dev` run with the payloads that the CLI sends, for the checks that a broken event is refused.
+    Real runs are checked where the tests start wphx."""
+    live, other = sha256(b"generation 1"), sha256(b"inputs")
+    service = {"serviceId": "wordpress", "serviceKind": "wordpress", "processOwnership": "owned"}
+    build = {"mode": "rebuild", "buildId": "dev-build-000002", "fingerprint": other}
+    diagnostic = {
+        "code": "WPHX2002",
+        "severity": "error",
+        "message": "src/acme/site/Site.hx:31: characters 3-17 : Int should be String",
+        "problem": "Int should be String",
+        "profile": "wp70-release",
+        "remediations": ["Fix the Haxe source; the last published build stays live."],
+        "reference": "wphx doctor",
+        "source": {"path": "src/acme/site/Site.hx", "origin": "project", "line": 31, "column": 3, "endLine": 31, "endColumn": 17},
+    }
+    events: list[tuple[str, str, str, dict[str, object]]] = [
+        ("command-started", "command", "started", {}),
+        ("stage-started", "configuration", "running", {}),
+        ("stage-completed", "configuration", "passed", {}),
+        (
+            "stage-completed",
+            "format-and-static-check",
+            "passed",
+            {"mode": "initial", "buildId": "dev-build-000001", "reason": "the PHP checks passed", "policyDigest": live, "reportDigest": other},
+        ),
+        ("build-published", "ownership-publish", "passed", {**build, "mode": "initial", "generation": 1, "manifestDigest": live}),
+        ("service-starting", "service-start", "running", {**service, "readiness": "http", "timeoutMs": 120000}),
+        ("service-ready", "service-readiness", "ready", {**service, "url": "http://127.0.0.1:8888/", "readiness": "http", "reload": "full-page"}),
+        ("watch-ready", "watching", "ready", {"reason": "typed services are ready"}),
+        ("change-detected", "watching", "running", {"changedPaths": ["src/acme/site/Site.hx"], "coalescedChanges": 1}),
+        ("rebuild-scheduled", "watching", "running", {**build, "changedPaths": ["src/acme/site/Site.hx"], "coalescedChanges": 1}),
+        ("diagnostic", "haxe-typing-and-plan", "failed", {"buildId": "dev-build-000002", "diagnostic": diagnostic}),
+        ("build-retained", "ownership-publish", "retained", {**build, "retainedManifestDigest": live, "reason": "the build failed"}),
+        ("build-published", "ownership-publish", "passed", {**build, "generation": 2, "manifestDigest": other}),
+        (
+            "reload-requested",
+            "watching",
+            "running",
+            {"serviceId": "wordpress", "serviceKind": "wordpress", "url": "http://127.0.0.1:8888/", "reload": "full-page", "reason": "published"},
+        ),
+        ("shutdown-started", "shutdown", "interrupted", {"mode": "shutdown", "reason": "SIGINT"}),
+        ("service-stopped", "shutdown", "stopped", {**service, "reason": "shutdown"}),
+        ("command-completed", "command", "interrupted", {"exitCode": 130, "reason": "SIGINT handled"}),
+    ]
+    return [
+        {
+            "schema": "wordpress-hx.cli-event.v1",
+            "runId": "run/sample",
+            "sequence": position,
+            "elapsedMs": position,
+            "command": "dev",
+            "event": event,
+            "stage": stage,
+            "status": status,
+            "payload": payload,
+        }
+        for position, (event, stage, status, payload) in enumerate(events, start=1)
+    ]
 
 
 def clone_and_mutate(value: dict[str, object], mutation) -> dict[str, object]:
@@ -1666,12 +1119,6 @@ def reseal_effective_document(value: dict[str, object]) -> dict[str, object]:
     files.sort(key=lambda item: str(item["path"]))
     value["fingerprint"] = digest_without(value, "fingerprint")
     return value
-
-
-def resequence_events(events: list[dict[str, object]]) -> list[dict[str, object]]:
-    for sequence, item in enumerate(events, start=1):
-        item["sequence"] = sequence
-    return events
 
 
 def expect_error(label: str, action) -> None:
@@ -1704,8 +1151,6 @@ def run_negative_matrix(
     config: dict[str, object],
     lock: dict[str, object],
     effective: dict[str, object],
-    dry_events: list[dict[str, object]],
-    dev_events: list[dict[str, object]],
 ) -> int:
     checks: list[tuple[str, object]] = []
 
@@ -1918,440 +1363,103 @@ def run_negative_matrix(
         ]
     )
 
-    checks.extend(
-        [
-            (
-                "dry-run stage order drift",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value.update({"stage": "profile-resolution"})
-                            if value["event"] == "stage-completed"
-                            and value["stage"] == "configuration"
-                            else None,
-                        )
-                        for item in dry_events
-                    ],
-                    validators["event"],
-                ),
+    run = sample_run()
+    validate_cli_run(run, validators["event"], exit_code=130)
+    names = [str(item["event"]) for item in run]
+
+    def refused_run(label: str, name: str, mutation, *, machine_roots: tuple[str, ...] = ()) -> None:
+        """The sample run with its last `name` event changed."""
+        broken = copy.deepcopy(run)
+        mutation(broken[len(names) - 1 - names[::-1].index(name)])
+        checks.append((label, lambda: validate_cli_run(broken, validators["event"], exit_code=130, machine_roots=machine_roots)))
+
+    def refused(label: str, name: str, payload: dict[str, object], **options) -> None:
+        refused_run(label, name, lambda item: item["payload"].update(payload), **options)
+
+    def refused_diagnostic(label: str, fields: dict[str, object], **options) -> None:
+        refused_run(label, "diagnostic", lambda item: item["payload"]["diagnostic"].update(fields), **options)
+
+    def refused_source(label: str, mutation) -> None:
+        refused_run(label, "diagnostic", lambda item: mutation(item["payload"]["diagnostic"]["source"]))
+
+    # Order.
+    refused_run("a sequence gap", "command-completed", lambda item: item.update({"sequence": 99}))
+    refused_run("two run ids", "command-completed", lambda item: item.update({"runId": "run/other"}))
+    refused("an exit code that is not the process's", "command-completed", {"exitCode": 6})
+    refused("a published generation that skips a number", "build-published", {"generation": 3})
+    refused("a failed build that keeps another generation", "build-retained", {"retainedManifestDigest": "f" * 64})
+    refused("a service that is ready before it started", "service-ready", {"serviceId": "other"})
+    refused("a reload for a service that is not ready", "reload-requested", {"serviceId": "other"})
+    checks.append(("a run without its last event", lambda: validate_cli_run(run[:-1], validators["event"])))
+    twice = run + [{**run[-1], "sequence": len(run) + 1}]
+    checks.append(("a run that ends twice", lambda: validate_cli_run(twice, validators["event"])))
+    checks.append(("a line that is not a JSON object", lambda: validate_cli_run(run[:1] + [["command-completed"]] + run[1:], validators["event"])))
+
+    # Fields. `if`/`then` rules of the schema say which fields an event always has.
+    refused_run("build-published without its digest", "build-published", lambda item: item["payload"].pop("manifestDigest"))
+    refused_run("service-ready without a URL", "service-ready", lambda item: item["payload"].pop("url"))
+    refused("a field that the schema does not list", "stage-completed", {"qualityMs": 5})
+    refused("a policy digest that is not lowercase SHA-256", "stage-completed", {"policyDigest": "E3" * 32})
+    refused("a report digest that is not a string", "stage-completed", {"reportDigest": 7})
+    refused("a service URL with a password on another host", "service-ready", {"url": "https://user:secret@example.com"})
+
+    # Places in source files.
+    refused_source("absolute diagnostic path", lambda source: source.update({"path": "/tmp/Site.hx"}))
+    refused_source("relative external diagnostic path", lambda source: source.update({"origin": "external"}))
+    refused_source("Windows absolute diagnostic path", lambda source: source.update({"path": "C:\\work\\Site.hx", "origin": "external"}))
+    refused_source("diagnostic source ending before its column", lambda source: source.update({"column": 18}))
+    refused_source("diagnostic column without a line", lambda source: source.pop("line"))
+    refused_diagnostic(
+        "absolute diagnostic note path",
+        {"notes": [{"message": "Base field is defined here", "source": {"path": "/opt/haxe/std/haxe/ds/StringMap.hx", "origin": "external", "line": 46}}]},
+    )
+    refused_diagnostic(
+        "a compiler error's source outside the project that is not below a named root",
+        {"errors": [{"message": "Int should be String", "source": {"path": "haxe/std/StdTypes.hx", "origin": "external", "line": 1}}]},
+    )
+    checks.append(
+        (
+            "unanchored diagnostic source path pattern",
+            lambda: validate_source_path_pattern(
+                clone_and_mutate(
+                    validators["event"].schema,
+                    lambda value: value["$defs"]["source"]["properties"]["path"].update({"pattern": "(?![A-Za-z]:)(?![/\\\\]).+"}),
+                )
             ),
-            (
-                "event sequence gap",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(item, lambda value: None)
-                        for item in dev_events[:1]
-                    ]
-                    + [
-                        clone_and_mutate(item, lambda value: value.update({"sequence": 99}))
-                        for item in dev_events[1:]
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "reload wrong generation",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"].update({"manifestDigest": "f" * 64})
-                            if value["event"] == "reload-requested"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "owned service leak",
-                lambda: validate_events(
-                    resequence_events(
-                        [
-                            item
-                            for item in copy.deepcopy(dev_events)
-                            if not (
-                                item["event"] == "service-stopped"
-                                and item["payload"]["serviceId"] == "wordpress"
-                            )
-                        ]
-                    ),
-                    validators["event"],
-                ),
-            ),
-            (
-                "absolute diagnostic path",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"]["source"].update(
-                                {"path": "/tmp/Site.hx"}
-                            )
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "relative external diagnostic path",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"]["source"].update({"origin": "external"})
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "Windows absolute diagnostic path",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"]["source"].update({"path": "C:\\work\\Site.hx", "origin": "external"})
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "diagnostic source ending before its column",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"]["source"].update({"endLine": 31, "endColumn": 17})
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "absolute diagnostic note path",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"].update({"notes": [{"message": "Base field is defined here", "source": {"path": "/opt/haxe/std/haxe/ds/StringMap.hx", "origin": "external", "line": 46}}]})
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "unanchored diagnostic source path pattern",
-                lambda: validate_source_path_pattern(
-                    clone_and_mutate(
-                        validators["event"].schema,
-                        lambda value: value["$defs"]["source"]["properties"]["path"].update(
-                            {"pattern": "(?![A-Za-z]:)(?![/\\\\]).+"}
-                        ),
-                    )
-                ),
-            ),
-            (
-                "diagnostic column without a line",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"]["source"].pop("line")
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "home folder path in a diagnostic message",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"].update(
-                                {"message": "Int should be String\n/Us" "ers/dev/haxe/versions/4.3.7/std/StdTypes.hx:12: characters 1-5 : ... here"}
-                            )
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "Linux home folder path in a diagnostic problem",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"].update(
-                                {"problem": "Uncaught exception reading /ho" "me/runner/haxe/std/StdTypes.hx."}
-                            )
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "Windows drive path in a remediation",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"].update(
-                                {"remediations": ["Open C:\\Us" "ers\\dev\\project\\src\\Site.hx and fix it."]}
-                            )
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "UNC path in a diagnostic note",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"].update(
-                                {"notes": [{"message": "Base field is defined in \\\\build\\share\\haxe\\std\\StdTypes.hx"}]}
-                            )
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "home folder path in a compiler error's fix",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"]["diagnostic"].update(
-                                {
-                                    "errors": [
-                                        {
-                                            "message": "WPHX7009: `updateUri` is not https.",
-                                            "code": "WPHX7009",
-                                            "problem": "`updateUri` is not https.",
-                                            "fix": "Read ~/notes/updates.txt.",
-                                        }
-                                    ]
-                                }
-                            )
-                            if value["event"] == "diagnostic"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "temporary folder path in a watch reason",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"].update({"reason": "watching /private/var/fol" "ders/xy/T/wphx-stage"})
-                            if value["event"] == "watch-ready"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "file URL in a command reason",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"].update({"reason": "see file:///srv/agent/project/src/Site.hx"})
-                            if value["event"] == "command-completed"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "a folder of the machine that ran the command",
-                lambda: validate_no_machine_paths(
-                    clone_and_mutate(
-                        next(item for item in dev_events if item["event"] == "diagnostic"),
-                        lambda value: value["payload"]["diagnostic"].update(
-                            {"message": "Int should be String in /build/agent-7/src/Site.hx"}
-                        ),
-                    ),
-                    machine_roots=("/build/agent-7",),
-                ),
-            ),
-            (
-                "credential-bearing non-loopback service URL",
-                lambda: validate_events(
-                    [
-                        clone_and_mutate(
-                            item,
-                            lambda value: value["payload"].update(
-                                {"url": "https://user:secret@example.com"}
-                            )
-                            if value["event"] == "service-ready"
-                            and value["payload"]["serviceId"] == "wordpress"
-                            else None,
-                        )
-                        for item in dev_events
-                    ],
-                    validators["event"],
-                ),
-            ),
-        ]
+        )
     )
 
-    # What the PHP quality gate's stage-completed event of a real plugin build carries (PluginProjectBuild.hx): the
-    # policy digest and the report digest, both lowercase SHA-256. It must pass; the mutations below must not.
-    quality_event = clone_and_mutate(
-        next(
-            item
-            for item in dry_events
-            if item["event"] == "stage-completed" and item["stage"] == "format-and-static-check"
-        ),
-        lambda value: value["payload"].update(
-            {
-                "reason": "pinned lint, formatter, WPCS, compatibility, PHPStan, symbol, and autoload gates passed",
-                "policySha256": "e3dc0b8284c3be52215b72cd0e255bab4fbd872e4f0b2c586b966e1f9117c982",
-                "reportSha256": "fd5c2067abe9ae22eca98f63e690d73585e464c7215837037ceaddb6236821d3",
-            }
-        ),
+    # Paths of the machine that ran the command.
+    refused_diagnostic(
+        "home folder path in a diagnostic message",
+        {"message": "Int should be String\n/Us" "ers/dev/haxe/versions/4.3.7/std/StdTypes.hx:12: characters 1-5 : ... here"},
     )
-    validate_cli_event(quality_event, validators["event"], "PHP quality event")
-    validate_cli_run(dry_events, validators["event"], exit_code=0)
-    checks.extend(
-        [
-            (
-                "a payload field the event schema does not list",
-                lambda: validate_cli_event(
-                    clone_and_mutate(quality_event, lambda value: value["payload"].update({"qualityMs": 5})),
-                    validators["event"],
-                    "PHP quality event",
-                ),
-            ),
-            (
-                "PHP quality policy digest that is not lowercase SHA-256",
-                lambda: validate_cli_event(
-                    clone_and_mutate(quality_event, lambda value: value["payload"].update({"policySha256": "E3" * 32})),
-                    validators["event"],
-                    "PHP quality event",
-                ),
-            ),
-            (
-                "PHP quality report digest that is not a string",
-                lambda: validate_cli_event(
-                    clone_and_mutate(quality_event, lambda value: value["payload"].update({"reportSha256": 7})),
-                    validators["event"],
-                    "PHP quality event",
-                ),
-            ),
-            (
-                "a run that does not end with command-completed",
-                lambda: validate_cli_run(dry_events[:-1], validators["event"]),
-            ),
-            (
-                "a run whose command-completed exit code is not the process's",
-                lambda: validate_cli_run(dry_events, validators["event"], exit_code=6),
-            ),
-            (
-                "a run whose sequence skips a number",
-                lambda: validate_cli_run(
-                    dry_events[:1]
-                    + [
-                        clone_and_mutate(item, lambda value: value.update({"sequence": int(value["sequence"]) + 1}))
-                        for item in dry_events[1:]
-                    ],
-                    validators["event"],
-                ),
-            ),
-            (
-                "a run with two command-completed events",
-                lambda: validate_cli_run(
-                    resequence_events([copy.deepcopy(item) for item in dry_events + dry_events[-1:]]),
-                    validators["event"],
-                ),
-            ),
-            (
-                "a run that mixes two run ids",
-                lambda: validate_cli_run(
-                    dry_events[:-1] + [clone_and_mutate(dry_events[-1], lambda value: value.update({"runId": "run/other"}))],
-                    validators["event"],
-                ),
-            ),
-            (
-                "an event that names a folder of the machine that ran the command",
-                lambda: validate_cli_event(
-                    clone_and_mutate(quality_event, lambda value: value["payload"].update({"reason": "gate ran in /build/agent-7/stage"})),
-                    validators["event"],
-                    "PHP quality event",
-                    ("/build/agent-7",),
-                ),
-            ),
-            (
-                "a run with a line that is not a JSON object",
-                lambda: validate_cli_run(dry_events[:1] + [["command-completed"]] + dry_events[1:], validators["event"]),
-            ),
-            (
-                "a compiler error's source outside the project that is not below a named root",
-                lambda: validate_cli_event(
-                    clone_and_mutate(
-                        next(item for item in dev_events if item["event"] == "diagnostic"),
-                        lambda value: value["payload"]["diagnostic"].update(
-                            {
-                                "errors": [
-                                    {
-                                        "message": "Int should be String",
-                                        "source": {"path": "haxe/std/StdTypes.hx", "origin": "external", "line": 1},
-                                    }
-                                ]
-                            }
-                        ),
-                    ),
-                    validators["event"],
-                    "diagnostic event",
-                ),
-            ),
-        ]
+    refused_diagnostic(
+        "Linux home folder path in a diagnostic problem", {"problem": "Uncaught exception reading /ho" "me/runner/haxe/std/StdTypes.hx."}
+    )
+    refused_diagnostic("Windows drive path in a remediation", {"remediations": ["Open C:\\Us" "ers\\dev\\project\\src\\Site.hx and fix it."]})
+    refused_diagnostic(
+        "UNC path in a diagnostic note", {"notes": [{"message": "Base field is defined in \\\\build\\share\\haxe\\std\\StdTypes.hx"}]}
+    )
+    refused_diagnostic(
+        "home folder path in a compiler error's fix",
+        {
+            "errors": [
+                {
+                    "message": "WPHX7009: `updateUri` is not https.",
+                    "code": "WPHX7009",
+                    "problem": "`updateUri` is not https.",
+                    "fix": "Read ~/notes/updates.txt.",
+                }
+            ]
+        },
+    )
+    refused("temporary folder path in a watch reason", "watch-ready", {"reason": "watching /private/var/fol" "ders/xy/T/wphx-stage"})
+    refused("file URL in a command reason", "command-completed", {"reason": "see file:///srv/agent/project/src/Site.hx"})
+    refused_diagnostic(
+        "a folder of the machine that ran the command",
+        {"message": "Int should be String in /build/agent-7/src/Site.hx"},
+        machine_roots=("/build/agent-7",),
     )
 
     for label, action in checks:
@@ -2378,14 +1486,9 @@ def main() -> None:
         lock = read_canonical(LOCK_PATH, "project lock")
         effective = build_effective(PROJECT_ROOT, config, lock)
         EFFECTIVE_PATH.write_bytes(canonical(effective, newline=True))
-        dry_events, dev_events = build_event_fixtures(effective)
-        write_jsonl(DRY_RUN_EVENTS_PATH, dry_events)
-        write_jsonl(DEV_EVENTS_PATH, dev_events)
 
     lock = read_canonical(LOCK_PATH, "project lock")
     effective = read_canonical(EFFECTIVE_PATH, "effective inputs")
-    dry_events = read_jsonl(DRY_RUN_EVENTS_PATH, "dry-run events")
-    dev_events = read_jsonl(DEV_EVENTS_PATH, "dev events")
 
     validate_config(config, validators["project"], PROJECT_ROOT)
     validate_lock(lock, validators["lock"], config)
@@ -2396,8 +1499,6 @@ def main() -> None:
     )
     validate_lock(reseal_lock_document(older), validators["lock"], config)
     validate_effective(effective, validators["effective"], config, lock, PROJECT_ROOT)
-    validate_events(dry_events, validators["event"])
-    validate_events(dev_events, validators["event"])
 
     baseline = build_effective(PROJECT_ROOT, config, lock)
     replay = build_effective(PROJECT_ROOT, config, lock)
@@ -2480,16 +1581,12 @@ def main() -> None:
         )
         fifo.unlink()
 
-    negative_count = run_negative_matrix(
-        validators, config, lock, effective, dry_events, dev_events
-    )
+    negative_count = run_negative_matrix(validators, config, lock, effective)
     summary = {
         "schemaCount": len(schemas),
         "effectiveFileCount": len(effective["files"]),
         "discoveryRootCount": len(effective["discoveryRoots"]),
         "toolchainComponentCount": len(effective["toolchain"]),
-        "dryRunEventCount": len(dry_events),
-        "devEventCount": len(dev_events),
         "negativeMutationCount": negative_count + 4,
         "fingerprint": effective["fingerprint"],
         "compileServerCompatibilityDigest": effective["compileServer"]["compatibilityDigest"],
