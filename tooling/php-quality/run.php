@@ -17,6 +17,7 @@ const POLICY_PATHS = array(
 	'phpstan-public.neon',
 	'run.php',
 	'toolchain.json',
+	'wordpress-compat.stub',
 );
 const EXTERN_CONFIGURATION = 'phpstan-extern-php.neon';
 // How long a run waits for another run that uses the same cache before it runs without the cache.

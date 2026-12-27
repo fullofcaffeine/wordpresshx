@@ -48,6 +48,7 @@ PHP_QUALITY_POLICY_FILES = (
     "phpstan-public.neon",
     "run.php",
     "toolchain.json",
+    "wordpress-compat.stub",
 )
 PHP_QUALITY_TOOLS = (
     {"id": "composer", "version": "2.10.2"},
