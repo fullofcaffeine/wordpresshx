@@ -12,6 +12,7 @@ $_SERVER['SERVER_PROTOCOL'] = 'HTTP/1.1';
 define('WP_INSTALLING', true);
 require_once '/var/www/html/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+require_once __DIR__ . '/editor-preferences.php';
 
 add_filter(
     'pre_wp_mail',
@@ -30,6 +31,7 @@ if ($fresh_install) {
         '',
         'wordpresshx-test-only'
     );
+    wordpresshx_store_editor_preferences(get_user_by('login', 'wordpresshx_admin')->ID);
 }
 
 update_option('home', 'http://wordpresshx.test', false);
