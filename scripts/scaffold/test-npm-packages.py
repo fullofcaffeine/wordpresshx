@@ -219,8 +219,9 @@ def check_runs(project: Path, environment: dict[str, str]) -> None:
 
 
 def source_maps(project: Path) -> dict[str, bytes]:
+    """The maps of the scripts. packages/cli/scripts/test-php-trace.py checks those of the PHP files beside them."""
     folder = project / f"dist/{SLUG}-source-maps"
-    return {str(path.relative_to(folder)): path.read_bytes() for path in sorted(folder.rglob("*")) if path.is_file()}
+    return {str(path.relative_to(folder)): path.read_bytes() for path in sorted(folder.rglob("*")) if path.is_file() and not path.name.endswith(".php.map")}
 
 
 def place(project: Path, file: str, text: str) -> str:
@@ -271,7 +272,7 @@ def check_traces(runtime: Runtime, project: Path) -> None:
     called = place(project, KIT_SOURCE, "scale(values)")
     for line in ("=> chart-scale/index.js:2:", f"=> chart-kit/Sparkline.js:{called.split(':')[0]}:"):
         assert line in package, (line, package)
-    assert "(npm package)\n" in package and "No line of this stack is in your code" in package, package
+    assert "(npm package)\n" in package and "wphx knows no line of your code for this error" in package, package
 
     # Node reads the map too, as a browser's developer tools do.
     line, column = re.search(r"editor\.js\?ver=\w+:(\d+):(\d+)", stacks["haxe"]).groups()
@@ -292,8 +293,8 @@ def check_traces(runtime: Runtime, project: Path) -> None:
     assert view in trace(stacks["haxe"].replace(f"/{SLUG}/", f"/{SLUG}-1/"))
     # Another plugin's script of the same name, and a stack without places.
     other = trace(stacks["haxe"].replace(f"/{SLUG}/", "/another-plugin/").replace(version, "0" * 20))
-    assert f"No line of this stack is in a script of {SLUG}." in other and "=>" not in other, other
-    assert "it has no address with a line and a column" in trace("TypeError: no\n")
+    assert f"No line of this error comes from the Haxe of {SLUG}." in other and "=>" not in other, other
+    assert "it names no place in a script and no line of a PHP file" in trace("TypeError: no\n")
     # The version in the address tells whether the site runs this build.
     assert "has no `ver=`" in trace(stacks["haxe"].replace(f"?ver={version}", ""))
     stale = trace(stacks["haxe"].replace(version, "0" * 20), 3)

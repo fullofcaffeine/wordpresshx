@@ -460,6 +460,9 @@ jobs:
       - name: Check a build after its files were deleted or changed by hand
         if: matrix.lane == 'cli'
         run: python3 packages/cli/scripts/test-changed-output.py "$PWD/packages/cli/build/wphx.js"
+      - name: Check that wphx trace leads from PHP errors to their Haxe lines
+        if: matrix.lane == 'cli'
+        run: python3 packages/cli/scripts/test-php-trace.py "$PWD/packages/cli/build/wphx.js"
       - name: Check the results and exit statuses of wphx test
         if: matrix.lane == 'cli'
         run: python3 packages/cli/scripts/test-wphx-test.py "$PWD/packages/cli/build/wphx.js"

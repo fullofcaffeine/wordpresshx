@@ -11087,7 +11087,7 @@ Everything that the plugin does not need at run time stays out:
 - the [typed client](#calling-the-routes-from-typescript) of the REST routes,
   in `dist/<slug>-client/`;
 - Haxe source and tests;
-- the source maps of the scripts, in `dist/<slug>-source-maps/`, which
+- the source maps of the scripts and the PHP, in `dist/<slug>-source-maps/`, which
   [`wphx trace`](#the-haxe-line-of-an-error-in-the-browser) reads; and
 - any file that wphx does not own.
 
@@ -11326,8 +11326,61 @@ code that is not yours. `build/` and the ZIP have no part of this. We looked at
 the console in Chromium; the tests check the script and the map that the site
 serves, not a browser's tools.
 
-The maps are ordinary Source Map v3 files. Errors in PHP are not covered: the
-generated PHP is readable and names its functions after yours.
+The maps are ordinary Source Map v3 files.
+
+### The Haxe line of an error in PHP
+
+The same command reads a PHP error, such as one that WordPress writes to
+`wp-content/debug.log` with `WP_DEBUG_LOG` on. Copy the error with the lines of
+its stack trace into a file:
+
+```console
+wphx trace error.txt
+```
+
+```text
+PHP Fatal error:  Uncaught DivisionByZeroError: Modulo by zero in .../trace/me/Labels.php:38
+=> src/trace/me/Labels.hx:21
+Stack trace:
+#0 .../trace/me/Labels.php(52): ...\trace\me\Labels::share(5, 0)
+=> src/trace/me/Labels.hx:12
+#1 .../wp-content/plugins/trace-me/includes/PrivateBridge.php(19): ...\trace\me\Labels::title('Alone', 5)
+=> PHP that wphx adds
+#2 .../wp-includes/class-wp-hook.php(369): Trace\Me\PrivateBridge::title('Alone', 5)
+
+First place in your code: src/trace/me/Labels.hx:21
+```
+
+(The paths are shortened here.) It covers the PHP that comes from your Haxe:
+the callbacks of a plugin and what they call, and the markup package of a
+plugin or a theme.
+
+- For `throw "text"`, PHP names Haxe's own `Exception.php` first. The first line
+  of the stack trace, and `First place in your code`, name your `throw`.
+- PHP writes no column, and no version of the file. So the command shows only
+  the line, and cannot tell whether the site runs the last build; it says so.
+  For a released plugin, pass the maps of that release with `--maps`.
+- One line of PHP can come from several lines of Haxe. The place is then the first
+  of them: for an error in the third line of an object literal or of a `return`
+  with HXX, the line where the literal or the `return` starts.
+- A few lines of PHP are Haxe's own, such as the one that starts a class. The
+  command then names the class: `the Haxe class trace.me.Start, which has no known
+  line for this place`.
+- Where Haxe puts the body of a small function of WordPressHx in place of the
+  call, the place is the statement of your code around the call. Without one, the
+  command names the line in WordPressHx and your class.
+- PHP that you wrote by hand has no place: PHP already names your own file.
+- It also reads WordPress's email about a fatal error, in English, and a complete
+  `debug.log`. The summary then names the first error in the file, which is the
+  oldest one.
+- On a site where the plugin's folder has another name, your markup package has no
+  places, and the command says what to change in the error. Your other Haxe has
+  them.
+
+`packages/cli/scripts/test-php-trace.py` lets PHP make such errors in a built
+plugin and in a theme, and compares each place with the text of the source file.
+It also checks that the plugin has the same bytes as one that stock Haxe wrote
+without source maps.
 
 `packages/cli/scripts/test-warm-editor.py` requires the same maps from
 `wphx dev` as from `wphx build`. `scripts/scaffold/test-npm-packages.py` makes

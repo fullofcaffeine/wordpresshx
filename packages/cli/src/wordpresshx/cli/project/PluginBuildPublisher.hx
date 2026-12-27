@@ -283,12 +283,16 @@ class PluginBuildPublisher {
 			});
 		}
 		for (file in emission.sourceMaps) {
+			final php = StringTools.endsWith(file.path, ".php.map");
 			artifacts.push({
 				path: sourceMapPath(context, emission, file),
 				rootId: paths.distributionRootId,
 				bytes: file.bytes,
-				kind: "package.source-map." + file.path,
-				projectionIds: ["package/source-map/" + file.path],
+				kind: "package.source-map." + (php ? "php" : file.path),
+				// The path of a PHP file has names of the project, which an ID does not take.
+				projectionIds: [
+					"package/source-map/" + (php ? "php/" + wordpresshx.cli.Content.digest(file.path).substr(0, 24) : file.path)
+				],
 				validatorIds: ["wphx.plugin-public-php"]
 			});
 		}

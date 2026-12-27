@@ -21,7 +21,10 @@ import wordpresshx.plan.PhpTargetRules;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.plan.PluginPlanCodec;
 import wordpresshx.plan.PluginPlanRules;
+import wordpresshx.cli.SourceMapData;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
+import wordpresshx.cli.project.PhpOrigins.PhpOrigin;
+import wordpresshx.cli.project.PhpOrigins.PhpOriginFile;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
@@ -57,6 +60,9 @@ private typedef PluginStockPhpFile = {
 	final source:String;
 	final sha256:String;
 	final sizeBytes:Int;
+
+	/** The Haxe line of each line (PhpOrigins); null when a later step dropped lines. */
+	final origins:Null<Array<Null<PhpOrigin>>>;
 }
 
 /** Compile and audit one stock-Haxe closure behind the plugin's native hook adapter edge. */
@@ -174,7 +180,7 @@ class PluginPrivateRuntimeCompiler {
 			CompileServerSession.writeIfChanged(Path.join(sourceRoot, ENTRY_PATH), Buffer.from(entrySource(callbacks, plan), "utf8"));
 			CompileServerSession.writeIfChanged(Path.join(sourceRoot, POSTS_PATH), Buffer.from(formPostsSource(plan), "utf8"));
 			compileStock(context, session, plan, identity, sourceRoot, outputRoot, root, planOutput, libraryClasses, callbacks);
-			final runtime = packageOutput(context, plan, callbacks, identity, outputRoot,
+			final runtime = packageOutput(context, plan, callbacks, identity, sourceRoot, outputRoot,
 				readTextFile(libraryClasses, "list of library classes").source.split("\n"));
 			release();
 			return runtime;
@@ -240,7 +246,9 @@ class PluginPrivateRuntimeCompiler {
 			"php-prefix=" + identity.prefix,
 			"php-front=stock-front.php",
 			"php-lib=runtime",
-			"real-position"
+			"real-position",
+			// Writes a map beside each class and changes no PHP.
+			"source-map"
 		]) {
 			arguments.push("-D");
 			arguments.push(define);
@@ -372,7 +380,7 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	static function packageOutput(context:ProjectContext, plan:PluginPlan, callbacks:Array<PrivateEntryMethod>, derived:PluginPrivateRuntimeIdentity,
-			outputRoot:String, libraryClasses:Array<String>):PluginPrivateRuntime {
+			sourceRoot:String, outputRoot:String, libraryClasses:Array<String>):PluginPrivateRuntime {
 		requireDirectory(outputRoot, "stock Haxe output");
 		final topLevel = Fs.readdirSync(outputRoot);
 		topLevel.sort(compareText);
@@ -388,7 +396,7 @@ class PluginPrivateRuntimeCompiler {
 		}
 		final runtimeRoot = Path.join(outputRoot, "runtime");
 		requireDirectory(runtimeRoot, "stock Haxe runtime");
-		final stockFiles = readTree(runtimeRoot);
+		final stockFiles = readTree(runtimeRoot, path -> originFile(context, sourceRoot, path));
 		final haxeNames = [
 			for (file in stockFiles)
 				if (HAXE_NAME.match(file.source)) file.relativePath => HAXE_NAME.matched(1)
@@ -406,7 +414,7 @@ class PluginPrivateRuntimeCompiler {
 		// none of its classes may survive into this runtime.
 		final markupPackage = PluginMarkupCompiler.packageName(context) + ".";
 		for (file in stockFiles) {
-			validateNoLocalPath(context, file);
+			validateNoLocalPath(context, sourceRoot, file);
 			final haxeName = haxeNames.get(file.relativePath);
 			if (haxeName != null && StringTools.startsWith(haxeName, markupPackage)) {
 				invalid("stock Haxe emitted a class of the markup package, which only reflaxe.php compiles: " + file.relativePath);
@@ -482,7 +490,8 @@ class PluginPrivateRuntimeCompiler {
 		final classmapSource = classmapSource(classmap);
 		final runtimeFiles = [
 			for (file in packaged)
-				new PluginEmittedFile(PrivateRuntime, "private-runtime/" + file.relativePath, "private/wordpresshx/runtime/" + file.relativePath, file.source)
+				new PluginEmittedFile(PrivateRuntime, "private-runtime/" + file.relativePath, "private/wordpresshx/runtime/" + file.relativePath, file.source,
+					null, file.origins)
 		];
 		final classmapFile = new PluginEmittedFile(PrivateClassmap, "private-classmap", "private/wordpresshx/classmap.php", classmapSource);
 		var privatePhpBytes = classmapFile.bytes.length;
@@ -732,7 +741,7 @@ class PluginPrivateRuntimeCompiler {
 		if (parts.length != 2) {
 			invalid("stock Haxe file has no empty line after its namespace: " + file.relativePath);
 		}
-		return changedFile(file, parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n"));
+		return changedFile(file, parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n"), file.origins);
 	}
 
 	/**
@@ -741,7 +750,7 @@ class PluginPrivateRuntimeCompiler {
 		files, and none is about the plugin. Every other class keeps its
 		comments, which can hold a copyright notice. Haxe writes such a
 		comment on lines of its own, whose first and last have only its
-		marks, and no text in the PHP has a line break. The first comment,
+		marks, and writes a line break in a string as `\n`. The first comment,
 		which names Haxe, is before the namespace and stays.
 	**/
 	static function withoutDocComments(file:PluginStockPhpFile):PluginStockPhpFile {
@@ -763,16 +772,17 @@ class PluginPrivateRuntimeCompiler {
 		if (inside) {
 			invalid("stock Haxe file has a doc comment without an end: " + file.relativePath);
 		}
-		return changedFile(file, kept.join("\n"));
+		return changedFile(file, kept.join("\n"), null);
 	}
 
-	static function changedFile(file:PluginStockPhpFile, source:String):PluginStockPhpFile {
+	static function changedFile(file:PluginStockPhpFile, source:String, origins:Null<Array<Null<PhpOrigin>>>):PluginStockPhpFile {
 		final bytes = Buffer.from(source, "utf8");
 		return {
 			relativePath: file.relativePath,
 			source: source,
 			sha256: wordpresshx.cli.ownership.OwnershipJson.digest(bytes),
-			sizeBytes: bytes.length
+			sizeBytes: bytes.length,
+			origins: origins
 		};
 	}
 
@@ -801,8 +811,8 @@ class PluginPrivateRuntimeCompiler {
 		return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code == 92 || code == 95;
 	}
 
-	static function validateNoLocalPath(context:ProjectContext, file:PluginStockPhpFile):Void {
-		if (file.source.indexOf(context.bootstrap.root) >= 0) {
+	static function validateNoLocalPath(context:ProjectContext, sourceRoot:String, file:PluginStockPhpFile):Void {
+		if (file.source.indexOf(context.bootstrap.root) >= 0 || file.source.indexOf(sourceRoot) >= 0) {
 			invalid("private PHP output leaked the local checkout path: " + file.relativePath);
 		}
 		for (hazard in ["set_include_path", "stream_resolve_include_path"]) {
@@ -812,12 +822,35 @@ class PluginPrivateRuntimeCompiler {
 		}
 	}
 
-	static function readTree(root:String):Array<PluginStockPhpFile> {
+	/** The Haxe file of a source in Haxe's map, whose `path` is absolute, as the class paths of the compile are. */
+	static function originFile(context:ProjectContext, sourceRoot:String, path:String):PhpOriginFile {
+		final absolute = path.split("\\").join("/");
+		final below = (folder:String) -> {
+			final start = folder.split("\\").join("/") + "/";
+			StringTools.startsWith(absolute, start) ? absolute.substr(start.length) : null;
+		};
+		for (root in context.bootstrap.sourceRoots) {
+			final own = below(Path.resolve(context.bootstrap.root, root));
+			if (own != null) {
+				return {path: root + "/" + own, project: true};
+			}
+		}
+		final standard = absolute.lastIndexOf("/std/");
+		return {
+			path: below(sourceRoot) ?? (standard >= 0 ? absolute.substr(standard + "/std/".length) : Path.basename(absolute)),
+			project: false
+		};
+	}
+
+	static function readTree(root:String, originFile:(path:String) -> PhpOriginFile):Array<PluginStockPhpFile> {
 		final paths:Array<String> = [];
 		collectFiles(root, "", paths);
 		paths.sort(compareText);
 		final result:Array<PluginStockPhpFile> = [];
 		for (relative in paths) {
+			if (StringTools.endsWith(relative, ".php.map")) {
+				continue;
+			}
 			if (!StringTools.endsWith(relative, ".php")) {
 				invalid("stock Haxe runtime emitted a non-PHP file: " + relative);
 			}
@@ -826,10 +859,20 @@ class PluginPrivateRuntimeCompiler {
 				relativePath: relative,
 				source: file.source,
 				sha256: file.sha256,
-				sizeBytes: file.sizeBytes
+				sizeBytes: file.sizeBytes,
+				// The polyfill file is of no class, so it has no map.
+				origins: paths.contains(relative + ".map") ? PhpOrigins.fromHaxe(readMap(Path.join(root, relative + ".map")), file.source, originFile) : null
 			});
 		}
 		return result;
+	}
+
+	static function readMap(path:String):SourceMapData {
+		try {
+			return SourceMapData.parse(Fs.readFileSync(path, "utf8"), "the source map of stock Haxe", "WPHX5200");
+		} catch (_:haxe.Exception) {
+			return invalid("stock Haxe wrote a source map that wphx cannot read: " + Path.basename(path));
+		}
 	}
 
 	static function collectFiles(root:String, relative:String, paths:Array<String>):Void {

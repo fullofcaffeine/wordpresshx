@@ -82,7 +82,7 @@ class ThemeEmitter {
 		}
 		files.push(new PluginEmittedFile(ThemeNative, "autoload", "includes/autoload.php", autoloadPhp(plan, markup, locals != null)));
 		for (file in markup.files) {
-			files.push(new PluginEmittedFile(ThemeMarkup, file.role, file.relativePath, file.bytes.toString("utf8")));
+			files.push(new PluginEmittedFile(ThemeMarkup, file.role, file.relativePath, file.bytes.toString("utf8"), null, file.origins));
 		}
 		final stylesheet = plan.stylesheet;
 		if (stylesheet != null) {
