@@ -12,6 +12,8 @@ import wordpresshx.cli.closedjson.JsonValue;
 class Main {
 	static function main():Void {
 		final nodeProcess = NodeGlobals.process();
+		// Each call has a container of its own, so the process of an older lock is always gone.
+		ArtifactOwner.otherRuns = (_, _) -> false;
 		try {
 			final arguments = nodeProcess.argv.slice(2);
 			if (arguments.length < 2) {
