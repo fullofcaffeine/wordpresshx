@@ -825,6 +825,7 @@ class PluginEditorBuild {
 			timeout: 600000,
 			stdio: ["ignore", "pipe", "pipe"]
 		});
+		CompileInterrupted.check(result, "WordPress's bundler", "asset-build");
 		final packages = ProjectPackages.read(packageReport);
 		npm.check(packages, compilation.entryPath, paths);
 		if (result.error != null || result.status != 0) {

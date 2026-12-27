@@ -1383,9 +1383,9 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
   for each of the 17 subscriptions of a new plugin on a loaded Mac.
 - **Ctrl-C during a build.** A terminal's Ctrl-C also reaches the step of the
   build that runs: a Haxe compile (typing, editor, markup or private PHP), the
-  start of a compile server, the TypeScript check or `php -l`. The build stops at once with `WPHX2105`, which names that step,
-  publishes nothing, and the shutdown follows. WordPress's bundler can end with `WPHX3503` instead,
-  which publishes nothing either (`wordpresshx-g8.1.23`). A build runs synchronously,
+  start of a compile server, the TypeScript check, WordPress's bundler or `php -l`.
+  The build stops at once with `WPHX2105`, which names that step,
+  publishes nothing, and the shutdown follows. A build runs synchronously,
   so a signal that ends no step, because it comes between two of them or goes
   to the `wphx dev` process alone (`kill -INT <pid>`), takes effect when the
   build is ready to publish. The build then stops with `WPHX2105` too, and
