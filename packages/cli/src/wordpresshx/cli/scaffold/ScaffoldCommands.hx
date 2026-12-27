@@ -1,8 +1,12 @@
 package wordpresshx.cli.scaffold;
 
+import js.node.Path;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.project.IdeConfiguration;
 import wordpresshx.cli.project.ProjectLoader;
+import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldFileAction;
+import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldKind;
+import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldMode;
 import wordpresshx.cli.setup.InstalledTools;
 
 /** User-facing project creation commands backed by a complete typed plan. */
@@ -42,15 +46,44 @@ class ScaffoldCommands {
 	}
 
 	static function writeHuman(plan:ScaffoldPlan, dryRun:Bool):Void {
-		final output = NodeGlobals.process().stdout;
-		output.write("wphx " + plan.operation() + " " + plan.projectId + " [" + plan.profile + "]\n");
-		for (file in plan.files) {
-			output.write("  " + file.actionLabel() + " " + file.ownership.label() + " mode=" + file.mode + " sha256=" + file.sha256() + " bytes="
-				+ file.sizeBytes() + " " + file.relativePath + "\n");
+		final relative = Path.relative(NodeGlobals.process().cwd(), plan.targetRoot);
+		final folder = relative == "" ? "this folder" : relative + "/";
+		final changed = plan.files.filter(file -> file.action != Create);
+		final lines = if (dryRun) {
+			final command = plan.mode == NewProject ? "new " + plan.kindLabel() : "init";
+				['Nothing was written. `wphx $command` would write in $folder:', ""].concat([
+				for (file in plan.files)
+					"  " + (file.action == Create ? "" : "(changed) ") + file.relativePath
+			]);
+		} else {
+			final created = plan.files.length - changed.length;
+			final added = changed.length == 0 ? "" : ", and lines added to " + changed.map(file -> file.relativePath).join(", ");
+			final enter = relative == "" ? [] : ["  cd " + relative];
+				[
+					'Made the ${plan.kindLabel()} project ${plan.projectId} in $folder: $created new files$added.',
+					"",
+					"Next:"
+				].concat(enter).concat(nextSteps(plan));
 		}
-		for (limitation in plan.limitations()) {
-			output.write("  limitation " + limitation + "\n");
-		}
-		output.write(dryRun ? "planned only; no files written\n" : "published complete scaffold\n");
+		NodeGlobals.process().stdout.write(lines.join("\n") + "\n");
+	}
+
+	static function nextSteps(plan:ScaffoldPlan):Array<String> {
+		final start = " starts in src/" + plan.entryPoint.split(".").join("/") + ".hx. README.md says what is where, and AGENTS.md teaches an AI agent.";
+		final zip = "dist/" + plan.projectId + ".zip";
+		return switch plan.kind {
+			case Plugin: [
+					"  wphx dev      builds the plugin on each save, and runs it in a WordPress site (needs Docker)",
+					"  wphx build    writes the plugin and its ZIP, " + zip,
+					"",
+					"The plugin" + start
+				];
+			case Theme: ["  wphx build    writes the theme and its ZIP, " + zip, "", "The theme" + start];
+			case Site: [
+					"  wphx check    checks the Haxe",
+					"",
+					"A site project does not build anything for WordPress yet. For a plugin or a theme, use `wphx new plugin` or `wphx new theme`."
+				];
+		};
 	}
 }

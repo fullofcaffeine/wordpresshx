@@ -232,6 +232,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (("packages/cli/scripts/test-display-requests.py",), ("scaffold", "examples", "current-wordpress", "plugin-costs")),
     (
         (
+            "packages/cli/scripts/test-command-line.py",
             "packages/cli/scripts/test-wphx-test.py",
             "packages/cli/scripts/test-php-quality-reuse.py",
             "packages/cli/scripts/test-diagnostic-positions.py",

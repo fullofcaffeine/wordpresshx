@@ -5,6 +5,7 @@ import js.node.Buffer;
 import js.node.Fs;
 import js.node.Path;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.CommandHelp;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.SourceMapData;
 import wordpresshx.cli.closedjson.JsonParser;
@@ -86,7 +87,7 @@ class ScriptTrace {
 
 	static function usage<T>():T {
 		throw new CliFailure("WPHX0001", "trace needs one file with the error's stack, or - to read it from standard input", 2, "command", null,
-			["Use: wphx trace <file or -> [--project <path>] [--maps <folder>]"]);
+			CommandHelp.fix("trace"));
 	}
 
 	/** The project of the maps; `--maps` also works outside one. */

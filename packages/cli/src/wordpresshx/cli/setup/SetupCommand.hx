@@ -8,6 +8,7 @@ import js.node.ChildProcess.ChildProcessSpawnSyncResult;
 import js.node.Fs;
 import js.node.Path;
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.CommandHelp;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.Sha256Digest;
 import wordpresshx.cli.closedjson.JsonParser;
@@ -44,7 +45,7 @@ class SetupCommand {
 
 	public static function run(arguments:Array<String>):Void {
 		if (arguments.length != 1) {
-			throw new CliFailure("WPHX0001", "setup accepts no options", 2, "command", null, ["Use: wphx setup"]);
+			throw new CliFailure("WPHX0001", "setup accepts no options", 2, "command", null, CommandHelp.fix("setup"));
 		}
 		final sdk = PluginEditorBuild.exposedSdk();
 		if (sdk == null) {

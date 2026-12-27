@@ -49,7 +49,7 @@ class ScaffoldRenderer {
 		final projectId = switch request.mode {
 			case NewProject:
 				switch request.requestedProjectId {
-					case null: throw new CliFailure("WPHX3001", "new site requires a project name", 2, "scaffold-plan");
+					case null: throw new CliFailure("WPHX3001", "wphx new needs a name, such as `wphx new plugin recipe-cards`", 2, "scaffold-plan");
 					case value: value;
 				}
 			case ExistingProject:
@@ -71,7 +71,7 @@ class ScaffoldRenderer {
 			new ScaffoldFile(".haxerc", ScaffoldProjection.haxerc(), CliOwned, Create),
 			new ScaffoldFile(".wphx/bootstrap/project.hxml", ScaffoldProjection.hxml(entryPoint, ["src"], ["test"]), CliOwned, Create),
 			new ScaffoldFile(".wphx/project.lock.json", projectLock, CliOwned, Create),
-			new ScaffoldFile("README.md", readme(request.kind, projectId, request.profile), Authored, Create),
+			new ScaffoldFile("README.md", readme(request.kind, projectId), Authored, Create),
 			new ScaffoldFile("package.json", manifest, Authored, Create),
 			new ScaffoldFile("package-lock.json", packageLock, Authored, Create),
 			new ScaffoldFile("src/" + entryPoint.split(".").join("/") + ".hx", siteSource(request.kind, packageName, projectId, request.profile), Authored,
@@ -257,7 +257,7 @@ class ScaffoldRenderer {
 				+ packageName
 				+ ";\n\n"
 				+ "import wordpresshx.WordPress;\n\n"
-				+ "/** Haxe-owned plugin authority; identity and native PHP are derived. */\n"
+				+ "/** The plugin: everything that it adds to WordPress is declared here. Its name and its PHP come from the project. */\n"
 				+ "final class Site {\n"
 				+ "\tpublic static final definition = WordPress.plugin();\n"
 				+ "}\n";
@@ -265,7 +265,7 @@ class ScaffoldRenderer {
 		return "package "
 			+ packageName
 			+ ";\n\n"
-			+ "/** Haxe-owned site authority; native files are derived build artifacts. */\n"
+			+ "/** The site. A site project does not build anything for WordPress yet. */\n"
 			+ "final class Site {\n"
 			+ '\tpublic static inline final id = "'
 			+ projectId
@@ -322,83 +322,113 @@ class ScaffoldRenderer {
 			.join(profile);
 	}
 
+	/** The end of the README's list of folders. */
+	static inline final TESTS_AND_OUTPUT = "- `test/`: tests. Each public static function without parameters of a class whose name ends with `Test` is one test, and it fails when it throws. "
+		+
+		"They run without WordPress. `wphx test --targets interp,php,node` runs them also as PHP and as JavaScript, for a rule that the server and the editor share.\n"
+		+ "- `build/` and `dist/`: what `wphx` writes. A build replaces it, so do not edit it.\n"
+		+ "- `wordpress-hx.json`, `.wphx/` and the `scripts` of `package.json`: the setup of `wphx`. Leave them as they are.\n\n";
+
 	/** The README's editor setup, which `vscodeSettings` configures. */
 	static function editorSetup(kind:ScaffoldKind, packageName:String):String {
-		final common = "## Editor setup\n\n"
-			+
-			"Install the VS Code Haxe extension (`nadako.vshaxe`) and open this folder in VS Code: hover, completion, signature help, go to definition and diagnostics work in its Haxe files. "
-			+
-			"`.vscode/settings.json` names the Haxe configurations that wphx writes below `.wphx/runtime/ide/`; `wphx new`, `wphx build` and `wphx dev` write them again, and Git leaves them out because they hold paths of this machine.";
+		final common = "## VS Code\n\n"
+			+ "Install the Haxe extension (`nadako.vshaxe`) and open this folder: completion, hover, go to definition and error marks work in the Haxe files. "
+			+ "`.vscode/settings.json` names the files that the extension reads. They are in `.wphx/runtime/ide/`. "
+			+ "`wphx new`, `wphx build` and `wphx dev` write them for this computer, and Git leaves them out.\n";
+		final source = "src/" + packageName.split(".").join("/") + "/";
 		return switch kind {
-			case Site: common + "\n\n";
-			case Theme:
-				final packagePath = "src/" + packageName.split(".").join("/");
-				common
-				+ " There is one for each compile: the extension switches to the markup configuration in `"
-				+ packagePath
-				+ "/markup/` and to the server configuration elsewhere.\n\n";
-			case Plugin:
-				final packagePath = "src/" + packageName.split(".").join("/");
-				common
-				+ " There is one for each compile: the extension switches to the editor configuration in `"
-				+ packagePath
-				+ "/editor/`, to the markup configuration in `"
-				+ packagePath
-				+ "/markup/`, and to the server configuration elsewhere, and restarts its Haxe server for each switch. "
+			case Site: common;
+			case Theme: common
+				+ "\nThe extension reads another file for `"
+				+ source
+				+ "markup/` than for the rest, and changes it by itself.\n";
+			case Plugin: common
+				+ "\nThe extension reads one file for `"
+				+ source
+				+ "editor/`, one for `"
+				+ source
+				+ "markup/` and one for the rest, and starts Haxe again when you go from one to another. Three things to know:\n\n"
 				+
-				"After you add the first module to the editor or markup package, run `wphx build` once, or keep `wphx dev` running: until wphx writes the configurations again, the editor can show false errors there. "
-				+ "Two things it does not show yet: an error in a block view that a block names (`wphx dev` and `wphx check` report it), and that `import "
+				"- After you add the first module to one of those two folders, run `wphx build` once, or keep `wphx dev` running. Before that, VS Code can mark errors that are none.\n"
+				+ "- It does not mark an error in a block view that a block names. `wphx dev` and `wphx check` report it.\n"
+				+ "- It shows `import "
 				+ packageName
-				+ ".editor.*;` in `Site.hx` is used: the editor compile needs it, so keep it although the editor shows it faded.\n\n";
+				+ ".editor.*;` in `Site.hx` faded, as if nothing used it. Keep it: the editor's build needs it.\n";
 		};
 	}
 
-	static function readme(kind:ScaffoldKind, projectId:String, profile:String):String {
-		final finalParagraph = switch kind {
-			case Site:
-				"Pre-release limitation: native site/plugin/block producers and public package installation are not registered yet, so the current build proves only the typed project and deterministic ownership foundation.\n";
+	/** The new project's README: what to run, what is where, and what not to edit. */
+	static function readme(kind:ScaffoldKind, projectId:String):String {
+		final packageName = ScaffoldIdentity.packageName(projectId);
+		final source = "src/" + packageName.split(".").join("/") + "/";
+		final built = "`build/wordpress/" + projectId + "/`, and its ZIP, `dist/" + projectId + ".zip`";
+		final guide = "`AGENTS.md` is written for AI agents, and it is a good start for people too: it shows what to write, with examples.\n\n";
+		final about = switch kind {
+			case Plugin: "A WordPress plugin, written in Haxe with WordPressHx. `"
+				+ source
+				+ "Site.hx` declares everything that the plugin adds to WordPress. "
+				+ "`wphx` checks it and writes the PHP, the JavaScript and the ZIP.\n\n";
+			case Theme: "A classic WordPress theme, written in Haxe with WordPressHx. `"
+				+ source
+				+ "Site.hx` declares the theme: its stylesheet, its menu location and its templates. `wphx` checks it and writes the PHP and the ZIP.\n\n";
+			case Site: "A WordPressHx project for a site. A site project does not build anything for WordPress yet: "
+				+ "for a plugin or a theme, use `wphx new plugin` or `wphx new theme`.\n\n";
+		};
+		final dev = switch kind {
+			case Plugin: "wphx dev      # build on each save, and try the plugin in a WordPress site (needs Docker)\n";
+			case Theme: "wphx dev --services=none    # build on each save\n";
+			case Site: "";
+		};
+		final commands = dev
+			+ "wphx check    # do everything that a build checks, and publish no files\n"
+			+ "wphx test     # run the tests in test/, without WordPress\n"
+			+ (kind == Site ? "" : "wphx build    # write the " + (kind == Theme ? "theme" : "plugin") + " and its ZIP\n");
+		final details = switch kind {
+			case Site: "";
 			case Plugin:
-				"The zero-argument `WordPress.plugin()` declaration derives conventional plugin metadata from the project identity. Pass an inline typed options object only for metadata or behavior you need to override. `hooks: [Hook.action(Hooks.init, Site.onInit), Hook.filter(Hooks.theTitle, Site.filterTitle)]` registers public static Haxe methods as native WordPress actions and filters; Haxe checks each callback against the hook's arguments and return value, and the build compiles the methods into an isolated private PHP closure behind generated `add_action`/`add_filter` adapters. Plain `wphx dev` also starts a WordPress site for the plugin (installed on first use and kept between runs, with its content and admin password), activates the generated plugin, prints that site's admin user and password, and reloads only after complete builds; use `wphx dev --fresh` to replace the site with a new, empty one, and `wphx dev --services=none` for compile/watch-only work. `wphx build` also writes `dist/"
-				+ projectId
-				+
-				".zip`, an ordinary plugin ZIP that a site owner uploads through Plugins > Add New Plugin > Upload Plugin. Hooks beyond the reviewed `Hooks` list, lifecycle APIs, and public package installation remain dependency-gated.\n\n"
-				+ "`src/"
-				+ ScaffoldIdentity.packageName(projectId).split(".").join("/")
-				+
-				"/markup/import.hx` and `editor/import.hx` beside it hold the imports of every module in the markup package (server HXX, compiled to PHP) and the editor package (block views, compiled to JavaScript), so those modules start without import lines; add an import there when the package's modules need it. Haxe finds the plugin's own classes, such as a block's attributes class next to `Site.hx`, from these packages without an import.\n";
+				"`wphx dev` prints the address of the site, its admin user and the password. The site keeps its content until `wphx dev --fresh`. "
+				+ "`wphx build` writes the plugin in "
+				+ built
+				+ ", which a site owner uploads in Plugins > Add New Plugin > Upload Plugin.\n\n"
+				+ guide
+				+ "## What is where\n\n"
+				+ "- `"
+				+ source
+				+ "`: the plugin's code. It runs in PHP.\n"
+				+ "- `"
+				+ source
+				+ "markup/`: functions that return HTML for the server. They run in PHP too.\n"
+				+ "- `"
+				+ source
+				+ "editor/`: block views and sidebars. They run in the browser.\n"
+				+ "- `import.hx` in those two folders: the imports of every module there, so a new file starts without import lines.\n"
+				+ "- `assets/`: stylesheets.\n"
+				+ TESTS_AND_OUTPUT;
 			case Theme:
-				final markup = "src/" + ScaffoldIdentity.packageName(projectId).split(".").join("/") + "/markup/";
-				"`Site.hx` declares a classic WordPress theme with `WordPress.theme`: its stylesheet, `assets/theme.css`, one menu location and the templates of three slots of the template hierarchy, `Index`, `Single` and `Page`. The markup function of each template, in `"
-				+ markup
-				+
-				"`, takes a record whose fields name the WordPress values it reads, such as `title`, `link` and `content`, and the generated PHP template reads exactly those with WordPress's own template tags. A misspelt field or slot, a field of another type, and a menu location that no record reads are compile errors. `wphx build` writes the theme in `build/wordpress/"
-				+ projectId
-				+ "/` and its ZIP, `dist/"
-				+ projectId
-				+
-				".zip`, which a site owner uploads in Appearance > Themes > Add New Theme > Upload Theme. `wphx dev` builds the theme, but does not activate it in its WordPress site yet. `"
-				+ markup
-				+
-				"import.hx` holds the imports of every module of the markup package. The classic themes section of the wphx README lists the slots, the values each record can read, `Templates.external` for a template kept in hand-written PHP, and the limits.\n";
+				"`wphx build` writes the theme in "
+				+ built
+				+ ", which a site owner uploads in Appearance > Themes > Add New Theme > Upload Theme. "
+				+ "`wphx dev` does not show a theme in its WordPress site yet.\n\n"
+				+ guide
+				+ "## What is where\n\n"
+				+ "- `"
+				+ source
+				+ "markup/`: one file for each template. A template's function takes a record, and the fields of the record name what it reads from WordPress, "
+				+ "such as `title`, `link` and `content`. A wrong name or type is a compile error.\n"
+				+ "- `"
+				+ source
+				+ "markup/import.hx`: the imports of every module there, so a new file starts without import lines.\n"
+				+ "- `assets/theme.css`: the stylesheet.\n"
+				+ TESTS_AND_OUTPUT;
 		};
 		return "# "
 			+ ScaffoldIdentity.displayName(projectId)
 			+ "\n\n"
-			+ "This project keeps application authority in Haxe, centered on `src/"
-			+ ScaffoldIdentity.entryPoint(projectId).split(".").join("/")
-			+ ".hx`.\n\n"
+			+ about
 			+ "```bash\n"
-			+ (kind == Theme ? "" : "wphx dev\n")
-			+ "wphx check\n"
-			+ "wphx test\n"
-			+ "wphx build\n"
+			+ commands
 			+ "```\n\n"
-			+
-			"`wphx test` (`npm test`) runs the tests in `test/` on the Haxe interpreter: each public static function without parameters of a `*Test` class is a test, and it fails when it throws. `wphx test --targets interp,php,node` runs them also as PHP and as JavaScript, for a rule that the server and the editor share.\n\n"
-			+ editorSetup(kind, ScaffoldIdentity.packageName(projectId))
-			+ "Exact profile: `"
-			+ profile
-			+ "`. wphx owns `wordpress-hx.json`, `.wphx/` and the `scripts` of `package.json`; edit `Site.hx` for normal work.\n\n"
-			+ finalParagraph;
+			+ details
+			+ editorSetup(kind, packageName);
 	}
 }

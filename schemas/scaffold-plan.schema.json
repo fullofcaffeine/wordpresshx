@@ -14,8 +14,7 @@
     "target",
     "dryRun",
     "status",
-    "files",
-    "limitations"
+    "files"
   ],
   "properties": {
     "schema": {
@@ -25,13 +24,15 @@
       "enum": [
         "new-site",
         "new-plugin",
+        "new-theme",
         "init-site"
       ]
     },
     "kind": {
       "enum": [
         "site",
-        "plugin"
+        "plugin",
+        "theme"
       ]
     },
     "projectId": {
@@ -64,25 +65,47 @@
       "items": {
         "$ref": "#/$defs/file"
       }
-    },
-    "limitations": {
-      "oneOf": [
-        {
-          "const": [
-            "native-target-producers-not-registered",
-            "public-package-installation-blocked"
-          ]
-        },
-        {
-          "const": [
-            "general-plugin-apis-dependency-gated",
-            "public-package-installation-blocked"
-          ]
-        }
-      ]
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "new-site"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "site"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "init-site"
+          }
+        },
+        "required": [
+          "operation"
+        ]
+      },
+      "then": {
+        "properties": {
+          "kind": {
+            "const": "site"
+          }
+        }
+      }
+    },
     {
       "if": {
         "properties": {
@@ -98,25 +121,25 @@
         "properties": {
           "kind": {
             "const": "plugin"
-          },
-          "limitations": {
-            "const": [
-              "general-plugin-apis-dependency-gated",
-              "public-package-installation-blocked"
-            ]
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "operation": {
+            "const": "new-theme"
+          }
+        },
+        "required": [
+          "operation"
+        ]
       },
-      "else": {
+      "then": {
         "properties": {
           "kind": {
-            "const": "site"
-          },
-          "limitations": {
-            "const": [
-              "native-target-producers-not-registered",
-              "public-package-installation-blocked"
-            ]
+            "const": "theme"
           }
         }
       }
