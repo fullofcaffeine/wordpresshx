@@ -1580,13 +1580,15 @@ def refuse_unowned_package(runtime, project: Path) -> str:
     stray = project / PACKAGE
     stray.parent.mkdir()
     stray.write_bytes(STRAY_PACKAGE)
-    documents = runtime.command(project, "build", expected=5)
+    documents = runtime.command(project, "build", expected=3)
     diagnostic = next(value for value in documents if value.get("event") == "diagnostic")["payload"]["diagnostic"]
     assert diagnostic["code"] == "WPHX3306", diagnostic
     assert diagnostic["message"] == f"unowned destination already exists: {PACKAGE.as_posix()}", diagnostic
     assert diagnostic["source"]["path"] == PACKAGE.as_posix(), diagnostic
     assert diagnostic["remediations"] == [
-        "Move or delete the file that wphx does not own at this path, then rerun; nothing was published."
+        "Move or delete the file that wphx does not own at this path, then rerun; nothing was published.",
+        "If an earlier build made it, the record of that build, build/wordpress/_GeneratedFiles.json, was deleted. "
+        "Then delete everything that it built in `build/wordpress/` and `dist/`.",
     ], diagnostic
     assert stray.read_bytes() == STRAY_PACKAGE
     assert not (project / "build/wordpress/_GeneratedFiles.json").exists()

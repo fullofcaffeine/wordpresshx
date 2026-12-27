@@ -233,6 +233,7 @@ RULES: tuple[tuple[tuple[str, ...], Lanes], ...] = (
     (
         (
             "packages/cli/scripts/test-command-line.py",
+            "packages/cli/scripts/test-changed-output.py",
             "packages/cli/scripts/test-wphx-test.py",
             "packages/cli/scripts/test-php-quality-reuse.py",
             "packages/cli/scripts/test-diagnostic-positions.py",

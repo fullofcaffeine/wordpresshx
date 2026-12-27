@@ -124,6 +124,50 @@ class ArtifactOwner {
 		return transact(next, new Map<String, Buffer>(), AdoptGenerated, sortedRelinquished);
 	}
 
+	/**
+		Drop each owned file that is no longer there from the manifest, such as
+		after `rm -rf dist`. Nothing is left of it to protect, so a build may
+		write it again, and `clean` has nothing to remove. A changed file stays
+		owned, and `publish` and `clean` still refuse it.
+
+		No generated file changes, and the manifest changes in one rename, so
+		this needs the lock but no journal: a crash leaves the old manifest or
+		the new one, and the lock.
+	**/
+	public function forgetDeleted():Void {
+		preflightRecovery();
+		final before = readCurrentManifest();
+		if (before == null || remaining(before).length == before.files.length) {
+			return;
+		}
+		final transactionId = Crypto.randomBytes(32).toString("hex");
+		final workRoot = transactionRoot + "/" + transactionId;
+		acquireLock(transactionId);
+		try {
+			// Read again: another process may have published before this one had the lock.
+			final current = readCurrentManifest();
+			if (current != null) {
+				final next = workRoot + "/next-manifest.json";
+				atomicWrite(next, OwnershipJson.encodeDocument(OwnershipContract.deriveManifest(current, remaining(current)).json), GENERATED_FILE_MODE);
+				checkpoint("after-deleted-files-prepared");
+				renameRelative(next, manifestPath);
+				checkpoint("after-deleted-files-dropped");
+			}
+		} catch (failure:OwnershipFailure) {
+			cleanupPreJournal(workRoot);
+			throw failure;
+		} catch (_:js.lib.Error) {
+			cleanupPreJournal(workRoot);
+			fail("the record of the built files could not be written", "publication-failed", manifestPath);
+		}
+		cleanupPreJournal(workRoot);
+	}
+
+	/** The owned files that are still there, or have something else in their place. **/
+	function remaining(manifest:OwnershipManifest):Array<String> {
+		return [for (item in manifest.files) if (lexists(relativeAbsolute(item.path))) item.path];
+	}
+
 	/** Resolve a durable journal by exact hashes, or refuse to guess. **/
 	public function recover():OwnershipResult {
 		revalidateProjectRoot();
@@ -131,7 +175,8 @@ class ArtifactOwner {
 		final lockExists = lexists(relativeAbsolute(lockPath));
 		if (!journalExists) {
 			if (lockExists || lexists(relativeAbsolute(journalTemporaryPath))) {
-				fail("ownership lock exists without a durable journal; explicit diagnosis is required", "orphan-lock");
+				fail("ownership lock exists without a durable journal; explicit diagnosis is required", "orphan-lock",
+					lockExists ? lockPath : journalTemporaryPath);
 			}
 			return NothingToRecover;
 		}
@@ -179,8 +224,9 @@ class ArtifactOwner {
 
 		final transactionId = Crypto.randomBytes(32).toString("hex");
 		var workRoot:Null<String> = null;
+		// Outside the try: a wphx that does not get the lock must not clean up after the one that has it.
+		acquireLock(transactionId);
 		try {
-			acquireLock(transactionId);
 			verifyOwnedTree(current);
 			revalidateProjectRoot();
 			final journal = OwnershipContract.makeJournal(liveCurrent, next, transactionId, mode, relinquished);
@@ -658,11 +704,16 @@ class ArtifactOwner {
 		}
 	}
 
+	/**
+		Take the lock, and remove the work folders of a wphx that was stopped
+		before it had a journal: with the lock and without a journal, no
+		transaction can own them.
+	**/
 	function acquireLock(transactionId:String):Void {
 		if (lexists(relativeAbsolute(lockPath))
 			|| lexists(relativeAbsolute(journalPath))
 			|| lexists(relativeAbsolute(journalTemporaryPath))) {
-			fail("ownership transaction state already exists", "ownership-locked");
+			fail("ownership transaction state already exists", "ownership-locked", lockPath);
 		}
 		ensureParent(lockPath);
 		final lock = OwnershipJson.object([
@@ -672,7 +723,17 @@ class ArtifactOwner {
 			"projectDevice" => OwnershipJson.number(rootDevice),
 			"projectInode" => OwnershipJson.numberFromFloat(rootInode, "project inode")
 		]);
-		writeExclusive(lockPath, OwnershipJson.encodeDocument(lock));
+		try {
+			writeExclusive(lockPath, OwnershipJson.encodeDocument(lock));
+		} catch (_:js.lib.Error) {
+			fail("the lock of the built files could not be written", lexists(relativeAbsolute(lockPath)) ? "ownership-locked" : "filesystem-write", lockPath);
+		}
+		for (name in Fs.readdirSync(relativeAbsolute(transactionRoot))) {
+			final left = transactionRoot + "/" + name;
+			if (left != lockPath) {
+				removePrivateTree(left);
+			}
+		}
 	}
 
 	function validateLock(journal:OwnershipJournal):Void {
@@ -882,6 +943,10 @@ class ArtifactOwner {
 			if (descriptor != null) {
 				try {
 					Fs.closeSync(descriptor);
+				} catch (_:js.lib.Error) {}
+				// This call made the file, and it is not complete.
+				try {
+					Fs.unlinkSync(absolute);
 				} catch (_:js.lib.Error) {}
 			}
 			throw failure;

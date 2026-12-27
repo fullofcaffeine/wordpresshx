@@ -23,7 +23,7 @@ class GeneratedOutputManifest {
 
 	public static function inspect(project:GeneratedOutputProject, roots:Array<GeneratedOutputRoot>, completeOwnedTree:Bool):GeneratedOutputManifest {
 		if (completeOwnedTree) {
-			OwnershipPreflight.inspect(project.context);
+			OwnershipPreflight.inspect(project.context, true);
 		}
 		final manifestPath = project.metadataRoot.path + "/_GeneratedFiles.json";
 		try {
