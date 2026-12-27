@@ -45,7 +45,6 @@ await page.route(
 await page.goto(`${baseUrl}/wp-admin/post.php?post=${postId}&action=edit`, { waitUntil: "domcontentloaded" });
 await page.waitForFunction(() => window.wp?.data?.select("core/editor")?.getCurrentPostId() && window.wp.blocks.getBlockType("recipe-desk/recipe-link"));
 await page.evaluate((id) => {
-  window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false);
   window.wp.data.dispatch("core/block-editor").insertBlock(window.wp.blocks.createBlock("recipe-desk/recipe-link", { id }), 0);
 }, Number(postId));
 

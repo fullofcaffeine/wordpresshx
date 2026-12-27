@@ -25,6 +25,7 @@ required_files=(
   scripts/security/scan-beads-decoded-state.sh
   scripts/security/test-beads-decoded-state.sh
   scripts/security/test-beads-history-failure.sh
+  scripts/security/test-beads-scan-changes.sh
   scripts/security/run-gitleaks.sh
   scripts/security/run-local-path-audit.sh
   tooling/beads/history-reader.lock.json

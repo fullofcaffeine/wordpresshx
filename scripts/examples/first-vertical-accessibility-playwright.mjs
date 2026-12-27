@@ -41,7 +41,11 @@ async function insert(title, search, name) {
   await canvas.getByRole("textbox", { name: "Add title" }).focus();
   await page.keyboard.type(title);
   await page.keyboard.press("Enter");
-  await page.keyboard.type(`/${search}`);
+  // The slash opens the list of blocks, and what follows filters it. In WordPress 7.2, letters that arrive before the
+  // list is there can leave it as it was after the first word, so type them when it is, as a person does.
+  await page.keyboard.type("/");
+  await canvas.getByRole("option").first().waitFor({ state: "attached" });
+  await page.keyboard.type(search);
   // WordPress puts a hidden copy of the list into the canvas, beside the text, for screen readers.
   try {
     await expect(canvas.getByRole("option", { name: search, exact: true })).toHaveAttribute("aria-selected", "true");
@@ -107,13 +111,17 @@ await controls();
 await failsWhileBroken(choice, "tabindex", "-1", 'not on combobox "Recipe"', controls);
 const minutes = canvas.getByRole("spinbutton", { name: "Cooking time in minutes" });
 // The list with its label, the sentence, the number field with its label, and the button: all that the card shows.
+// axe names the number field's label by one of its classes, and WordPress releases give that label different ones.
+const minutesLabel = canvas.locator(`${CARD} label[for="${await minutes.getAttribute("id")}"]`);
+const labelClasses = undecided((await minutesLabel.getAttribute("class")).split(/\s+/).map((name) => `.${name}`));
+const [NUMBER_LABEL] = undecided(["the label of the number field"]);
 assert.deepEqual(
-  await axeViolations(canvas, CARD),
+  (await axeViolations(canvas, CARD)).map((violation) => (labelClasses.includes(violation) ? NUMBER_LABEL : violation)),
   undecided([
     ".components-truncate",
     `#${await choice.getAttribute("id")}`,
     ".recipe-card-editor__time",
-    ".components-base-control__label",
+    "the label of the number field",
     `#${await minutes.getAttribute("id")}`,
     "button",
   ]),

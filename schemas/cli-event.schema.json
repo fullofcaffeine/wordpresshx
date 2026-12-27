@@ -32,23 +32,12 @@
     },
     "command": {
       "enum": [
-        "init",
-        "new",
-        "add",
-        "generate",
-        "adopt",
-        "profile",
-        "lock",
         "build",
         "check",
         "clean",
         "dev",
         "doctor",
         "inspect",
-        "trace",
-        "diff-profile",
-        "upgrade",
-        "package",
         "test"
       ]
     },
@@ -113,6 +102,312 @@
       "$ref": "#/$defs/payload"
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "stage-skipped"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "reason"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "build-published"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "mode",
+              "buildId",
+              "fingerprint",
+              "generation",
+              "manifestDigest"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "build-retained"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "mode",
+              "buildId",
+              "fingerprint",
+              "retainedManifestDigest",
+              "reason"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "dry-run-planned"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "mode",
+              "buildId",
+              "fingerprint",
+              "reason"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "compiler-server-ready"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "serviceId",
+              "serviceKind",
+              "processOwnership",
+              "serverCompatibilityDigest"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "change-detected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "changedPaths",
+              "coalescedChanges"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "rebuild-scheduled"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "mode",
+              "buildId",
+              "fingerprint"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "diagnostic"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "diagnostic"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "service-starting"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "serviceId",
+              "serviceKind",
+              "processOwnership",
+              "readiness",
+              "timeoutMs"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "service-ready"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "serviceId",
+              "serviceKind",
+              "processOwnership",
+              "url",
+              "readiness",
+              "reload"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "service-stopped"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "serviceId",
+              "serviceKind",
+              "processOwnership"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "watch-ready"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "reason"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "reload-requested"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "serviceId",
+              "serviceKind",
+              "url",
+              "reload",
+              "reason"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "shutdown-started"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "mode",
+              "reason"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event": {
+            "const": "command-completed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "required": [
+              "exitCode",
+              "reason"
+            ]
+          }
+        }
+      }
+    }
+  ],
   "$defs": {
     "sha256": {
       "type": "string",
@@ -262,15 +557,6 @@
             }
           }
         },
-        "generatedPath": {
-          "$ref": "#/$defs/relativePath"
-        },
-        "expected": {
-          "type": "string"
-        },
-        "actual": {
-          "type": "string"
-        },
         "remediations": {
           "type": "array",
           "minItems": 1,
@@ -329,10 +615,10 @@
         "serverCompatibilityDigest": {
           "$ref": "#/$defs/sha256"
         },
-        "policySha256": {
+        "policyDigest": {
           "$ref": "#/$defs/sha256"
         },
-        "reportSha256": {
+        "reportDigest": {
           "$ref": "#/$defs/sha256"
         },
         "serviceId": {
@@ -342,14 +628,12 @@
           "enum": [
             "compiler",
             "wordpress",
-            "nextjs",
             "external"
           ]
         },
         "processOwnership": {
           "enum": [
-            "owned",
-            "compatible-attached"
+            "owned"
           ]
         },
         "url": {
@@ -382,8 +666,7 @@
             "http",
             "tcp",
             "process",
-            "log",
-            "none"
+            "log"
           ]
         },
         "timeoutMs": {
@@ -396,7 +679,6 @@
         "reload": {
           "enum": [
             "full-page",
-            "native-hmr",
             "none"
           ]
         },
