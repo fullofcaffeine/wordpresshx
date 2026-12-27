@@ -39,8 +39,8 @@ class ThemeProjectBuild {
 			"buildId" => CliJson.text(buildId),
 			"reason" =>
 			CliJson.text(quality.reused ? "reused the last passing PHP quality result" : "pinned lint, formatter, WPCS, compatibility, PHPStan, symbol, and autoload gates passed"),
-			"policySha256" => CliJson.text(quality.policySha256),
-			"reportSha256" => CliJson.text(quality.reportSha256)
+			"policyDigest" => CliJson.text(quality.policySha256),
+			"reportDigest" => CliJson.text(quality.reportSha256)
 		]));
 		events.stageSkipped(ProjectBuild.STAGES[5], plan.stylesheet == null ? "the theme has no stylesheet" : "the theme's stylesheet is copied as it is",
 			mode);
