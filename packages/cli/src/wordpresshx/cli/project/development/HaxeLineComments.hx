@@ -68,14 +68,14 @@ enum HaxeCommentScan {
 **/
 class HaxeLineComments {
 	/**
-		The Haxe version whose lexer this scan mirrors: the Haxe that compiled
-		wphx, which is the version packages/cli/.haxerc pins
-		(packages/cli/scripts/build.sh builds with no other). A project that
-		compiles with another Haxe gets no comment-blind identity
-		(CommentBlindInputs). A change of that pin must audit this scan again
-		against the new lexer.ml and parser.ml.
+		The Haxe version whose lexer.ml and parser.ml somebody compared with
+		this scan. It is written by hand and does not follow the version that
+		builds wphx: when that one changes, CheckLineComments fails until the
+		scan was compared with the new Haxe and this line names it. A project
+		that compiles with another Haxe gets no comment-blind identity
+		(CommentBlindInputs).
 	**/
-	public static final AUDITED_HAXE:String = haxe.macro.Compiler.getDefine("haxe");
+	public static inline final AUDITED_HAXE = "4.3.7";
 
 	static final BUILD_METADATA = ["build", "autoBuild", "genericBuild"];
 
