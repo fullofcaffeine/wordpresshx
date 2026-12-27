@@ -3,6 +3,7 @@ package wordpresshx.cli.project;
 import js.Syntax;
 import js.node.ChildProcess;
 import js.node.ChildProcess.ChildProcessSpawnSyncResult;
+import wordpresshx.cli.NodeGlobals;
 
 /** A process of a process group, as `ps` lists it. **/
 typedef GroupMember = {
@@ -12,6 +13,25 @@ typedef GroupMember = {
 
 /** Whether a process that a lease or lock file names still runs. **/
 class ProcessLiveness {
+	/** What `startedAfter` found for `otherRuns`, by process ID and time. */
+	static final started = new Map<String, Bool>();
+
+	/**
+		Whether another process, which wrote a file at `time`, still runs. A
+		program that got the number of a stopped process does not count.
+		`ps` runs once for each file, so this can be asked in a loop.
+	**/
+	public static function otherRuns(pid:Int, time:Float):Bool {
+		if (pid == NodeGlobals.process().pid || !alive(pid)) {
+			return false;
+		}
+		final key = pid + " " + time;
+		final known = started.get(key);
+		final later = known == null ? startedAfter(pid, time) : known;
+		started.set(key, later);
+		return !later;
+	}
+
 	/**
 		Whether a process with this ID exists and this user may signal it.
 		Node checks that with `process.kill(pid, 0)`, but hxnodejs types the

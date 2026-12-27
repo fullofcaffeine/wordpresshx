@@ -19,7 +19,6 @@ import wordpresshx.cli.ownership.OwnershipContract.OwnershipLock;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipManifest;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipMode;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipPhase;
-import wordpresshx.cli.project.ProcessLiveness;
 
 /**
 	Exact path+hash ownership and journaled manifest-last publication.
@@ -43,8 +42,14 @@ class ArtifactOwner {
 	/** Called once by a command that waits for longer than a second, with the ID of the process that writes. */
 	public static var onWait:(writer:Int) -> Void = _ -> {};
 
-	/** What `reused` found, by the transaction ID of the lock. */
-	static final reusedLocks = new Map<String, Bool>();
+	/**
+		Whether another process, which wrote its lock at `written` (milliseconds
+		since 1970), still runs. The command line sets this. The ownership code
+		may start no process and send no signal, not even to ask for this
+		(`scripts/ownership/check-isolation.py`). Without an answer, a lock
+		counts as held.
+	**/
+	public static var otherRuns:(pid:Int, written:Float) -> Bool = (_, _) -> true;
 
 	final projectRoot:String;
 	final rootDevice:Int;
@@ -232,7 +237,7 @@ class ArtifactOwner {
 				final lock = OwnershipContract.decodeLock(OwnershipJson.parseCanonical(Fs.readFileSync(path), "ownership lock"));
 				return {
 					lock: lock,
-					running: lock.pid != NodeGlobals.process().pid && ProcessLiveness.alive(lock.pid) && !reused(lock, written)
+					running: otherRuns(lock.pid, written)
 				};
 			} catch (_:haxe.Exception) {
 				// The file is there a moment before its text.
@@ -241,17 +246,6 @@ class ArtifactOwner {
 		} catch (_:js.lib.Error) {
 			return null;
 		}
-	}
-
-	/** Whether the process of this lock is another program, which got the number of a wphx that was stopped. **/
-	static function reused(lock:OwnershipLock, written:Float):Bool {
-		final known = reusedLocks.get(lock.transactionId);
-		if (known != null) {
-			return known;
-		}
-		final result = ProcessLiveness.startedAfter(lock.pid, written);
-		reusedLocks.set(lock.transactionId, result);
-		return result;
 	}
 
 	/** The error of a command that waited in vain. **/
@@ -279,7 +273,7 @@ class ArtifactOwner {
 			if (writer != null) {
 				throw busy(writer, transactionRoot);
 			}
-			if (!Lambda.exists([lockPath, journalPath, journalTemporaryPath, repairPath], path -> lexists(relativeAbsolute(path)))) {
+			if ([lockPath, journalPath, journalTemporaryPath, repairPath].filter(path -> lexists(relativeAbsolute(path))).length == 0) {
 				return NothingToRecover;
 			}
 			if (createLock(repairPath, Crypto.randomBytes(32).toString("hex")) != null) {
