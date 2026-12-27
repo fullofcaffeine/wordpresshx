@@ -81,6 +81,11 @@ PY
 cold_build "${temporary_root}/cold-edited"
 warm_build "${temporary_root}/warm"
 require_same "${temporary_root}/cold-edited" "${temporary_root}/warm" "warm request after an edit differs from a cold build"
+# A stale class can still run. Verify that the rebuilt entry point executes
+# the edited program, independently of how the PHP compiler lowers it.
+haxe -cp "${source_root}" -main semantics.Main --interp > "${temporary_root}/expected"
+php "${temporary_root}/warm/bootstrap.php" > "${temporary_root}/actual"
+cmp "${temporary_root}/expected" "${temporary_root}/actual"
 
 # A library enum abstract outside the source root: the server keeps its
 # module's filtered tree between requests, and its constants must read the
@@ -103,23 +108,3 @@ for request in 1 2 3; do
 done
 
 echo "[warm-server] 3 repeated requests and 1 edit match cold builds, and 3 requests of a program with a library enum abstract"
-
-# Model the failing handoff independently of whether this server happens to
-# send the dependency twice. Both the interpreter and the ordinary cold
-# build are independent of the replay macro.
-cycles=test/differential/class-cycles/src
-repeat_args=(-cp src -cp test/repeated-type -cp "${cycles}" -lib reflaxe:4.0.0-beta -main differential.Main
-  -D reflaxe_php_profile=php74-modern-v1 -D "reflaxe_php_source_root=${cycles}" --macro 'reflaxe.php.compiler.CompilerInit.Start()')
-haxe -cp "${cycles}" -main differential.Main --interp > "${temporary_root}/expected"
-haxe "${repeat_args[@]}" -D "reflaxe_php_output=${temporary_root}/once"
-haxe "${repeat_args[@]}" -D "reflaxe_php_output=${temporary_root}/twice" --macro 'RepeatType.install(false)'
-require_same "${temporary_root}/once" "${temporary_root}/twice" "repeating a class changed the output"
-php "${temporary_root}/twice/bootstrap.php" > "${temporary_root}/actual"
-cmp "${temporary_root}/expected" "${temporary_root}/actual"
-if haxe "${repeat_args[@]}" -D "reflaxe_php_output=${temporary_root}/conflict" --macro 'RepeatType.install(true)' > "${temporary_root}/conflict.log" 2>&1; then
-  echo "a conflicting second definition passed" >&2
-  exit 1
-fi
-grep -Fq "reflaxe.php received a duplicate module/type identity" "${temporary_root}/conflict.log" || { cat "${temporary_root}/conflict.log" >&2; exit 1; }
-test ! -e "${temporary_root}/conflict/bootstrap.php"
-echo "[warm-server] identical class replay matches cold files and interpreter output, conflicting replay rejected"

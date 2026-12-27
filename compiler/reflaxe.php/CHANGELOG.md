@@ -8,9 +8,10 @@ has been authorized.
 
 ## Unreleased
 
-- A compile server that sends the same class twice can now finish the
-  build when the generated PHP, source map, output path and dependencies
-  are identical. Conflicting versions of one class still stop the build.
+- Repeated builds on a Haxe compile server use only the types lowered for
+  the current request. With the December 27 Reflaxe update, earlier
+  versions of a class could otherwise stop a rebuild after an edit.
+  Duplicate identities in the current build still stop generation.
 
 - A cast can no longer change the type of a value silently. A cast in a
   record class's literal, such as `{link: cast text}` where `link` is an
