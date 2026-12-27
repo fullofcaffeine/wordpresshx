@@ -505,8 +505,8 @@ jobs:
         if: matrix.lane == 'scaffold'
         run: bash scripts/scaffold/test-production.sh checks queries
       # The editor half of WordPress.plugin, compiled with Genes as wphx does.
-      # It takes about six minutes, too long to share the scaffold lane with
-      # the project API test.
+      # About 200 compiles, too long to share the scaffold lane with the
+      # project API test.
       - name: Test the editor entry of WordPress.plugin
         if: matrix.lane == 'scaffold-editor'
         run: bash scripts/scaffold/test-production.sh editor
