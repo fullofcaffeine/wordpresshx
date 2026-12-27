@@ -63,13 +63,14 @@ class Started:
 
 
 class Project:
-    def __init__(self, entry: Path, folder: Path) -> None:
+    def __init__(self, entry: Path, folder: Path, kind: str = "plugin") -> None:
         self.entry = entry
         self.root = folder / SLUG
-        self.run("new", "plugin", SLUG, folder=folder)
+        folder.mkdir(exist_ok=True)
+        self.run("new", kind, SLUG, folder=folder)
         self.run("build")
         self.first = self.output()
-        assert {ZIP, PHP} <= set(self.first), sorted(self.first)
+        assert ZIP in self.first, sorted(self.first)
 
     def run(self, *arguments: str, status: int = 0, folder: Path | None = None) -> str:
         result = subprocess.run(["node", str(self.entry), *arguments], cwd=folder or self.root, capture_output=True, text=True, check=False, timeout=300)
@@ -155,6 +156,22 @@ def check_changed(project: Project) -> None:
         assert (project.root / PHP).is_symlink(), f"wphx {command} changed the link"
     (project.root / PHP).unlink()
     project.builds_the_same("deleting the link")
+
+
+def check_changed_templates(project: Project) -> None:
+    """In a theme, a template and a class of the markup package are built files like any other. The message names each one."""
+    theme = f"build/wordpress/{SLUG}"
+    classes = [path for path in project.first if path.startswith(f"{theme}/includes/markup/modules/") and path.endswith(".php")]
+    assert classes, sorted(project.first)
+    for path in (f"{theme}/index.php", classes[0]):
+        mine = project.first[path] + b"// my change\n"
+        (project.root / path).write_bytes(mine)
+        for command in ("build", "clean"):
+            output = project.run(command, status=3)
+            assert f"a built file was changed by hand: {path}" in output, f"wphx {command} does not name the changed file:\n{output}"
+            assert (project.root / path).read_bytes() == mine, f"wphx {command} changed the file"
+        (project.root / path).unlink()
+        project.builds_the_same(f"deleting the changed {path}")
 
 
 def check_lock(project: Project) -> None:
@@ -288,6 +305,7 @@ def main() -> None:
         check_changed(project)
         check_lock(project)
         check_deleted_record(project)
+        check_changed_templates(Project(entry, Path(folder).resolve() / "themes", "theme"))
         check_blocked(blocked)
     print("changed output checks passed: deleted files come back, changed files stay, and two wphx take turns")
 

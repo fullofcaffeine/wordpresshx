@@ -3,6 +3,7 @@
 // change the recipe, and choose another one for the card. Expected values are
 // written by hand:
 //
+// - this WordPress has every name that the SDK imports from its packages;
 // - the title field asks for the "Name of the dish" (Kitchen.askForDish), the
 //   panel "Recipe details" has a control for each field of Recipe.hx, with its
 //   default (30, 4, off), and WordPress stores each value under the key
@@ -39,7 +40,7 @@ import process from "node:process";
 import { expect as playwrightExpect } from "@playwright/test";
 import { chromium } from "playwright";
 
-const [baseUrl, ...rest] = process.argv.slice(2);
+const [baseUrl, sdkNames, ...rest] = process.argv.slice(2);
 const evidencePath = rest.pop();
 const currentWordPress = rest.includes("current-wordpress");
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
@@ -221,6 +222,15 @@ function history() {
 
 // A new recipe: its name, its fields in the plugin's panel, and its course.
 await openEditor(`/wp-admin/post-new.php?post_type=${recipeType}`);
+
+// Everything that the SDK's Haxe imports from a package of WordPress is in this WordPress, also what Recipe Cards does
+// not use: a component that only a newer Gutenberg has would be undefined here. `block-editor` is `wp.blockEditor`.
+const missing = await page.evaluate(
+  (names) => names.filter(([part, name]) => window.wp[part.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())]?.[name] === undefined),
+  [...JSON.parse(sdkNames), ["components", "NoSuchControl"]],
+);
+assert.deepEqual(missing, [["components", "NoSuchControl"]], "WordPress does not have a name that the SDK imports");
+
 await canvas.getByRole("textbox", { name: "Name of the dish" }).fill(plumCake.dish);
 await openPanel("Recipe details");
 await expect(minutes).toHaveValue("30");

@@ -76,7 +76,9 @@ the client package that the build wrote (first-vertical-client.mjs), as a
 visitor and with the administrator's cookies and REST nonce: after step 2 the
 routes of Recipe Cards, and after step 5 those of the plugin of
 test-rest-client.py, which takes a write, query values and a path with
-slashes.
+slashes. For that plugin, workshop-desk-rest-cases.json lists requests with
+their answers (Int limits, text, a closed set, null, and the statuses 400,
+401, 403 and 404), and this script sends the same ones without the client.
 
 Step 2 also sends hostile requests, in both PHP versions: the URL of every PHP
 file of the plugin, a recipe whose name is markup and a mistyped block
@@ -1127,9 +1129,12 @@ def check_namespace_variant(site: Site, scratch: Path, admin: Session, package: 
     return "recipe-back-and-acme-kitchen-card-edit-view-german"
 
 
-def call_client(site: Site, project: Path, slug: str, admin: Session) -> str:
+def call_client(site: Site, project: Path, slug: str, users: dict[str, Session]) -> str:
     """Call the routes of `slug` with the client package that wphx wrote into the project."""
-    headers = {"Cookie": "; ".join(f"{name}={value}" for name, value in admin.cookies.items()), "X-WP-Nonce": admin.rest_nonce}
+    headers = {
+        who: {"Cookie": "; ".join(f"{name}={value}" for name, value in session.cookies.items()), "X-WP-Nonce": session.rest_nonce}
+        for who, session in users.items()
+    }
     result = subprocess.run(
         ["node", str(ROOT / "scripts/examples/first-vertical-client.mjs"), slug, str(project / "dist" / f"{slug}-client"), f"http://127.0.0.1:{site.port()}/?rest_route=/"],
         env={**os.environ, "WORDPRESSHX_TEST_HEADERS": json.dumps(headers)},
@@ -1140,7 +1145,19 @@ def call_client(site: Site, project: Path, slug: str, admin: Session) -> str:
     return "passed"
 
 
-def check_write_client(site: Site, project: Path, admin: Session) -> str:
+def check_cases(users: dict[str, Session]) -> None:
+    """Send each case of workshop-desk-rest-cases.json as a plain request; first-vertical-client.mjs sends it with the client."""
+    for case in json.loads((ROOT / "scripts/examples/workshop-desk-rest-cases.json").read_text(encoding="utf-8")):
+        method, _, path = case["route"].partition(" ")
+        values = dict(case["values"])
+        route = f"/{rest_client.SLUG}/v1" + re.sub(r"\{(\w+)\}", lambda name: str(values.pop(name[1])), path)
+        sent = {"query": urllib.parse.urlencode(values)} if method == "GET" else {"body": values}
+        status, answer = users[case["as"]].rest(method, route, **sent)
+        found = answer if status == 200 else answer.get("code")
+        require((status, found) == (case["status"], case.get("answer", case.get("code"))), f"{case['case']}: {case['as']} {method} {route}: {status} {answer!r}")
+
+
+def check_write_client(site: Site, project: Path, visitor: Session, admin: Session) -> str:
     """Install the plugin of test-rest-client.py and call its routes with its client."""
     slug = rest_client.SLUG
     site.copy(project / "dist" / f"{slug}.zip", f"/opt/wordpresshx/{slug}.zip")
@@ -1148,7 +1165,10 @@ def check_write_client(site: Site, project: Path, admin: Session) -> str:
     require(installed["result"] is True, f"{slug} did not install: {installed!r}")
     _, activation = site.php("/opt/wordpresshx/activate-plugin.php", f"{slug}/{slug}.php", "Workshop\\Desk\\Bootstrap")
     require(activation.get("active") is True and activation.get("error") is None, f"{slug} did not activate: {activation!r}")
-    return call_client(site, project, slug, admin)
+    subscriber = Session(site.port(), site.php_version)
+    subscriber.log_in(SUBSCRIBER)
+    check_cases({"visitor": visitor, "admin": admin, "subscriber": subscriber})
+    return call_client(site, project, slug, {"admin": admin, "subscriber": subscriber})
 
 
 def run_playwright(site: Site, scratch: Path, script: str, name: str, arguments: list[str]) -> dict[str, object]:
@@ -1178,13 +1198,26 @@ def run_playwright(site: Site, scratch: Path, script: str, name: str, arguments:
     return evidence
 
 
+def sdk_names() -> list[tuple[str, str]]:
+    """Each name that the SDK's Haxe imports from a package of WordPress, such as ("block-editor", "InnerBlocks")."""
+    names = {
+        match
+        for folder in ("packages/gutenberg/src", "packages/cli/project-api")
+        for path in (ROOT / folder).rglob("*.hx")
+        for match in re.findall(r"""@:jsRequire\(["']@wordpress/([a-z0-9-]+)["'], ["'](\w+)["']""", path.read_text(encoding="utf-8"))
+    }
+    require(len(names) >= 30, f"the search found only {sorted(names)}")
+    return sorted(names)
+
+
 def run_editor(site: Site, scratch: Path) -> dict[str, object]:
     # SCRIPT_DEBUG makes WordPress load React's development build, which
     # reports React's warnings; the script fails on any of them.
     _, on = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "on")
     require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
     try:
-        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", ["current-wordpress"] if site.current else [])
+        arguments = [json.dumps(sdk_names()), *(["current-wordpress"] if site.current else [])]
+        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", arguments)
     finally:
         site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "off")
 
@@ -1647,7 +1680,7 @@ def run(build: Callable[[Path], dict[str, object]], current: bool = False) -> di
             prepare_site(site)
             lap("wordpressStart")
             visitor, admin, used = use_over_http(site, built["package"])
-            clients = {SLUG: call_client(site, built["project"], SLUG, admin)}
+            clients = {SLUG: call_client(site, built["project"], SLUG, {"admin": admin})}
             lap("installAndHttp")
             editor = run_editor(site, scratch)
             run_playwright(site, scratch, "first-vertical-accessibility-playwright.mjs", "accessibility", [])
@@ -1660,7 +1693,7 @@ def run(build: Callable[[Path], dict[str, object]], current: bool = False) -> di
             lap("removal")
             namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo, used["titles"]["recipe"])
             lap("namespace")
-            clients[rest_client.SLUG] = check_write_client(site, built["clientProject"], admin)
+            clients[rest_client.SLUG] = check_write_client(site, built["clientProject"], visitor, admin)
             lap("writeClient")
         finally:
             site.down()

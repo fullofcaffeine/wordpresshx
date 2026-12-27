@@ -99,6 +99,16 @@ try {
   await failsWhileBroken(save, "style", plain, 'nobody can see that button "Save" has the focus', secondRow);
   await failsWhileBroken(save, "style", "opacity: 0", 'nobody can see that button "Save" has the focus', secondRow);
   await failsWhileBroken(save, "style", "clip-path: inset(50%)", 'nobody can see that button "Save" has the focus', secondRow);
+
+  // The page fits a wide window and a phone: nothing scrolls sideways. A table that is too wide shows that the check sees it.
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(pageUrl, { waitUntil: "load" });
+    assert.ok((await sideways()) <= 0, `the page is ${await sideways()} px too wide for a window of ${width} px`);
+    await page.locator(".wrap table").evaluate((table) => table.setAttribute("style", "width: 1400px; max-width: none"));
+    assert.ok((await sideways()) > 0, `a table of 1400 px does not make the page too wide for ${width} px`);
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
