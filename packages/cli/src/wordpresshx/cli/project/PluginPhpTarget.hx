@@ -16,11 +16,13 @@ class PluginPhpTarget {
 		The main plugin file's header, at the WordPress and PHP floor of the
 		wp70-release profile. The plan says "no update server" with its own
 		value; the header writes it as the PHP profile's `Update URI: false`.
+		It names no `Domain Path`: wphx puts no translation files into a
+		plugin, and WordPress.org refuses the name of a missing folder.
 	**/
 	public static function header(plan:PluginPlan):PluginHeader {
 		final updateUri = plan.updateUri == PluginPlanRules.NO_UPDATE_URI ? PluginHeader.NO_UPDATE_URI : plan.updateUri;
 		return new PluginHeader(plan.name, plan.description, plan.version, PluginBootstrapPlan.REQUIRES_WORDPRESS, PluginBootstrapPlan.REQUIRES_PHP,
-			plan.author, plan.license, plan.slug, "/languages", false, null, null, null, updateUri);
+			plan.author, plan.license, plan.slug, null, false, null, null, null, updateUri);
 	}
 
 	/** The relative PHP namespace of the plugin's generated classes. */

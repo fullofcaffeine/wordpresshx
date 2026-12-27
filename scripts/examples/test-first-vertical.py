@@ -1479,8 +1479,9 @@ def check_hostile_requests(site: Site, visitor: Session, admin: Session, package
 WEAKENINGS = (
     # The files' URLs run them without WordPress.
     ("/includes/register-adapters.php", "if ( ! defined( 'ABSPATH' ) ) {\n\treturn;\n}\n", ""),
+    ("/includes/autoload.php", "if ( ! defined( 'ABSPATH' ) ) {\n\treturn false;\n}\n", ""),
     ("/includes/runtime.php", "if ( ! defined( 'ABSPATH' ) ) {\n\treturn false;\n}\n", ""),
-    ("/recipe/cards/Kitchen.php", "if (!\\defined('ABSPATH')) return;\n", ""),
+    ("/recipe/cards/Kitchen.php", "if (!defined('ABSPATH')) { return; }\n", ""),
     # The card prints the name as it is, and block.json admits an object for the recipe's ID.
     ("/10_RecipeCard.php", "\\esc_html( $recipe['dish'] )", "$recipe['dish']"),
     ("/blocks/card/block.json", '"type":"integer"', '"type":["integer","object"]'),

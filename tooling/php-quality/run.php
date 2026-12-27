@@ -559,6 +559,10 @@ function run_phpstan_process(array $command, string $cwd, string $label, ?array 
 function validate_classmap(string $stage_root, string $classmap_path, array $private_files): array
 {
 	require_exact_file($classmap_path, 'private PHP classmap');
+	// The file gives the class map only where WordPress is loaded.
+	if (!defined('ABSPATH')) {
+		define('ABSPATH', $stage_root . '/');
+	}
 	$classmap = require $classmap_path;
 	if (!is_array($classmap) || count($classmap) === 0) {
 		throw new RuntimeException('private PHP classmap must be a non-empty array');

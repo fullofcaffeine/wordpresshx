@@ -36,7 +36,7 @@ class ContractMain {
 		expectFailure("external package stop", "rejects external message boundary",
 			() -> new WordPressI18nPlan("wordpresshx-sdk055", "wordpresshx-sdk055-messages",
 				new PluginHeader("WordPressHx SDK-055 i18n", "Typed cross-layer internationalization tracer.", "0.0.0", "7.0", "7.4", "WordPressHx",
-					"LicenseRef-WordPressHx-Review-Pending", "wordpresshx-sdk055"),
+					"LicenseRef-WordPressHx-Review-Pending", "wordpresshx-sdk055", "/languages"),
 				externalLocale, browser, [
 					new WordPressI18nSourceInput(I18nFixture.SOURCE_PATH, File.getBytes(I18nFixture.SOURCE_PATH))
 				]));

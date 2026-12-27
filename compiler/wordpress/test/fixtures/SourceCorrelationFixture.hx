@@ -46,7 +46,7 @@ class SourceCorrelationFixture {
 	static function plugin():PluginBootstrapPlan {
 		return new PluginBootstrapPlan("source-correlation",
 			new PluginHeader("Source Correlation", "SDK-025 exact PHP trace fixture.", "0.0.0", "7.0", "7.4", "WordPressHx SDK fixture",
-				"LicenseRef-WordPressHx-Review-Pending", "source-correlation"),
+				"LicenseRef-WordPressHx-Review-Pending", "source-correlation", "/languages"),
 			PhpQualifiedName.relative("Fixture\\Correlation"), PhpSourceRange.at("test/fixtures/SourceCorrelationFixture.hx", 1, 1, 1, 2));
 	}
 

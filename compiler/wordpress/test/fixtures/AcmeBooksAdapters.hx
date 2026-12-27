@@ -38,7 +38,7 @@ class AcmeBooksAdapters {
 
 	public static function header():PluginHeader {
 		return new PluginHeader("Acme Books Adapters", "Typed SDK-023 native WordPress adapter fixture.", "0.0.0", "7.0", "7.4", "WordPressHx SDK fixture",
-			"LicenseRef-WordPressHx-Review-Pending", "acme-books-adapters");
+			"LicenseRef-WordPressHx-Review-Pending", "acme-books-adapters", "/languages");
 	}
 
 	public static function source():PhpSourceRange {

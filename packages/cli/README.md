@@ -11259,6 +11259,30 @@ Limits: there is no SBOM, checksum file or signed provenance; there is no
 the ZIP suits upload but not the WordPress.org plugin directory; and installing
 a new version over an installed one is not tested.
 
+### What WordPress.org's Plugin Check says
+
+WordPress.org checks each new plugin with its
+[Plugin Check](https://wordpress.org/plugins/plugin-check/) plugin. The
+generated PHP follows the rules that it checks:
+
+- Every file that would run code when a visitor requests its URL ends at once
+  where WordPress is not loaded (`if ( ! defined( 'ABSPATH' ) )`).
+- No file leaves a global variable. WordPress loads a plugin's files among its
+  own global variables, so a variable there could replace one of another
+  plugin. `includes/runtime.php` and `uninstall.php` do their work in a
+  function.
+- The header names a `Domain Path` only for a folder that exists. wphx puts no
+  translation files into a plugin, so it writes none.
+- Plugin Check treats exception arguments in Haxe’s `php.Boot` as HTML output.
+  To preserve the values that callers catch, wphx adds a `phpcs:ignore`
+  comment for that rule on the affected `throw` statements in `php.Boot` only.
+
+Plugin Check 2.2.0 reports two errors for Recipe Cards, and both are about what
+a project decides: `Update URI: false` (see below) and the missing
+`readme.txt`. It also gives warnings, which do not stop a plugin: for the error
+log, for Haxe's own `Boot` class (its error handling, which the plugin switches
+off) and for database queries that can be slow.
+
 ### Updates and the Update URI header
 
 The main file's header ends with `Update URI: false`, unless the declaration

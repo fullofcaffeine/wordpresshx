@@ -61,7 +61,7 @@ class AcmeLifecyclePlugin {
 	static function plugin(slug:String, name:String, namespace:String, version:String):PluginBootstrapPlan {
 		return new PluginBootstrapPlan(slug,
 			new PluginHeader(name, "Typed SDK-051 lifecycle fixture.", version, "7.0", "7.4", "WordPressHx SDK fixture",
-				"LicenseRef-WordPressHx-Review-Pending", slug),
+				"LicenseRef-WordPressHx-Review-Pending", slug, "/languages"),
 			PhpQualifiedName.relative(namespace), PhpSourceRange.at("compiler/wordpress/test/fixtures/AcmeLifecyclePlugin.hx", 1, 1, 1, 2));
 	}
 }

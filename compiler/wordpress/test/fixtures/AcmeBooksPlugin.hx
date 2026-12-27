@@ -14,6 +14,6 @@ class AcmeBooksPlugin {
 
 	public static function header(?textDomain:String, requiresWordPress:String = "7.0", requiresPhp:String = "7.4"):PluginHeader {
 		return new PluginHeader("Acme Books", "Typed SDK-022 native bootstrap fixture.", "0.0.0", requiresWordPress, requiresPhp, "WordPressHx SDK fixture",
-			"LicenseRef-WordPressHx-Review-Pending", textDomain == null ? "acme-books" : textDomain);
+			"LicenseRef-WordPressHx-Review-Pending", textDomain == null ? "acme-books" : textDomain, "/languages");
 	}
 }

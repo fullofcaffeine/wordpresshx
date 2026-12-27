@@ -26,7 +26,7 @@ class I18nFixture {
 	public static function plan(bundle:Bytes, metadata:Bytes, source:Bytes):WordPressI18nPlan {
 		return new WordPressI18nPlan("wordpresshx-sdk055", "wordpresshx-sdk055-messages",
 			new PluginHeader("WordPressHx SDK-055 i18n", "Typed cross-layer internationalization tracer.", "0.0.0", "7.0", "7.4", "WordPressHx",
-				"LicenseRef-WordPressHx-Review-Pending", "wordpresshx-sdk055"),
+				"LicenseRef-WordPressHx-Review-Pending", "wordpresshx-sdk055", "/languages"),
 			locale(), new WordPressI18nBrowserAsset("messages.js", bundle, "messages.asset.php", metadata),
 			[new WordPressI18nSourceInput(SOURCE_PATH, source)]);
 	}

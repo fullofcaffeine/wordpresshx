@@ -429,10 +429,11 @@ def check_mbstring(plugin: Path, quiet: Path) -> None:
     assert start.startswith(
         "<?php\n\ndeclare(strict_types=1);\n\n"
         "if ( ! defined( 'ABSPATH' ) ) {\n\treturn false;\n}\n"
-        "if ( ! function_exists( 'mb_convert_case' ) || ! defined( 'MB_CASE_UPPER_SIMPLE' ) ) {\n"
-        "\t$runtime_requirement = 'Typed Shop (typed-shop) cannot run: it needs the PHP mbstring extension.';\n"
-    ) and start.endswith("\treturn false;\n}\nreturn true;\n"), start
-    assert "$runtime_status = require __DIR__ . '/runtime.php';" in (plugin / "includes/autoload.php").read_text()
+        "return ( static function (): bool {\n"
+        "\tif ( ! function_exists( 'mb_convert_case' ) || ! defined( 'MB_CASE_UPPER_SIMPLE' ) ) {\n"
+        "\t\t$runtime_requirement = 'Typed Shop (typed-shop) cannot run: it needs the PHP mbstring extension.';\n"
+    ) and start.endswith("\t\treturn false;\n\t}\n\treturn true;\n} )();\n"), start
+    assert "if ( true !== ( require __DIR__ . '/runtime.php' ) ) {" in (plugin / "includes/autoload.php").read_text()
     for path in quiet.rglob("*.php"):
         assert "mb_convert_case" not in path.read_text(), path
 
@@ -447,8 +448,8 @@ def check_mixed(runtime: Runtime, project: Path) -> list[str]:
     loader = (plugin / "includes/autoload.php").read_text()
     assert loader == (
         "<?php\n\ndeclare(strict_types=1);\n\n"
-        "$runtime_status = require __DIR__ . '/runtime.php';\n"
-        "if ( true !== $runtime_status ) {\n\treturn false;\n}\n"
+        "if ( ! defined( 'ABSPATH' ) ) {\n\treturn false;\n}\n"
+        "if ( true !== ( require __DIR__ . '/runtime.php' ) ) {\n\treturn false;\n}\n"
         "spl_autoload_register( static function (string $class_name): void {\n"
         "\t$class_files = array(\n"
         "\t\t'Typed\\\\News\\\\Markup\\\\ReflaxePhpInt32Runtime'  => __DIR__ . '/markup/runtime/ReflaxePhpInt32Runtime.php',\n"
@@ -593,6 +594,13 @@ def run(shared_runtime: Path) -> dict[str, object]:
         assert_public_plugin_permissions(plugin)
         # The plugin ZIP holds the markup classes with the rest of the plugin.
         plugin_blocks.assert_package_holds(first, "typed-news", plugin_files)
+        # A direct request must leave PHP's loader list alone, even with no WordPress functions available.
+        direct = subprocess.run(
+            ["php", "-r", "$before = spl_autoload_functions(); require $argv[1]; echo (int) ($before === spl_autoload_functions());",
+             str(plugin / "includes/autoload.php")],
+            capture_output=True, check=True,
+        )
+        assert (direct.stdout, direct.stderr) == (b"1", b""), direct
         check_goldens(plugin)
         emission = json.loads((first / "build/wordpress/.wphx/plugin-emission.json").read_text())
         assert emission["schema"] == "wordpress-hx.plugin-emission.v4", emission["schema"]

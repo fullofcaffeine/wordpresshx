@@ -6,58 +6,40 @@ declare(strict_types=1);
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	return;
 }
-/* Another copy of the plugin, in another folder, uses the same data. Where one is active, the data stays. */
-$plugin_folder = explode( '/', plugin_basename( __DIR__ ) )[0];
-$other_copies = array_filter( array_keys( get_plugins() ), static function (string $plugin_file) use ($plugin_folder): bool {
-	return 'probe-plugin.php' === basename( $plugin_file ) && dirname( $plugin_file ) !== $plugin_folder;
-} );
-foreach ( $other_copies as $other_copy ) {
-	if ( is_plugin_active( $other_copy ) ) {
-		return;
-	}
-}
-$runtime_status = require __DIR__ . '/includes/runtime.php';
-if ( true === $runtime_status ) {
-	require_once __DIR__ . '/includes/PrivateBridge.php';
-} else {
-	error_log( 'WPHX5207 Probe Plugin (probe-plugin) did not run its uninstall callback probe.Setup.cleanup: its Haxe runtime cannot start on this site. Its settings options are deleted all the same.' );
-}
-$uninstall_site = static function () use ($other_copies, $runtime_status): void {
+( static function (): void {
+	/* Another copy of the plugin, in another folder, uses the same data. Where one is active, the data stays. */
+	$plugin_folder = explode( '/', plugin_basename( __DIR__ ) )[0];
+	$other_copies = array_filter( array_keys( get_plugins() ), static function (string $plugin_file) use ($plugin_folder): bool {
+		return 'probe-plugin.php' === basename( $plugin_file ) && dirname( $plugin_file ) !== $plugin_folder;
+	} );
 	foreach ( $other_copies as $other_copy ) {
 		if ( is_plugin_active( $other_copy ) ) {
 			return;
 		}
 	}
+	$runtime_status = require __DIR__ . '/includes/runtime.php';
 	if ( true === $runtime_status ) {
-		\Acme\Probe\PrivateBridge::cleanup();
+		require_once __DIR__ . '/includes/PrivateBridge.php';
+	} else {
+		error_log( 'WPHX5207 Probe Plugin (probe-plugin) did not run its uninstall callback probe.Setup.cleanup: its Haxe runtime cannot start on this site. Its settings options are deleted all the same.' );
 	}
-	delete_option( 'probe_plugin_footer' );
-	delete_option( 'probe_plugin_show_time' );
-};
-if ( ! is_multisite() ) {
-	$uninstall_site();
-	return;
-}
-$site_offset = 0;
-$site_ids = get_sites( array(
-	'fields'                 => 'ids',
-	'number'                 => 100,
-	'offset'                 => $site_offset,
-	'network_id'             => 0,
-	'update_site_meta_cache' => false,
-) );
-while ( array() !== $site_ids ) {
-	foreach ( $site_ids as $site_id ) {
-		switch_to_blog( $site_id );
-		try {
-			$uninstall_site();
-		} catch ( \Throwable $cleanup_error ) {
-			restore_current_blog();
-			throw $cleanup_error;
+	$uninstall_site = static function () use ($other_copies, $runtime_status): void {
+		foreach ( $other_copies as $other_copy ) {
+			if ( is_plugin_active( $other_copy ) ) {
+				return;
+			}
 		}
-		restore_current_blog();
+		if ( true === $runtime_status ) {
+			\Acme\Probe\PrivateBridge::cleanup();
+		}
+		delete_option( 'probe_plugin_footer' );
+		delete_option( 'probe_plugin_show_time' );
+	};
+	if ( ! is_multisite() ) {
+		$uninstall_site();
+		return;
 	}
-	$site_offset = $site_offset + 100;
+	$site_offset = 0;
 	$site_ids = get_sites( array(
 		'fields'                 => 'ids',
 		'number'                 => 100,
@@ -65,7 +47,27 @@ while ( array() !== $site_ids ) {
 		'network_id'             => 0,
 		'update_site_meta_cache' => false,
 	) );
-}
+	while ( array() !== $site_ids ) {
+		foreach ( $site_ids as $site_id ) {
+			switch_to_blog( $site_id );
+			try {
+				$uninstall_site();
+			} catch ( \Throwable $cleanup_error ) {
+				restore_current_blog();
+				throw $cleanup_error;
+			}
+			restore_current_blog();
+		}
+		$site_offset = $site_offset + 100;
+		$site_ids = get_sites( array(
+			'fields'                 => 'ids',
+			'number'                 => 100,
+			'offset'                 => $site_offset,
+			'network_id'             => 0,
+			'update_site_meta_cache' => false,
+		) );
+	}
+} )();
 <?php
 
 declare(strict_types=1);
@@ -74,49 +76,31 @@ declare(strict_types=1);
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	return;
 }
-/* Another copy of the plugin, in another folder, uses the same data. Where one is active, the data stays. */
-$plugin_folder = explode( '/', plugin_basename( __DIR__ ) )[0];
-$other_copies = array_filter( array_keys( get_plugins() ), static function (string $plugin_file) use ($plugin_folder): bool {
-	return 'probe-plugin.php' === basename( $plugin_file ) && dirname( $plugin_file ) !== $plugin_folder;
-} );
-foreach ( $other_copies as $other_copy ) {
-	if ( is_plugin_active( $other_copy ) ) {
-		return;
-	}
-}
-$uninstall_site = static function () use ($other_copies): void {
+( static function (): void {
+	/* Another copy of the plugin, in another folder, uses the same data. Where one is active, the data stays. */
+	$plugin_folder = explode( '/', plugin_basename( __DIR__ ) )[0];
+	$other_copies = array_filter( array_keys( get_plugins() ), static function (string $plugin_file) use ($plugin_folder): bool {
+		return 'probe-plugin.php' === basename( $plugin_file ) && dirname( $plugin_file ) !== $plugin_folder;
+	} );
 	foreach ( $other_copies as $other_copy ) {
 		if ( is_plugin_active( $other_copy ) ) {
 			return;
 		}
 	}
-	delete_option( 'probe_plugin_footer' );
-	delete_option( 'probe_plugin_show_time' );
-};
-if ( ! is_multisite() ) {
-	$uninstall_site();
-	return;
-}
-$site_offset = 0;
-$site_ids = get_sites( array(
-	'fields'                 => 'ids',
-	'number'                 => 100,
-	'offset'                 => $site_offset,
-	'network_id'             => 0,
-	'update_site_meta_cache' => false,
-) );
-while ( array() !== $site_ids ) {
-	foreach ( $site_ids as $site_id ) {
-		switch_to_blog( $site_id );
-		try {
-			$uninstall_site();
-		} catch ( \Throwable $cleanup_error ) {
-			restore_current_blog();
-			throw $cleanup_error;
+	$uninstall_site = static function () use ($other_copies): void {
+		foreach ( $other_copies as $other_copy ) {
+			if ( is_plugin_active( $other_copy ) ) {
+				return;
+			}
 		}
-		restore_current_blog();
+		delete_option( 'probe_plugin_footer' );
+		delete_option( 'probe_plugin_show_time' );
+	};
+	if ( ! is_multisite() ) {
+		$uninstall_site();
+		return;
 	}
-	$site_offset = $site_offset + 100;
+	$site_offset = 0;
 	$site_ids = get_sites( array(
 		'fields'                 => 'ids',
 		'number'                 => 100,
@@ -124,7 +108,27 @@ while ( array() !== $site_ids ) {
 		'network_id'             => 0,
 		'update_site_meta_cache' => false,
 	) );
-}
+	while ( array() !== $site_ids ) {
+		foreach ( $site_ids as $site_id ) {
+			switch_to_blog( $site_id );
+			try {
+				$uninstall_site();
+			} catch ( \Throwable $cleanup_error ) {
+				restore_current_blog();
+				throw $cleanup_error;
+			}
+			restore_current_blog();
+		}
+		$site_offset = $site_offset + 100;
+		$site_ids = get_sites( array(
+			'fields'                 => 'ids',
+			'number'                 => 100,
+			'offset'                 => $site_offset,
+			'network_id'             => 0,
+			'update_site_meta_cache' => false,
+		) );
+	}
+} )();
 <?php
 
 declare(strict_types=1);
@@ -133,56 +137,38 @@ declare(strict_types=1);
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	return;
 }
-/* Another copy of the plugin, in another folder, uses the same data. Where one is active, the data stays. */
-$plugin_folder = explode( '/', plugin_basename( __DIR__ ) )[0];
-$other_copies = array_filter( array_keys( get_plugins() ), static function (string $plugin_file) use ($plugin_folder): bool {
-	return 'probe-plugin.php' === basename( $plugin_file ) && dirname( $plugin_file ) !== $plugin_folder;
-} );
-foreach ( $other_copies as $other_copy ) {
-	if ( is_plugin_active( $other_copy ) ) {
-		return;
-	}
-}
-$runtime_status = require __DIR__ . '/includes/runtime.php';
-if ( true === $runtime_status ) {
-	require_once __DIR__ . '/includes/PrivateBridge.php';
-} else {
-	error_log( 'WPHX5207 Probe Plugin (probe-plugin) did not run its uninstall callback probe.Setup.cleanup: its Haxe runtime cannot start on this site.' );
-}
-$uninstall_site = static function () use ($other_copies, $runtime_status): void {
+( static function (): void {
+	/* Another copy of the plugin, in another folder, uses the same data. Where one is active, the data stays. */
+	$plugin_folder = explode( '/', plugin_basename( __DIR__ ) )[0];
+	$other_copies = array_filter( array_keys( get_plugins() ), static function (string $plugin_file) use ($plugin_folder): bool {
+		return 'probe-plugin.php' === basename( $plugin_file ) && dirname( $plugin_file ) !== $plugin_folder;
+	} );
 	foreach ( $other_copies as $other_copy ) {
 		if ( is_plugin_active( $other_copy ) ) {
 			return;
 		}
 	}
+	$runtime_status = require __DIR__ . '/includes/runtime.php';
 	if ( true === $runtime_status ) {
-		\Acme\Probe\PrivateBridge::cleanup();
+		require_once __DIR__ . '/includes/PrivateBridge.php';
+	} else {
+		error_log( 'WPHX5207 Probe Plugin (probe-plugin) did not run its uninstall callback probe.Setup.cleanup: its Haxe runtime cannot start on this site.' );
 	}
-};
-if ( ! is_multisite() ) {
-	$uninstall_site();
-	return;
-}
-$site_offset = 0;
-$site_ids = get_sites( array(
-	'fields'                 => 'ids',
-	'number'                 => 100,
-	'offset'                 => $site_offset,
-	'network_id'             => 0,
-	'update_site_meta_cache' => false,
-) );
-while ( array() !== $site_ids ) {
-	foreach ( $site_ids as $site_id ) {
-		switch_to_blog( $site_id );
-		try {
-			$uninstall_site();
-		} catch ( \Throwable $cleanup_error ) {
-			restore_current_blog();
-			throw $cleanup_error;
+	$uninstall_site = static function () use ($other_copies, $runtime_status): void {
+		foreach ( $other_copies as $other_copy ) {
+			if ( is_plugin_active( $other_copy ) ) {
+				return;
+			}
 		}
-		restore_current_blog();
+		if ( true === $runtime_status ) {
+			\Acme\Probe\PrivateBridge::cleanup();
+		}
+	};
+	if ( ! is_multisite() ) {
+		$uninstall_site();
+		return;
 	}
-	$site_offset = $site_offset + 100;
+	$site_offset = 0;
 	$site_ids = get_sites( array(
 		'fields'                 => 'ids',
 		'number'                 => 100,
@@ -190,6 +176,26 @@ while ( array() !== $site_ids ) {
 		'network_id'             => 0,
 		'update_site_meta_cache' => false,
 	) );
-}
+	while ( array() !== $site_ids ) {
+		foreach ( $site_ids as $site_id ) {
+			switch_to_blog( $site_id );
+			try {
+				$uninstall_site();
+			} catch ( \Throwable $cleanup_error ) {
+				restore_current_blog();
+				throw $cleanup_error;
+			}
+			restore_current_blog();
+		}
+		$site_offset = $site_offset + 100;
+		$site_ids = get_sites( array(
+			'fields'                 => 'ids',
+			'number'                 => 100,
+			'offset'                 => $site_offset,
+			'network_id'             => 0,
+			'update_site_meta_cache' => false,
+		) );
+	}
+} )();
 // no settings and no callback: none
 // kept settings and no callback: none

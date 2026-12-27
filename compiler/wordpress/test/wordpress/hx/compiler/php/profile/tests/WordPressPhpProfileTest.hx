@@ -25,6 +25,7 @@ class WordPressPhpProfileTest {
 		assertPublicShapes(first);
 		assertNegativePlans(profile);
 		assertUpdateUri();
+		assertDomainPath();
 		WordPressPublicAdapterTest.run();
 		WordPressLifecycleTest.run();
 		WordPressSourceCorrelationTest.run();
@@ -140,6 +141,19 @@ class WordPressPhpProfileTest {
 		assertEquals("https://updates.example.com/acme-books/", own[own.length - 1].value, "own Update URI entry");
 		assertThrows(() -> header("http://updates.example.com/acme-books/"), "Update URI without https");
 		assertThrows(() -> header("False"), "Update URI that is neither false nor https");
+	}
+
+	/** WordPress.org refuses a header that names a missing folder, so only a plugin with translation files names one. */
+	static function assertDomainPath():Void {
+		final header = (?domainPath:String) -> new PluginHeader("Acme Books", "Description", "1.0.0", "7.0", "7.4", "Author", "Pending", "acme-books",
+			domainPath);
+		final values = (header:PluginHeader) -> [
+			for (entry in header.orderedEntries())
+				if (entry.label == "Domain Path") entry.value
+		].join(",");
+		assertEquals("", values(header()), "Domain Path of a plugin without translation files");
+		assertEquals("/languages", values(header("/languages")), "Domain Path of a plugin with translation files");
+		assertThrows(() -> header("languages"), "relative Domain Path");
 	}
 
 	static function ensureParent(path:String):Void {
