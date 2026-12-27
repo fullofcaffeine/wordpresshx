@@ -108,3 +108,33 @@ for request in 1 2 3; do
 done
 
 echo "[warm-server] 3 repeated requests and 1 edit match cold builds, and 3 requests of a program with a library enum abstract"
+
+# The first pass types Counter, the next adds Labels. The library must
+# contain both, exactly as if Labels was part of the original request.
+passes=(-cp src -cp test/typing-passes -cp test/library/src -lib reflaxe:4.0.0-beta -D reflaxe_php_profile=php74-modern-v1
+  --macro 'reflaxe.php.compiler.CompilerInit.Start()')
+library=("${passes[@]}" -D reflaxe_php_library -D reflaxe_php_source_root=test/library/src)
+haxe "${library[@]}" library.Labels -D "reflaxe_php_output=${temporary_root}/all"
+for mode in cold warm; do
+  connection=()
+  if [[ "$mode" == warm ]]; then connection=(--connect "${port}"); fi
+  haxe "${connection[@]}" "${library[@]}" library.Counter --macro 'TypingPasses.loadLater()' -D "reflaxe_php_output=${temporary_root}/late"
+  require_same "${temporary_root}/all" "${temporary_root}/late" "late typing lost part of a $mode library"
+done
+
+# Later types outside the application must not displace the entry point.
+cycles=test/differential/class-cycles/src
+program=("${passes[@]}" -cp "${cycles}" -main differential.Main -D "reflaxe_php_source_root=${cycles}")
+haxe -cp "${cycles}" -main differential.Main --interp > "${temporary_root}/cycles-expected"
+haxe --connect "${port}" "${program[@]}" --macro 'TypingPasses.loadLater()' -D "reflaxe_php_output=${temporary_root}/program"
+php "${temporary_root}/program/bootstrap.php" > "${temporary_root}/cycles-actual"
+cmp "${temporary_root}/cycles-expected" "${temporary_root}/cycles-actual"
+
+# A duplicate in this request is an error even when both copies agree.
+if haxe "${program[@]}" --macro 'TypingPasses.repeat()' -D "reflaxe_php_output=${temporary_root}/duplicate" > "${temporary_root}/duplicate.log" 2>&1; then
+  echo "duplicate type in a single build passed" >&2
+  exit 1
+fi
+grep -Fq "reflaxe.php received a duplicate module/type identity" "${temporary_root}/duplicate.log" || { cat "${temporary_root}/duplicate.log" >&2; exit 1; }
+test ! -e "${temporary_root}/duplicate/bootstrap.php"
+echo "[warm-server] multiple typing passes preserve libraries and the entry point, duplicate rejected"

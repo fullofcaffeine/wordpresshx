@@ -11,6 +11,7 @@ has been authorized.
 - Repeated builds on a Haxe compile server use only the types lowered for
   the current request. With the December 27 Reflaxe update, earlier
   versions of a class could otherwise stop a rebuild after an edit.
+  Classes added by a later typing pass no longer displace earlier ones.
   Duplicate identities in the current build still stop generation.
 
 - A cast can no longer change the type of a value silently. A cast in a

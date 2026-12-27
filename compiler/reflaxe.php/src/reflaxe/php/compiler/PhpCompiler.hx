@@ -52,13 +52,16 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	var config:PhpCompilerConfig;
 	var sources:PhpSourceRegistry;
 	var lowerer:PhpTypedAstLowerer;
-	var applicationTypes:Array<ModuleType> = [];
+	final applicationTypes:Array<ModuleType> = [];
 	var loweredTypes:Array<PhpLoweredTypeArtifact> = [];
 	var generatedFiles:Array<PhpOwnedGeneratedFile> = [];
 
 	public function new(config:PhpCompilerConfig) {
 		super();
 		this.config = config;
+		sources = new PhpSourceRegistry(config);
+		lowerer = new PhpTypedAstLowerer(sources, config.namespace);
+		PhpHaxeTypes.forgetRecordClasses(position -> sources.owns(position));
 	}
 
 	/**
@@ -77,11 +80,10 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	**/
 	public function lowerApplication(moduleTypes:Array<ModuleType>):Void {
 		PhpSemanticCapabilities.requireAdmitted(UnsupportedAstDiagnostic);
-		applicationTypes = moduleTypes.copy();
-		sources = new PhpSourceRegistry(config);
-		lowerer = new PhpTypedAstLowerer(sources, config.namespace);
-		PhpHaxeTypes.forgetRecordClasses(position -> sources.owns(position));
+		// Haxe delivers only the additional types on subsequent calls. Keep
+		// the earlier declarations, source ranges and record information.
 		for (moduleType in moduleTypes) {
+			applicationTypes.push(moduleType);
 			switch (moduleType) {
 				// Read every source-owned @:structInit class now, before Haxe's filters
 				// rewrite constructor bodies (PhpHaxeTypes.recordClass), and every
@@ -151,13 +153,20 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	}
 
 	/**
-		Generate from the same typing pass that populated the lowerer. Reflaxe
-		can append later callbacks to its first array, even on a subsequent
-		server request. A snapshot keeps an earlier version of an edited class
-		out of this build without masking duplicate identities in this pass.
+		CompilerInit creates one compiler per request. Generate exactly the types
+		it lowered, across all typing passes, even if Reflaxe retained an earlier
+		request or supplied only the last pass. Real duplicates remain errors.
 	**/
 	override public function filterTypes(moduleTypes:Array<ModuleType>):Array<ModuleType> {
 		return applicationTypes;
+	}
+
+	override public function onOutputComplete():Void {
+		// Reflaxe 4.0.0-beta accumulates this array across server requests.
+		// It has no reset API. Once the sole active target has finished writing
+		// its output the framework no longer needs any of these typed trees.
+		@:privateAccess reflaxe.ReflectCompiler.haxeProvidedModuleTypes = null;
+		applicationTypes.resize(0);
 	}
 
 	override public function onCompileStart():Void {
