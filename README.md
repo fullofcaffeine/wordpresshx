@@ -53,7 +53,7 @@ write Haxe  ->  wphx check --json  ->  code, place, fix  ->  repair  ->  wphx bu
 ```json
 {"code": "WPHX7202",
  "problem": "`Rest.get` route `GET recipe-cards/v1/convert/{grams}` declares no permission.",
- "fix": "Pass `Public` or `UserCan` as the second argument, such as ...",
+ "remediations": ["Pass `Public` or `UserCan` as the second argument, such as ..."],
  "source": {"path": "src/recipe/cards/Site.hx", "line": 37, "column": 4, "endLine": 37, "endColumn": 49}}
 ```
 
@@ -83,23 +83,23 @@ We wrote one plugin both ways and counted what a language model reads:
 | REST routes that read posts | 174 | 862 |
 | Other REST routes | 186 | 551 |
 | Recipe card block | 552 | 882 |
-| **All code of the plugin, without comments** | **1,771** | **3,979** |
+| **All code of the plugin, without comments and configuration files** | **1,771** | **3,979** |
 | **All code, with its comments** | **2,947** | **5,035** |
 
-Your agent also reads the `AGENTS.md` of the project, about 1,200 tokens once per session, and a page of the guide for each kind of code that it writes, 329 to 1,516 tokens. All of it together is about 6,300 tokens. On a plugin this small, that pays back at the fourth full read, and the guide does not grow with your plugin. An agent on plain WordPress reads instructions too: WordPress's own [agent skills](https://github.com/WordPress/agent-skills) for the same kind of work are about 4,500 tokens, before their reference files. This is one small plugin and one tokenizer: [how we counted, and how to repeat it](benchmarks/README.md#what-a-language-model-reads).
+Your agent also reads the `AGENTS.md` of the project, about 1,200 tokens once per session, and a page of the guide for each kind of code that it writes, 329 to 1,516 tokens. All of it together is about 6,300 tokens. On a plugin this small, that pays back at the fourth full read, and the guide does not grow with your plugin. An agent on plain WordPress reads instructions too: WordPress's own [agent skills](https://github.com/WordPress/agent-skills) for the same kind of work are about 4,500 tokens, before their reference files. This is one small plugin and one tokenizer. The configuration file is larger with WordPressHx, 354 tokens against 237. [How we counted](benchmarks/README.md#what-a-language-model-reads): a script repeats the count of the code; we counted the instructions once, by hand.
 
 ## Why not plain WordPress?
 
 | The mistake | Plain PHP plus JavaScript | WordPressHx |
 | --- | --- | --- |
-| A misspelt core hook name | The callback never runs. No error. | Does not compile: the hook is a typed name, not a string |
+| A misspelt core hook name | The callback never runs. No error. | Does not compile: 1,494 core hooks are typed names. You declare another hook once, by its name |
 | A REST route without a permission | Public, with a debug notice | Does not compile |
 | The wrong escaper, or none | Looks right until the value is hostile | You call no escaper: each value is escaped for its place (text, attribute or URL) |
 | `block.json`, the editor and PHP disagree about an attribute | The block can break or lose content | One class declares it for all three |
 | A post that is not there | A warning or a fatal error for the visitor | Does not compile until the code handles it |
 | An admin form without a nonce or capability check | Open to forged requests | wphx writes both checks |
 
-Good tools catch a part of this: the WordPress Coding Standards report a missing escaper or nonce, and PHPStan at level 8 a post that may be null. None sees a misspelt hook name, an escaper that is wrong for its place, or `block.json` against the editor and the PHP. WordPressHx checks those seams, and still runs both tools on the PHP it generates ([full comparison](docs/why-wordpresshx.md)).
+Good tools catch a part of this: the WordPress Coding Standards report a missing escaper or nonce, and PHPStan at level 8 a post that may be null. We know of no check in them for a misspelt hook name, an escaper that is wrong for its place, or `block.json` against the editor and the PHP; we have not run them on these mistakes. WordPressHx checks those seams, and still runs both tools on the PHP it generates, PHPStan at lower levels: 6 for the readable adapters and markup, 0 for your compiled functions ([full comparison](docs/why-wordpresshx.md)).
 
 ## A whole plugin, declared once
 
@@ -138,7 +138,7 @@ This is a shortened [Recipe Cards](examples/first-vertical/README.md), the examp
 
 ## Quick start
 
-You need Linux or macOS, Node 22 (22.17 or later), 24 (24.11 or later) or 26, PHP 8, Python 3, curl, Git, and Docker for the local site. Then:
+You need Linux or macOS, Node 22 (22.17 or later), 24 (24.11 or later) or 26 (26.1 or later), PHP 8, Python 3, curl, Git, and Docker for the local site. Then:
 
 ```bash
 npm install --global lix@15.12.4 && lix install haxe 4.3.7 --global
@@ -174,7 +174,7 @@ Not there yet: block themes, complete sites, and any WordPress version but 7.0. 
 - **A build step.** A clean build of the plugin that we wrote both ways takes about 29 seconds, and a rebuild after an edit 4 to 6. Its hand-written twin needs 1.5 seconds and 0.1.
 - **A language to learn.** Your team learns Haxe, and AI models have seen less of it than of PHP. The guide and the compiler's fixes are our answer; the comparison will show whether it is enough.
 - **A narrow reach into WordPress.** Plugin code reads and writes posts and its own post types, and reads its settings. For users, terms, options or any other WordPress function, you or your agent declare the PHP function in Haxe first, and the guide shows how. The compiler trusts such a declaration: whether it is right, and hand-written templates, stay outside the checks.
-- **A larger plugin.** The ZIP of that plugin is 50 KB, and its twin's 10 KB. Both make the same database queries, and request times show [no difference above one millisecond](benchmarks/costs.md).
+- **A larger plugin.** The ZIP of that plugin is 50 KB, and its twin's 10 KB. Both make the same database queries. In one measured run, no difference in request time stood out from [about one millisecond of noise](benchmarks/costs.md).
 - **A young project.** If your trouble is ordinary PHP type errors in an existing plugin, PHPStan helps you today.
 
 Where this can go, each idea checked against the code: [What the Haxe layer makes possible](docs/research/use-cases.md).
