@@ -171,7 +171,9 @@ class CliEventStream {
 				"problem" => CliJson.text(primary == null ? failure.message : primary.problem),
 				"profile" => CliJson.text(profile),
 				"remediations" => CliJson.texts(remediations),
-				"reference" => CliJson.text(primaryCode != null ? CHECK_REFERENCE + primaryCode.toLowerCase() : "wphx doctor")
+				"reference" => CliJson.text(primaryCode != null ? CHECK_REFERENCE + primaryCode.toLowerCase() : remediations.join(" ")
+					.indexOf("wphx doctor") >= 0 ? "wphx doctor" : CHECK_REFERENCE
+						+ "exit-statuses")
 			];
 			final source = sourceJson(failure);
 			if (source != null) {
