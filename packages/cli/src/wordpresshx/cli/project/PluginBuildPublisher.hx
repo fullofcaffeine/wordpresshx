@@ -104,6 +104,9 @@ class PluginBuildPublisher {
 		for (file in emission.client) {
 			compiled.set(clientPath(context, emission, file), OwnershipJson.digest(file.bytes));
 		}
+		for (file in emission.sourceMaps) {
+			compiled.set(sourceMapPath(context, emission, file), OwnershipJson.digest(file.bytes));
+		}
 		for (path => digest in compiled) {
 			if (liveFiles.get(path) != digest) {
 				return RecordsChanged;
@@ -126,6 +129,11 @@ class PluginBuildPublisher {
 	/** Where a file of the REST client is published: in `<distribution root>/<slug>-client/`, which npm installs as the package of that name. */
 	static function clientPath(context:ProjectContext, emission:PluginEmission, file:PluginRestClientFile):String {
 		return context.bootstrap.distributionRoot + "/" + emission.slug + "-client/" + file.path;
+	}
+
+	/** Where a source map is published: in `<distribution root>/<slug>-source-maps/`, where ScriptTrace finds it. */
+	static function sourceMapPath(context:ProjectContext, emission:PluginEmission, file:PluginRestClientFile):String {
+		return context.bootstrap.distributionRoot + "/" + EditorSourceMap.folder(emission.slug) + "/" + file.path;
 	}
 
 	/**
@@ -158,6 +166,9 @@ class PluginBuildPublisher {
 						validatePluginStage(root, generation.pluginBase, emission);
 						for (file in emission.client) {
 							validateExact(root, clientPath(context, emission, file), file.bytes, "REST client file");
+						}
+						for (file in emission.sourceMaps) {
+							validateExact(root, sourceMapPath(context, emission, file), file.bytes, "source map");
 						}
 					}
 				}
@@ -261,6 +272,16 @@ class PluginBuildPublisher {
 				bytes: file.bytes,
 				kind: "package.rest-client." + file.path,
 				projectionIds: ["package/rest-client/" + file.path],
+				validatorIds: ["wphx.plugin-public-php"]
+			});
+		}
+		for (file in emission.sourceMaps) {
+			artifacts.push({
+				path: sourceMapPath(context, emission, file),
+				rootId: paths.distributionRootId,
+				bytes: file.bytes,
+				kind: "package.source-map." + file.path,
+				projectionIds: ["package/source-map/" + file.path],
 				validatorIds: ["wphx.plugin-public-php"]
 			});
 		}

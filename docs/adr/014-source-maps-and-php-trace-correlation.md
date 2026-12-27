@@ -24,6 +24,26 @@ or publication claims. Correlation through the exact official
 `@wordpress/scripts` lane remains `wordpresshx-g2.4`; the optional WordPress
 development handler remains unimplemented.
 
+## Amendment of 2026-12-26: the browser scripts of a project
+
+`wphx build` and `wphx dev` now use a smaller form of this decision for the
+scripts of a plugin (`wordpresshx-g8.4`). Where it differs from the text below:
+
+- Every build writes the browser maps, to `dist/<slug>-source-maps/`. They are
+  not in the plugin or its ZIP, and the script has no comment that points to
+  them. To give them to someone is the opt-in, not to write them.
+- wphx joins the bundler's map with the maps of Genes itself, so one map leads
+  from the minified script to Haxe. There is no two-stage form and no source
+  index. The map has the names of files and no source text.
+- A stack line belongs to a map when its address ends with the plugin's folder and
+  the script's path and its `ver=` is the version of the script's bytes, which
+  WordPress puts there. No digests of files are compared. Another version fails
+  with exit code 3, as an integrity failure does below.
+- The command is `wphx trace <file or ->`. The commands below, with `--index`,
+  stay for the fixtures of this repository.
+
+The maps of PHP are not part of this: `wphx build` writes none.
+
 ## Context
 
 WordPressHx needs failures in generated PHP and browser bundles to lead a Haxe

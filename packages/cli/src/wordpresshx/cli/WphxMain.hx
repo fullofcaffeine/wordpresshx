@@ -3,6 +3,7 @@ package wordpresshx.cli;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 import wordpresshx.cli.generatedoutput.GeneratedOutputCommands;
 import wordpresshx.cli.project.ProjectCommands;
+import wordpresshx.cli.project.ScriptTrace;
 import wordpresshx.cli.project.development.ServiceHost;
 import wordpresshx.cli.scaffold.ScaffoldCommands;
 import wordpresshx.cli.setup.SetupCommand;
@@ -29,7 +30,7 @@ class WphxMain {
 			nodeProcess.stdout.write("0.0.0\n");
 			return;
 		}
-		if (arguments.length > 0 && arguments[0] == "trace") {
+		if (arguments.length > 0 && arguments[0] == "trace" && !ScriptTrace.accepts(arguments)) {
 			try {
 				TraceCommand.run(arguments);
 			} catch (failure:TraceFailure) {
@@ -54,6 +55,10 @@ class WphxMain {
 				if (status != 0) {
 					nodeProcess.exit(status);
 				}
+				return;
+			}
+			if (arguments.length > 0 && ScriptTrace.accepts(arguments)) {
+				ScriptTrace.run(arguments);
 				return;
 			}
 			if (arguments.length > 0 && arguments[0] == "setup") {
@@ -118,7 +123,7 @@ class WphxMain {
 				+ '  doctor             Diagnose exact pins without mutation\n'
 				+ '  dev [--fresh]      Development loop with a kept WordPress site; --fresh starts a new site\n'
 				+ '  generated-output   Explicit per-root Git deployment policy\n'
-				+ '  trace              Correlate PHP or browser stacks to Haxe\n\n'
+				+ '  trace <file or ->  Show the Haxe lines of an error in the browser\n\n'
 				+ 'Options: --project <path> --profile <id> --json\n');
 	}
 }

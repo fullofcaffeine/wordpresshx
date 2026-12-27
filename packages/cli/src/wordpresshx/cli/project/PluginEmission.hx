@@ -40,6 +40,9 @@ class PluginEmission {
 	/** The files of the npm package `<slug>-client`, published beside the ZIP and never in it; empty for a plugin without REST routes and for a theme. */
 	public final client:Array<PluginRestClientFile>;
 
+	/** The source maps of the plugin's scripts, by the script's path and `.map`, published beside the ZIP and never in it (EditorSourceMap). */
+	public var sourceMaps(default, null):Array<PluginRestClientFile> = [];
+
 	public final planBytes:Buffer;
 	public final planSha256:String;
 	public final resultBytes:Buffer;
@@ -66,6 +69,12 @@ class PluginEmission {
 	public static function ofPlugin(plan:PluginPlan, files:Array<PluginEmittedFile>, planBytes:Buffer, resultBytes:Buffer):PluginEmission {
 		return new PluginEmission(Plugin, plan.slug, plan.profile, plan.location.path, plan.hasPrivateRuntime(), plan.customCapabilities(), files,
 			PluginRestClient.files(plan), planBytes, resultBytes);
+	}
+
+	/** This emission, with the source maps of its scripts. */
+	public function withSourceMaps(maps:Array<PluginRestClientFile>):PluginEmission {
+		sourceMaps = maps;
+		return this;
 	}
 
 	static function compareText(left:String, right:String):Int {

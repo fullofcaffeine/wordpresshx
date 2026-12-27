@@ -112,7 +112,7 @@ class PluginProjectBuild {
 			}
 			final summary = outcomes.join("; ");
 			events.stageCompleted(ProjectBuild.STAGES[5], reason(summary), built.reused.length > 0 ? summary : null);
-			PluginEmitter.assemble(plan, php, built.files, built.licenses);
+			PluginEmitter.assemble(plan, php, built.files, built.licenses).withSourceMaps(built.sourceMaps);
 		};
 		events.stageStarted(ProjectBuild.STAGES[6], payload());
 		if (editor != null) {
