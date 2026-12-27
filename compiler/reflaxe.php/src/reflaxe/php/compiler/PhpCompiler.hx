@@ -232,7 +232,11 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				position: libraryRuntimeTrigger
 			});
 		}
-		final orderedTypes = orderLoweredTypes();
+		final generatorSha256 = generatorSourceSha256();
+		final buildInputsSha256 = sources.buildInputsSha256();
+		final writer = new PhpRangeMapWriter(new PhpRangeMapConfig("reflaxe.php-range-map.v1", "reflaxe.php.compiler", "0.0.0", generatorSha256,
+			buildInputsSha256));
+		final orderedTypes = orderLoweredTypes(writer);
 		if (config.library && orderedTypes.length == 0) {
 			Context.fatalError("reflaxe.php library build emitted no class; name at least one module under reflaxe_php_source_root", Context.currentPos());
 		}
@@ -244,15 +248,10 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 				+ "(if this happens only on a warm `haxe --wait` server, application modules stayed cached; restart the server and report it)",
 				mainClass.pos);
 		}
-		final generatorSha256 = generatorSourceSha256();
-		final buildInputsSha256 = sources.buildInputsSha256();
-		final writer = new PhpRangeMapWriter(new PhpRangeMapConfig("reflaxe.php-range-map.v1", "reflaxe.php.compiler", "0.0.0", generatorSha256,
-			buildInputsSha256));
 		final nextFiles:Array<PhpOwnedGeneratedFile> = [];
 		final manifestRecords:Array<PhpCompilationArtifactRecord> = [];
 		for (artifact in orderedTypes) {
-			final file = new PhpFile(artifact.path, config.namespace, config.targetProfile.usesStrictTypes(), [PhpClassDeclaration(artifact.declaration)], []);
-			final rendered = new PhpPrinter().printFile(file);
+			final rendered = renderType(artifact);
 			final mapPath = artifact.path + ".haxe-map.json";
 			final rangeMap = writer.write(rendered);
 			nextFiles.push(new PhpOwnedGeneratedFile(artifact.path, rendered.source));
@@ -344,14 +343,37 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		return result;
 	}
 
-	function orderLoweredTypes():Array<PhpLoweredTypeArtifact> {
+	function renderType(artifact:PhpLoweredTypeArtifact):PhpRenderedFile {
+		final file = new PhpFile(artifact.path, config.namespace, config.targetProfile.usesStrictTypes(), [PhpClassDeclaration(artifact.declaration)], []);
+		return new PhpPrinter().printFile(file);
+	}
+
+	/**
+		A warm request can deliver one type twice. Only collapse it when the
+		entire published result agrees, including source locations and the
+		sorted dependency list. Only repeated identities pay for extra renders.
+	**/
+	function sameEmission(first:PhpLoweredTypeArtifact, second:PhpLoweredTypeArtifact, writer:PhpRangeMapWriter):Bool {
+		if (first.path != second.path || first.dependencies.join("\n") != second.dependencies.join("\n")) {
+			return false;
+		}
+		final left = renderType(first);
+		final right = renderType(second);
+		return left.source == right.source && writer.write(left) == writer.write(right);
+	}
+
+	function orderLoweredTypes(writer:PhpRangeMapWriter):Array<PhpLoweredTypeArtifact> {
 		final byIdentity = new Map<String, PhpLoweredTypeArtifact>();
 		final nodes:Array<PhpModuleNode> = [];
 		// PHP class names ignore letter case, and so do the default macOS and
 		// Windows file systems that hold the generated files.
 		final identityByPhpClassName = new Map<String, String>();
 		for (artifact in loweredTypes) {
-			if (byIdentity.exists(artifact.identity)) {
+			final previous = byIdentity.get(artifact.identity);
+			if (previous != null) {
+				if (sameEmission(previous, artifact, writer)) {
+					continue;
+				}
 				Context.fatalError("reflaxe.php received a duplicate module/type identity", artifact.position);
 			}
 			final phpClassName = artifact.declaration.name.value.toLowerCase();

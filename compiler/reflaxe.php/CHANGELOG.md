@@ -8,6 +8,10 @@ has been authorized.
 
 ## Unreleased
 
+- A compile server that sends the same class twice can now finish the
+  build when the generated PHP, source map, output path and dependencies
+  are identical. Conflicting versions of one class still stop the build.
+
 - A cast can no longer change the type of a value silently. A cast in a
   record class's literal, such as `{link: cast text}` where `link` is an
   abstract that only a library's macro makes, compiled as if the cast were one
