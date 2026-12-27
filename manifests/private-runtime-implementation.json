@@ -75,22 +75,11 @@
     "processIncludePathMutation": false,
     "autoloadPrepend": false,
     "runtimeComposerGraph": "absent-no-runtime-dependencies",
-    "stockRuntimePhpFiles": 15,
+    "stockRuntimePhpFiles": 14,
     "classmapEntries": 14,
-    "privatePhpFilesIncludingClassmap": 16,
+    "privatePhpFilesIncludingClassmap": 15,
     "stockFrontPackaged": false,
     "generatedReachabilityEntryPackaged": false,
-    "globalPolyfill": {
-      "functions": [
-        "mb_chr",
-        "mb_ord",
-        "mb_scrub",
-        "str_starts_with"
-      ],
-      "sha256": "80f6c2172d93b501328e2c4fa131b81a186ff850e6a437e9068f9e842a6b3237",
-      "compatibilityMarker": "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256",
-      "differentHashDisposition": "reject-before-private-boot-WPHX5201"
-    },
     "artifactInventory": "per-file-sha256-size-component-license-and-reason",
     "publicationLicenseGate": "blocked-pending-qualified-review"
   },
@@ -139,7 +128,6 @@
     ],
     "coldBootP50CeilingNanoseconds": 20000000,
     "coexistence": "two-distinct-generated-plugins-passed",
-    "polyfillMismatch": "rejected-before-private-boot-WPHX5201",
     "wordpress": {
       "version": "7.0",
       "database": "mariadb",
@@ -159,7 +147,7 @@
       "private-closure-remains-below-160-KiB-review-threshold",
       "package-PHP-remains-below-400-KiB-ceiling",
       "no-private-type-crosses-public-ABI",
-      "polyfill-contract-remains-exact-and-fail-closed"
+      "the-package-declares-no-global-function"
     ],
     "migrateToNativeReflaxePhpWhen": "the-generic-compiler-supports-the-used-callback-closure-with-equal-or-better-density-and-runtime-evidence",
     "removeStockLaneWhen": [

@@ -406,7 +406,6 @@ class PluginEmitter {
 		return ScaffoldJson.object([
 			ScaffoldJson.field("classmapEntries", ScaffoldJson.number(runtime.classmapEntries)),
 			ScaffoldJson.field("derivationSha256", ScaffoldJson.text(runtime.identity.derivationSha256)),
-			ScaffoldJson.field("polyfillSha256", ScaffoldJson.text(runtime.polyfillSha256)),
 			ScaffoldJson.field("prefix", ScaffoldJson.text(runtime.identity.prefix)),
 			ScaffoldJson.field("privateClasses", ScaffoldJson.array([for (privateClass in runtime.privateClasses) ScaffoldJson.text(privateClass)])),
 			ScaffoldJson.field("privatePhpBytes", ScaffoldJson.number(runtime.privatePhpBytes)),

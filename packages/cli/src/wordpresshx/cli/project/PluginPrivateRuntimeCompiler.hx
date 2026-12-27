@@ -73,13 +73,20 @@ class PluginPrivateRuntimeCompiler {
 	static inline final ENTRY_CLASS = "wordpresshx.privateentry.Entry";
 	static inline final ENTRY_PATH = "wordpresshx/privateentry/Entry.hx";
 	static inline final POSTS_PATH = "wordpresshx/privateentry/FormPosts.hx";
-	static inline final POLYFILL_SHA256 = "80f6c2172d93b501328e2c4fa131b81a186ff850e6a437e9068f9e842a6b3237";
-	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
+	static inline final POLYFILLS_FILE = "/_polyfills.php";
+	static inline final REQUIRE_POLYFILLS = "require_once __DIR__.'/_polyfills.php';\n";
 
 	/** The line at the end of a stock class file that gives the class's name in Haxe, which can differ from the file's. */
 	static final HAXE_NAME = ~/^[A-Za-z0-9_]+::registerClass\([A-Za-z0-9_]+::class, '([^']+)'\);$/m;
 
 	static final PHP_CLASS = ~/^[A-Za-z_][A-Za-z0-9_]*(?:\\[A-Za-z_][A-Za-z0-9_]*)*$/;
+
+	/**
+		The global functions that Haxe 4.3.7 declares where PHP lacks them.
+		Where a plugin runs, all four exist: the plugin starts only with
+		PHP's mbstring extension, which has the first three since PHP 7.2,
+		and WordPress declares `str_starts_with` before it loads a plugin.
+	**/
 	static final EXPECTED_POLYFILLS = ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"];
 
 	public static function compile(context:ProjectContext, plan:PluginPlan):PluginPrivateRuntime {
@@ -406,8 +413,7 @@ class PluginPrivateRuntimeCompiler {
 		final callbackFiles = callbackFileMethods(identity, callbacks);
 		final observedCallbackFiles = new Map<String, Bool>();
 		var entryObserved = false;
-		var polyfillRelative:Null<String> = null;
-		var polyfillSha256:Null<String> = null;
+		var polyfillsLeftOut = false;
 		final packaged:Array<PluginStockPhpFile> = [];
 		final classmap = new Map<String, String>();
 		// The stock compile types the markup package by signature only (WordPress.markupLane);
@@ -432,13 +438,8 @@ class PluginPrivateRuntimeCompiler {
 					}
 				}
 			}
-			if (StringTools.endsWith(file.relativePath, "/_polyfills.php")) {
-				if (polyfillRelative != null) {
-					invalid("stock Haxe emitted more than one global polyfill file");
-				}
-				polyfillRelative = file.relativePath;
-				polyfillSha256 = validatePolyfills(file);
-				packaged.push(file);
+			if (StringTools.endsWith(file.relativePath, POLYFILLS_FILE)) {
+				validatePolyfills(file);
 				continue;
 			}
 			if (!StringTools.startsWith(file.relativePath, identity.prefixPath + "/")) {
@@ -450,15 +451,17 @@ class PluginPrivateRuntimeCompiler {
 			}
 			validateDeclaration(file, className);
 			classmap.set(className, file.relativePath);
-			final shipped = stopWithoutWordPress(file, className);
+			final guarded = stopWithoutWordPress(file, className);
+			final shipped = guarded.source.indexOf(REQUIRE_POLYFILLS) < 0 ? guarded : withoutPolyfills(guarded);
+			polyfillsLeftOut = polyfillsLeftOut || shipped != guarded;
 			packaged.push(haxeName != null && libraryClasses.contains(haxeName) ? withoutDocComments(shipped) : shipped);
 		}
 		var callbacksObserved = true;
 		for (relative in callbackFiles.keys()) {
 			callbacksObserved = callbacksObserved && observedCallbackFiles.exists(relative);
 		}
-		if (!entryObserved || !callbacksObserved || polyfillRelative == null || polyfillSha256 == null || classmap.keys().hasNext() == false) {
-			invalid("private PHP closure omitted its derived entry, a callback, class map, or admitted polyfill");
+		if (!entryObserved || !callbacksObserved || !polyfillsLeftOut || classmap.keys().hasNext() == false) {
+			invalid("private PHP closure omitted its derived entry, a callback, class map, or the line that loads Haxe's polyfills");
 		}
 		for (file in packaged) {
 			validateReferences(file, identity, classmap);
@@ -499,14 +502,13 @@ class PluginPrivateRuntimeCompiler {
 			privatePhpBytes += file.bytes.length;
 		}
 		final privatePhpFileCount = runtimeFiles.length + 1;
-		final manifestSource = manifest(plan, callbackFiles, identity, privateClasses, front.sha256, polyfillRelative, polyfillSha256, packaged, classmapFile,
-			classmap, privatePhpFileCount, privatePhpBytes);
+		final manifestSource = manifest(plan, callbackFiles, identity, privateClasses, front.sha256, packaged, classmapFile, classmap, privatePhpFileCount,
+			privatePhpBytes);
 		final files = runtimeFiles.concat([
 			classmapFile,
 			new PluginEmittedFile(PrivateManifest, "private-runtime-manifest", "private/wordpresshx/runtime-manifest.v2.json", manifestSource)
 		]);
-		return new PluginPrivateRuntime(identity, privateClasses, polyfillSha256, front.sha256, countKeys(classmap), privatePhpFileCount, privatePhpBytes,
-			files);
+		return new PluginPrivateRuntime(identity, privateClasses, front.sha256, countKeys(classmap), privatePhpFileCount, privatePhpBytes, files);
 	}
 
 	/** The class that a stock PHP file declares, from the file's path. */
@@ -555,12 +557,11 @@ class PluginPrivateRuntimeCompiler {
 	}
 
 	static function manifest(plan:PluginPlan, callbackFiles:Map<String, Array<String>>, identity:PluginPrivateRuntimeIdentity, privateClasses:Array<String>,
-			frontSha256:String, polyfillRelative:String, polyfillSha256:String, runtimeFiles:Array<PluginStockPhpFile>, classmapFile:PluginEmittedFile,
-			classmap:Map<String, String>, privatePhpFileCount:Int, privatePhpBytes:Int):String {
+			frontSha256:String, runtimeFiles:Array<PluginStockPhpFile>, classmapFile:PluginEmittedFile, classmap:Map<String, String>, privatePhpFileCount:Int,
+			privatePhpBytes:Int):String {
 		final inventory:Array<JsonValue> = [];
 		for (file in runtimeFiles) {
 			final isCallback = callbackFiles.exists(file.relativePath);
-			final isPolyfill = file.relativePath == polyfillRelative;
 			inventory.push(ScaffoldJson.object([
 				ScaffoldJson.field("bytes", ScaffoldJson.number(file.sizeBytes)),
 				ScaffoldJson.field("componentIds",
@@ -570,8 +571,7 @@ class PluginPrivateRuntimeCompiler {
 					] : [ScaffoldJson.text("haxe-4.3.7-stdlib")])),
 				ScaffoldJson.field("licenseExpression", ScaffoldJson.text(isCallback ? plan.license : "MIT")),
 				ScaffoldJson.field("path", ScaffoldJson.text("private/wordpresshx/runtime/" + file.relativePath)),
-				ScaffoldJson.field("reason",
-					ScaffoldJson.text(isCallback ? "typed-private-callback-root" : isPolyfill ? "guarded-global-polyfill" : "stock-haxe-private-dependency-closure")),
+				ScaffoldJson.field("reason", ScaffoldJson.text(isCallback ? "typed-private-callback-root" : "stock-haxe-private-dependency-closure")),
 				ScaffoldJson.field("sha256", ScaffoldJson.text(file.sha256))
 			]));
 		}
@@ -597,17 +597,10 @@ class PluginPrivateRuntimeCompiler {
 				ScaffoldJson.field("status", ScaffoldJson.text("absent-no-runtime-dependencies")),
 				ScaffoldJson.field("vendorPath", NullValue)
 			])),
-			ScaffoldJson.field("evidence", ScaffoldJson.object([
-				ScaffoldJson.field("architectureReceipt", ScaffoldJson.text("ADR-018-RUNTIME-SUPPORT-PACKAGING")),
-				ScaffoldJson.field("productionIntegration", ScaffoldJson.text("sdk-024-production-path"))
-			])),
-			ScaffoldJson.field("globalPolyfill",
+			ScaffoldJson.field("evidence",
 				ScaffoldJson.object([
-					ScaffoldJson.field("compatibilityConstant", ScaffoldJson.text(POLYFILL_CONSTANT)),
-					ScaffoldJson.field("differentHashDisposition", ScaffoldJson.text("reject-private-boot-WPHX5201")),
-					ScaffoldJson.field("functions", ScaffoldJson.array([for (name in EXPECTED_POLYFILLS) ScaffoldJson.text(name)])),
-					ScaffoldJson.field("path", ScaffoldJson.text("private/wordpresshx/runtime/" + polyfillRelative)),
-					ScaffoldJson.field("sha256", ScaffoldJson.text(polyfillSha256))
+					ScaffoldJson.field("architectureReceipt", ScaffoldJson.text("ADR-018-RUNTIME-SUPPORT-PACKAGING")),
+					ScaffoldJson.field("productionIntegration", ScaffoldJson.text("sdk-024-production-path"))
 				])),
 			ScaffoldJson.field("moduleId", ScaffoldJson.text(identity.moduleId)),
 			ScaffoldJson.field("packageVersion", ScaffoldJson.text(plan.version)),
@@ -696,10 +689,8 @@ class PluginPrivateRuntimeCompiler {
 		]);
 	}
 
-	static function validatePolyfills(file:PluginStockPhpFile):String {
-		if (file.sha256 != POLYFILL_SHA256) {
-			invalid("stock Haxe global polyfill digest is not admitted: " + file.sha256);
-		}
+	/** A plugin leaves the file out, so it must declare no function that a plugin could miss. */
+	static function validatePolyfills(file:PluginStockPhpFile):Void {
 		final functions:Array<String> = [];
 		final pattern = ~/\bfunction\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
 		var offset = 0;
@@ -711,7 +702,19 @@ class PluginPrivateRuntimeCompiler {
 		if (functions.join("\n") != EXPECTED_POLYFILLS.join("\n")) {
 			invalid("stock Haxe global polyfill function inventory changed");
 		}
-		return file.sha256;
+	}
+
+	/**
+		`php.Boot` without the line that loads Haxe's polyfills. The file
+		would declare global functions, which another plugin could have
+		declared in another way, for functions that always exist here. The
+		comment in its place keeps the file's other lines at their numbers.
+	**/
+	static function withoutPolyfills(file:PluginStockPhpFile):PluginStockPhpFile {
+		return changedFile(file,
+			StringTools.replace(file.source, REQUIRE_POLYFILLS,
+				"// wphx leaves out Haxe's _polyfills.php: PHP's mbstring extension and WordPress have its functions.\n"),
+			file.origins);
 	}
 
 	static function validateDeclaration(file:PluginStockPhpFile, className:String):Void {
@@ -732,8 +735,7 @@ class PluginPrivateRuntimeCompiler {
 		a fatal error, whose message names the file's path on the server and
 		which adds a line to the PHP error log. The line takes the place of
 		the empty one after the namespace, so the file's other lines keep
-		their numbers. The polyfill file only defines functions, and its
-		bytes must be the same in every plugin, so it stays as it is.
+		their numbers.
 	**/
 	static function stopWithoutWordPress(file:PluginStockPhpFile, className:String):PluginStockPhpFile {
 		final declaration = "namespace " + className.substr(0, className.lastIndexOf("\\")) + ";\n";

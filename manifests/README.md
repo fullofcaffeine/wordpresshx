@@ -62,12 +62,11 @@ What each record covers:
 - `private-runtime-implementation.json` records SDK-024's production
   integration of that contract. A single typed Haxe static method reference
   selects a dependency-closed stock-Haxe PHP closure; the CLI derives its
-  per-plugin 96-bit prefix, exact class map, guarded polyfill boundary, native
-  public adapter, artifact inventory, and ownership metadata. The zero-argument
-  plugin declaration still packages no private runtime. This bounded title
-  filter proof does not claim arbitrary Haxe-to-PHP coverage, admitted runtime
-  Composer packages, qualified license approval, post-`1.0` retention, or
-  production support.
+  per-plugin 96-bit prefix, exact class map, native public adapter, artifact
+  inventory, and ownership metadata. The zero-argument plugin declaration still
+  packages no private runtime. This bounded title filter proof does not claim
+  arbitrary Haxe-to-PHP coverage, admitted runtime Composer packages, qualified
+  license approval, post-`1.0` retention, or production support.
 - `php-quality-implementation.json` records SDK-026's Haxe-inferred,
   complete-stage generated-PHP gate. The CLI authenticates an exact Composer,
   PHPCS/WPCS, PHPCompatibility, PHPStan, and WordPress-stub graph, applies

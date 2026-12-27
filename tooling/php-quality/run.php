@@ -594,7 +594,7 @@ function validate_classmap(string $stage_root, string $classmap_path, array $pri
 		$mapped_paths[$resolved] = true;
 	}
 	foreach ($private_files as $relative => $absolute) {
-		if ($relative === PRIVATE_PREFIX . 'classmap.php' || substr($relative, -15) === '/_polyfills.php') {
+		if ($relative === PRIVATE_PREFIX . 'classmap.php') {
 			continue;
 		}
 		foreach (declared_symbols($absolute) as $symbol => $_name) {

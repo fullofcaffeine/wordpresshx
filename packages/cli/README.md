@@ -10947,14 +10947,14 @@ strings would then use the site's encoding: `"Café ☺".length` is 9 and not
 6, and `toUpperCase` and `charAt` break UTF-8 characters.
 
 So the generated file that starts the runtime, `includes/runtime.php`,
-first checks that `mb_internal_encoding` exists and that the site encoding is
-UTF-8. The loader, `includes/autoload.php`, and `uninstall.php` both start
-the runtime through that file. For the
-encoding it uses WordPress's own rule from `wp_set_internal_encoding()`: an
+first checks that PHP has the mbstring extension with `mb_internal_encoding`,
+and that the site encoding is UTF-8. The loader, `includes/autoload.php`, and
+`uninstall.php` both start the runtime through that file. For the encoding it
+uses WordPress's own rule from `wp_set_internal_encoding()`: an
 empty or missing `blog_charset` counts as UTF-8, and otherwise
 `is_utf8_charset()` must accept it (it accepts `UTF-8` and `UTF8` in any
 case). If either check fails, the plugin does not start. The runtime file
-defines no polyfill, constant or class map, the plugin registers none of its
+defines no constant or class map, the plugin registers none of its
 hooks, and no Haxe code runs, so the request is the same as without the
 plugin. Deleting the plugin then still deletes its settings options, but
 skips its `onUninstall` callback (see [Uninstall](#uninstall)).
@@ -11031,8 +11031,7 @@ with two WordPressHx plugins active. It runs two sites: one whose
 - every step returns what it returns without the plugins, and an ordinary
   must-use plugin reads the encoding that WordPress set (ISO-8859-1, or none)
   after each step;
-- neither loader constant (`HAXE_CUSTOM_ERROR_HANDLER`,
-  `WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256`) is defined, and
+- the loader constant `HAXE_CUSTOM_ERROR_HANDLER` is not defined, and
   `spl_autoload_functions()` is the same as without the plugins;
 - an administrator sees both notices, once each, on a site, a network and a
   user admin screen;

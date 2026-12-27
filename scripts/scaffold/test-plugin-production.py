@@ -1164,24 +1164,6 @@ def expected_private_prefix(slug: str) -> tuple[str, str]:
     return "wphx_internal.p" + digest[:24], digest
 
 
-def reject_damaged_polyfills(image: str, plugin: Path, bridge: str, refused: dict[str, object]) -> None:
-    """A plugin folder whose own polyfill file is changed or missing does not start, and says so in the error log only."""
-    with tempfile.TemporaryDirectory(prefix="wordpresshx-own-polyfill-", dir=Path(os.environ.get("TMPDIR", "/tmp")).resolve()) as raw:
-        for state in ("changed", "missing"):
-            copy = Path(raw) / state / plugin.name
-            shutil.copytree(plugin, copy)
-            (polyfill,) = copy.glob("private/wordpresshx/runtime/wphx_internal/*/php/_polyfills.php")
-            if state == "changed":
-                polyfill.write_text(polyfill.read_text() + "\n")
-            else:
-                polyfill.unlink()
-            command = ["docker", "run", "--rm", "--network", "none", "--mount", f"type=bind,src={ROOT},dst=/repo,readonly"]
-            command += ["--mount", f"type=bind,src={copy},dst=/first,readonly", image, "php", "/repo/scripts/scaffold/plugin-private-conflict.php"]
-            run = subprocess.run([*command, f"/first/{plugin.name}.php", bridge, "none"], check=True, text=True, capture_output=True)
-            assert json.loads(run.stdout) == refused, (image, state, run.stdout, run.stderr)
-            assert "WPHX5201 WordPressHx private runtime rejected its global polyfill file." in run.stderr, (image, state, run.stderr)
-
-
 def private_php_matrix(
     first_plugin: Path,
     second_plugin: Path,
@@ -1257,37 +1239,6 @@ def private_php_matrix(
             "secondPrivateLoaded": True,
             "secondSignature": signature,
         }
-        # PHP 8 declares str_starts_with() itself, so no other code can.
-        conflicts = {"marker": "WPHX5201 WordPressHx private runtime rejected an incompatible global polyfill marker."}
-        if image == PHP_IMAGES[0]:
-            conflicts["function"] = "WPHX5201 WordPressHx private runtime rejected incompatible global function str_starts_with."
-        refused = {"actionCount": 0, "bridgeLoaded": False, "filterCount": 0, "outputBytes": 0}
-        reject_damaged_polyfills(image, first_plugin, first_bridge, refused)
-        for conflict_kind, expected_reason in conflicts.items():
-            conflict = subprocess.run(
-                [
-                    "docker",
-                    "run",
-                    "--rm",
-                    "--network",
-                    "none",
-                    "--mount",
-                    f"type=bind,src={ROOT},dst=/repo,readonly",
-                    "--mount",
-                    f"type=bind,src={first_plugin},dst=/first,readonly",
-                    image,
-                    "php",
-                    "/repo/scripts/scaffold/plugin-private-conflict.php",
-                    f"/first/{first_plugin.name}.php",
-                    first_bridge,
-                    conflict_kind,
-                ],
-                check=True,
-                text=True,
-                capture_output=True,
-            )
-            assert json.loads(conflict.stdout) == refused
-            assert expected_reason in conflict.stderr, conflict.stderr
         samples = subprocess.run(
             [
                 "docker",
@@ -1331,7 +1282,6 @@ def private_php_matrix(
                 "coldBootP50Nanoseconds": median,
                 "sampleCount": 25,
                 "coexistence": "passed",
-                "polyfillMismatch": "WPHX5201-rejected-before-private-boot",
             }
         )
     return results
@@ -1619,7 +1569,7 @@ def exercise_private_runtime(
         first,
         first / "build/wordpress/typed-news",
         public_php_files=6,
-        private_php_files=16,
+        private_php_files=15,
         classmap_entries=14,
     )
     first_replay = output_snapshot(first)
@@ -1646,7 +1596,7 @@ def exercise_private_runtime(
         third,
         third / "build/wordpress/typed-print",
         public_php_files=6,
-        private_php_files=16,
+        private_php_files=15,
         classmap_entries=14,
     )
 
@@ -1662,9 +1612,12 @@ def exercise_private_runtime(
     third_runtime = third_emission["privateRuntime"]
     assert first_emission["schema"] == "wordpress-hx.plugin-emission.v4"
     assert first_emission["markup"] is None
-    assert first_emission["stockHaxePhpFiles"] == 15
+    assert first_emission["stockHaxePhpFiles"] == 14
     assert first_runtime["classmapEntries"] == 14
-    assert first_runtime["privatePhpFileCount"] == 16
+    # The 14 classes and the class map. Haxe's 15th file, _polyfills.php, would
+    # declare global functions, so the plugin leaves it out (ADR-018).
+    assert first_runtime["privatePhpFileCount"] == 15
+    assert not list(first.glob("build/wordpress/**/_polyfills.php"))
     assert first_runtime["privatePhpBytes"] < 163_840
     assert first_runtime["stockFrontPackaged"] is False
     for slug, value in (("typed-news", first_runtime), ("typed-print", third_runtime)):
