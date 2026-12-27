@@ -15,6 +15,7 @@ from typing import Any
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 LOCK_PATH = REPOSITORY_ROOT / "docker/images.lock.json"
 COMPOSE_PATH = REPOSITORY_ROOT / "docker/wordpress/compose.yml"
+CURRENT_COMPOSE_PATH = REPOSITORY_ROOT / "docker/wordpress/compose.current.yml"
 PHP_FLOOR_DOCKERFILE_PATH = REPOSITORY_ROOT / "docker/wordpress/php-floor.Dockerfile"
 WP_SOURCE_LOCK_PATH = REPOSITORY_ROOT / "profiles/wp70-release/source.lock.json"
 PHP_MATRIX_PATH = (
@@ -22,7 +23,7 @@ PHP_MATRIX_PATH = (
 )
 
 # The test lanes below read these entries by name.
-REQUIRED_IMAGES = {"mariadb", "mysql", "php74Floor", "php84Cli", "wordpress70Php84", "wordpressPhp74Apache"}
+REQUIRED_IMAGES = {"mariadb", "mysql", "php74Floor", "php84Cli", "wordpress70Php84", "wordpressCurrentPhp84", "wordpressPhp74Apache"}
 
 
 class LockError(RuntimeError):
@@ -158,6 +159,12 @@ def validate_closed_lock() -> dict[str, Any]:
     require(
         all("@sha256:" in reference for reference in compose_images),
         "Compose contains a mutable image reference",
+    )
+
+    current_images = re.findall(r"^\s*image:\s*(\S+)\s*$", CURRENT_COMPOSE_PATH.read_text(encoding="utf-8"), re.MULTILINE)
+    require(
+        current_images == [images["wordpressCurrentPhp84"]["reference"]],
+        "compose.current.yml is out of sync with image lock",
     )
 
     # WordPress 7.0's files first, then the PHP 7.4 image that runs them.
