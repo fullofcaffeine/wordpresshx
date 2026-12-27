@@ -220,7 +220,7 @@ terminal closes.
 
 `.wphx/project.lock.json` names the `wphx` that builds the project, with its
 compilers and tools, and holds a checksum of `wordpress-hx.json`. Commit it.
-When it does not fit, every command that reads the project stops with
+When it does not fit, every command that builds or checks the project stops with
 `WPHX1019`:
 
 ```text
@@ -232,7 +232,7 @@ wphx WPHX1019 [profile-resolution]: wordpress-hx.json changed after the project 
 Run `wphx lock` after you change `wordpress-hx.json` or install another version
 of `wphx`, and when the lock has a merge conflict. It writes the lock again,
 and `.wphx/bootstrap/project.hxml` and `.haxerc` when they differ, and names
-each tool that changes. It uses no network and builds nothing. No other command
+each tool that is new or changes. It uses no network and builds nothing. No other command
 changes the lock, so a project never moves to other tools by itself. To keep
 the old tools, use the `wphx` that wrote the lock.
 
@@ -243,7 +243,7 @@ of them ships (`^10.9.2 || ^11.0.0`). The `engines` of a project that
 `wphx new` writes, of the examples, of this package and of the Gutenberg build
 tooling name the same range. CI checks exactly three versions:
 
-- every CI job runs Node 22.17.0 with npm 10.9.2;
+- the CI jobs that build with wphx run Node 22.17.0 with npm 10.9.2;
 - the `node (24.24.0)` and `node (26.1.0)` jobs run the README quick start on
   that Node with its npm 11, so they build and link wphx and install the
   Gutenberg build tooling there. `scripts/examples/test-node-range.py` then
@@ -1188,7 +1188,7 @@ directory, and a stop keeps it:
   site and keeps it, with the site's two database passwords and its port, in
   `.wphx/runtime/<site>.site.json` (mode `0600`), where `<site>` is the
   site's Docker Compose project, `wphx-<project ID>-<12 hexadecimal
-  characters>-wordpress`. The `.gitignore` that `wphx new` writes keeps
+  characters>-wordpress`, with the first 24 characters of the project ID. The `.gitignore` that `wphx new` writes keeps
   `.wphx/runtime/` out of Git. If the password was changed in wp-admin, the
   installer sets it back to the printed one; it stops when the admin user is
   missing. The passwords are not written to the Compose or bootstrap files:
@@ -1229,8 +1229,8 @@ directory, and a stop keeps it:
   process ID, `WPHX2333` names the lock file to delete.
 
 A site declared with `Dev.wordpress()`, which wphx does not install, is not
-kept: it starts empty, with a new database password, and Ctrl-C deletes it
-with its volumes.
+kept: it starts empty, with a new database password unless you set
+`WP_DB_PASSWORD`, and Ctrl-C deletes it with its volumes.
 
 ### How the site gets each published generation
 
@@ -1245,7 +1245,7 @@ transaction has committed, and before it asks the browser to reload, `wphx dev`
 copies the plugin folder to `.wphx/runtime/<site>.plugin/g-<digest>/`, a folder
 that it never changes afterwards. The digest covers the path and the bytes of
 each file. The copy has two things more than the plugin: a source map beside
-each script and a comment in the script that names it, for the [browser's
+each script that has one and a comment in the script that names it, for the [browser's
 developer tools](#the-haxe-line-of-an-error-in-the-browser). Then it writes the name of the copy to
 `.wphx/runtime/<site>.plugin/current`, and replaces that file with one rename.
 The site's containers see `.wphx/runtime/<site>.plugin/` read-only at
@@ -1288,8 +1288,7 @@ request loads all plugin files from one copy:
   - a URL made with `str_replace(WP_CONTENT_DIR, WP_CONTENT_URL, __DIR__)` is
     wrong;
   - an absolute path stored in an option, a transient or the arguments of a
-    cron event stops working a minute after the next publish, when its copy
-    is removed;
+    cron event stops working when its copy is removed (see "Old copies" below);
   - `debug.log`, stack traces and Xdebug path mappings show the copy's path,
     which changes with every publish;
   - Delete in wp-admin's plugin list fails, because the copies are mounted
@@ -1384,7 +1383,8 @@ again after a failure, and a change of the pinned WordPress or MariaDB image.
   for each of the 17 subscriptions of a new plugin on a loaded Mac.
 - **Ctrl-C during a build.** A terminal's Ctrl-C also reaches the step of the
   build that runs: a Haxe compile (typing, editor, markup or private PHP), the
-  start of a compile server or `php -l`. The build stops at once with `WPHX2105`, which names that step,
+  start of a compile server, the TypeScript check, WordPress's bundler or `php -l`.
+  The build stops at once with `WPHX2105`, which names that step,
   publishes nothing, and the shutdown follows. A build runs synchronously,
   so a signal that ends no step, because it comes between two of them or goes
   to the `wphx dev` process alone (`kill -INT <pid>`), takes effect when the
@@ -5175,7 +5175,8 @@ The codes are the Gutenberg layer's, listed in
 
 Limits:
 
-- the editor's own diagnostics do not report `WPX6140`: only the builds of
+- the editor's own diagnostics show no error in a view that a block names (see
+  [Editor setup](#editor-setup)), and never `WPX6140`: only the builds of
   `wphx build` and `wphx dev` know which render functions take no
   `BlockContent`, from the plugin plan;
   and the server-rendered preview (`ServerPreview`) of a dynamic block shows
@@ -5284,8 +5285,8 @@ written (`WPX6029`):
   `minimumColumnWidth` and `columnCount` for grid. A property of another type,
   or without a `type`, is an error, and so is a justification or vertical
   alignment that the layout's controls do not offer for its orientation, a
-  size that is not `0`, a number with the unit `px`, `em`, `rem`, `%`, `ch`, `ex` or a
-  viewport unit, or one call of `var()`, `calc()`, `min()`, `max()` or `clamp()`, a column count that is not a whole number
+  size that is not `0`, a number with the unit `px`, `em`, `rem`, `%`, `ch`, `ex`, `vw`, `vh`,
+  `vmin`, `vmax`, `svw`, `svh`, `lvw`, `lvh`, `dvw` or `dvh`, or one call of `var()`, `calc()`, `min()`, `max()` or `clamp()`, a column count that is not a whole number
   from 1, and a key written twice. The `allow` settings (`allowSwitching`,
   `allowEditing`, `allowJustification`, `allowOrientation`, `allowWrap` and
   the others of the pinned schema) are booleans, and one that the block's
@@ -5439,7 +5440,9 @@ edit view, and in each comparison in the edit view and in PHP:
   a save view: keep the old class and view as a
   [deprecation](../gutenberg/README.md#when-a-deprecation-is-eligible).
 
-The compile errors are those of a meta field. A Haxe `enum` in a dynamic block
+In a dynamic block, the compile errors are those of a meta field. In a static
+block, some have a `WPX` code instead, such as `WPX6015` for an enum abstract
+over `Int`. A Haxe `enum` in a dynamic block
 is [`WPHX7056`](#wphx7056), which prints it as an enum abstract. A static
 block's attribute may also be an `Array` of constants, for which `block.json`
 has no `enum`.
@@ -5879,7 +5882,8 @@ Limits:
   `parent` or `ancestor` the place does not meet is not offered there, which
   WordPressHx does not check;
 - in a WordPressHx plugin, the function may be any function of the right
-  type, as a deprecation's `migrate` may: it runs in the editor script.
+  type. WordPressHx does not check what it does, unlike a deprecation's
+  `migrate` (`WPX6123`). It runs in the editor script.
 
 What checks it: `packages/cli/scripts/test-editor-entry.py` (the
 `registerBlockType` calls of a plugin with `to`, `from` and merging
@@ -5969,7 +5973,7 @@ is broken:
   refuses them as parameters. An `Array` of anything else, such as `Array<Int>`,
   is refused too. Put the record's `typedef` in its own file: the markup compile
   reads the whole file that holds a type it uses.
-- It returns no abstract other than an enum abstract, `ValidatedUrl` ([a link](#links-in-a-loaders-result),
+- It returns no abstract other than an enum abstract, a `PostDate`, `ValidatedUrl` ([a link](#links-in-a-loaders-result),
   which the generated adapter checks) and `RenderedContent`
   ([a post's rendered content](#the-content-of-a-post-storedcontent-and-renderedcontent),
   which the adapter filters unless WordPress rendered it in this request): not `ServerMarkup`,
@@ -8121,7 +8125,7 @@ type or taxonomy of the plugin uses, a `urlSlug` that is not a string literal of
 digits joined by hyphens, a class listed twice, no `postTypes`, a
 `postTypes` that is not an array literal, a post type that is not declared,
 a reference written as a string or another expression, and one post type
-named twice. The codes are `WPHX7973` to `WPHX7983`, `WPHX7931`, `WPHX7934`, `WPHX7951`, `WPHX7954`,
+named twice. The codes are `WPHX7973` to `WPHX7982`, `WPHX7931`, `WPHX7934`, `WPHX7951`, `WPHX7954`,
 `WPHX7957` and the shared ones for classes and options
 ([Codes](#codes-of-the-compile-time-checks)).
 
@@ -8167,8 +8171,8 @@ and in the sidebar. Code under `#if` that gives the two compiles different
 `postTypes` is not checked.
 
 `PostTypes.listUrl(Task)` and `PostTypes.newUrl(Task)` link markup to a
-post type's admin screens; they take only a class that `postTypes` declares
-(see [Links to the plugin's admin screens](#links-to-the-plugins-admin-screens)).
+post type's admin screens; they take a class that `postTypes` declares, or
+`Post` or `Page` (see [Links to the plugin's admin screens](#links-to-the-plugins-admin-screens)).
 
 A sidebar that names one of the plugin's own post types in quotes, such as
 `postTypes: ["task_board_task"]`, still compiles, with the warning
@@ -8221,8 +8225,8 @@ editor's first save is an update (`update` true, `creating` false). So
 `update` does not tell a first publish from another save, and nor does the
 post's `status` after the save, which is the same for an update of a
 published post. `CoreHooks.transitionPostStatus` does: it passes the new and
-the old status and the post, before the save has written its meta (see
-[Posts that a hook passes](#posts-that-a-hook-passes-hookpost)).
+the old status and the post, in a save of the block editor before WordPress
+has written the new terms and meta (see [Posts that a hook passes](#posts-that-a-hook-passes-hookpost)).
 
 All three take the post ID as an `Int`, as `PostTypes.saved` always has, so
 a callback of any of them reads the post the same way, with
@@ -9278,7 +9282,7 @@ every status (one draft without an author, which WP_Query counts for a
 visitor), a password-protected task, core posts and a page, a
 hierarchical and a flat taxonomy, and meta stored by WordPress and by other
 code (a second row, `''`, `'yes'`, `'042'`), and checks through the plugin's
-routes, as a visitor and as users of each role: 31 lists (one with an empty slug) against
+routes, as a visitor and as users of each role: lists (one with an empty slug) against
 hand-written titles, totals and pages and against the same query written by
 hand with `new WP_Query`; 14 single reads with their meta (one field whose
 default is true), link, date, and terms of both taxonomies, 7 of them also
@@ -9429,7 +9433,8 @@ WordPress 7.0 by `scripts/scaffold/test-plugin-queries.py`: the parts against co
 `<img>` of a block against WordPress's own, the number of queries for two posts and for six, and the page tree.
 
 Limits: no stored excerpt, no avatar or other field of a user, one image size for a read, no gallery and no other image
-than the featured one. A route's answer can hold the strings and numbers of a part, not `renderedExcerpt` or `html`.
+than the featured one. A route's answer can also hold `renderedExcerpt` and `html`, as text that WordPressHx does not filter;
+write `?? Posts.noContent()` after one that can be null.
 
 ### The date of a post: `PostDate`
 
@@ -9591,8 +9596,10 @@ alone would give everybody's drafts, also the unfinished text of a contributor w
 may not publish. So the import marks its posts with two fields of `Item` that have an
 `auth` too: `imported = false`, and `importedAt = ""`, in which it writes
 `PostDate.at(Date.now()).gmtText()` when it creates the post, and not when it updates one. A draft has no `date` of its own to ask, unless
-it was given one. The job asks for the 100 oldest, so that a run after a large import stays short, and leaves the
-rest to its next run. A loop until no draft is left would not end when one of them
+it was given one. The job asks for the 100 drafts that were saved longest ago, because WordPress moves the date
+of such a draft at each save. So a run after a large import stays short, and leaves the rest to its next run. When the
+import also updates its drafts, new ones can be before old ones: use `Posts.listAllWithoutPermissionCheck` then, which gives
+every draft. A loop until no draft is left would not end when one of them
 stays a draft:
 
 ```haxe
@@ -10364,7 +10371,7 @@ record declares, inside WordPress's own Loop. A template whose record has no
   it passes the rule of typed admin links and `Url.literal`
   (`UrlRule.PATTERN`): it starts with `https://`, `http://`, `mailto:`,
   `tel:`, `sms:`, a single `/`, `?` or `#`, or is a PHP file such as
-  `index.php`; it holds only spaces and the bytes that `esc_url` keeps, and no `%0a`, `%0d`,
+  `index.php`; it holds only spaces, but none in the host, and the bytes that `esc_url` keeps, and no `%0a`, `%0d`,
   `&#` or `&amp;#`; and it is at most 8,192 bytes long. White space around it is taken away. Anything else is `""`: `javascript:alert(1)`,
   `//other.test/x`, a value such as `/"/other.test/x` or
   `/&#47;other.test/x` that `esc_url` or the browser would turn into
@@ -10612,12 +10619,16 @@ expects. The theme holds:
   is optional and hand-written; typed design tokens and generated CSS are
   `wordpresshx-sdk-084`;
 - the slot's file, such as `single.php`, for each `Templates.external`: the
-  author's file as it is.
+  author's file as it is;
+- `third-party-licenses.txt`: the license of each project whose code is in the
+  theme.
 
 WordPress's template hierarchy picks the template for each request. The theme
-adds no `template_include` or `template_redirect` hook, no template resolver,
+adds no `template_redirect` hook, no template resolver,
 and no HXX parser or runtime; its PHP passes the same quality gate as a
-plugin's.
+plugin's. A theme whose markup calls `toUpperCase` or `toLowerCase` has one
+`template_include` filter: on a PHP without mbstring it answers each page with a
+message ([Site requirements](#site-requirements-mbstring-and-utf-8)).
 
 ### What is checked
 
@@ -10791,8 +10802,8 @@ Limits:
 
 A child theme's overrides of the generated templates are not tested. A
 theme's translations are tested in one language, Slovenian, from
-hand-written files. `wphx dev` builds and publishes a theme but does not activate it in
-its site; this is not tested.
+hand-written files. `wphx dev` builds and publishes a theme on each save, but starts no
+WordPress site for it (`wordpresshx-khj.1.213`): upload the ZIP to a site of your own. This is not tested.
 
 ## The plugin plan
 
@@ -11301,7 +11312,8 @@ First place in your code: src/shop/charts/editor/ChartViews.hx:8:38
   no error from a real Firefox or Safari.
 - A place can also be in a TypeScript file of the project, in an npm package
   (`chart-kit/Sparkline.js:9:76 (npm package)`), or in WordPressHx, Genes or
-  Haxe itself. The last line names the first place in your own code.
+  Haxe itself. `First place in your code` names the first place in your own code;
+  notes can follow it.
 - Lines of WordPress and of other plugins stay without a place. A few places in
   your scripts have no known source line, such as code that the bundler made;
   the command says so.
@@ -11360,6 +11372,7 @@ Stack trace:
 #2 .../wp-includes/class-wp-hook.php(369): Trace\Me\PrivateBridge::title('Alone', 5)
 
 First place in your code: src/trace/me/Labels.hx:21
+PHP names no version of a file, so wphx cannot tell whether the site runs the last build.
 ```
 
 (The paths are shortened here.) It covers the PHP that comes from your Haxe:
@@ -11385,8 +11398,8 @@ plugin or a theme.
   `debug.log`. The summary then names the first error in the file, which is the
   oldest one.
 - On a site where the plugin's folder has another name, your markup package has no
-  places, and the command says what to change in the error. Your other Haxe has
-  them.
+  places. Your other Haxe has them. When no line of the error has a place, the
+  command says what to change in the error.
 
 `packages/cli/scripts/test-php-trace.py` lets PHP make such errors in a built
 plugin and in a theme, and compares each place with the text of the source file.
@@ -11399,7 +11412,8 @@ real errors in the minified script of a plugin, in its Haxe, its TypeScript and
 an npm package, and compares each place with the text of the source file.
 
 The next two commands are older ones, for a stack and a source index that this
-repository's own fixtures write; `wphx build` writes no such index.
+repository's own fixtures write; `wphx build` writes no such index. A checkout
+also has them as `wphx-sdk trace`; the npm package does not.
 
 ## PHP trace command
 
@@ -11407,7 +11421,7 @@ Capture the native PHP exception as normal, then correlate it against the exact
 source index from the same build:
 
 ```bash
-wphx-sdk trace php failure.stack \
+wphx trace php failure.stack \
   --index debug-companion/source-index.json \
   --source-root project=/absolute/path/to/checkout \
   --format text
@@ -11438,7 +11452,7 @@ Correlate a captured Chromium stack against the source index from the same
 browser build:
 
 ```bash
-wphx-sdk trace browser browser.stack \
+wphx trace browser browser.stack \
   --index debug-companion/source-index.json \
   --source-root project=/absolute/path/to/checkout \
   --source-root genes=/absolute/path/to/genes/source \
