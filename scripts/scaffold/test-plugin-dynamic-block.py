@@ -395,7 +395,7 @@ def expect_stylesheet_refusals(runtime: Runtime, project: Path) -> dict[str, str
     before = output_snapshot(project)
     refused: dict[str, str] = {}
 
-    def refusal(code: str, text: str, exit_code: int = 6) -> str:
+    def refusal(code: str, text: str, exit_code: int = 5) -> str:
         documents = runtime.command(project, "build", expected=exit_code)
         failure = diagnostic(documents)
         assert failure["code"] == code and text in str(failure["message"]), failure
