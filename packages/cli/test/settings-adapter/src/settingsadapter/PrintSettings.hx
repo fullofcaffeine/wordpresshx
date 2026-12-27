@@ -181,6 +181,7 @@ final class PrintSettings {
 				keepDataOnUninstall: false
 			},
 			notices: [],
+			externPhp: [],
 			adminPages: []
 		};
 		final privateClass = (className:String) -> "Private\\" + className.split(".").join("\\");

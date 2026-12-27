@@ -6,6 +6,7 @@
   "editor": [],
   "endColumn": 4,
   "endLine": 15,
+  "externPhp": [],
   "hookContracts": [],
   "hooks": [
     {

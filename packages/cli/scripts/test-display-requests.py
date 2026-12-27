@@ -255,6 +255,7 @@ OTHER_OPTIONS = {
     "taxonomies",
     "blocks",
     "editor",
+    "externPhp",
     "adminPages",
 }
 

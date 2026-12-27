@@ -94,9 +94,11 @@ class PluginEmitter {
 		Validate the complete plugin file set and render its plan and emission
 		receipts. `blockFiles` is empty for the PHP quality gate, which checks
 		PHP only, and holds every block's files for publication; `licenses` are
-		those of the packages in the blocks' scripts.
+		those of the packages in the blocks' scripts. `externPhp` are the files
+		of the plan's option of that name.
 	**/
-	public static function assemble(plan:PluginPlan, php:PluginPhpEmission, blockFiles:Array<PluginEmittedFile>, licenses:Array<String>):PluginEmission {
+	public static function assemble(plan:PluginPlan, php:PluginPhpEmission, externPhp:Array<ExternPhpFile>, blockFiles:Array<PluginEmittedFile>,
+			licenses:Array<String>):PluginEmission {
 		final haxe = php.privateRuntime != null || php.markup != null || blockFiles.length > 0;
 		final files = php.files.concat(blockFiles).concat([
 			LicenseNotices.file(plan.name, plan.license, haxe, blockFiles.length > 0, licenses)
@@ -202,7 +204,7 @@ class PluginEmitter {
 					])
 			]))
 		]), false), "utf8");
-		return PluginEmission.ofPlugin(plan, files, planBytes, resultBytes);
+		return PluginEmission.ofPlugin(plan, externPhp, files, planBytes, resultBytes);
 	}
 
 	static function hookValue(plan:PluginPlan, hook:PluginHook):JsonValue {

@@ -195,6 +195,21 @@ typedef PluginOptions = {
 	@:optional final keepDataOnUninstall:Bool;
 
 	/**
+		PHP files that declare the functions and classes of another plugin
+		that your externs name, such as `["../old-shop/old-shop.php"]`: the
+		plugin's own files, or its published stubs. Each is a path from the
+		project root, and may start with `../`.
+
+		`wphx` checks the names in the PHP that it generates. It knows those
+		of WordPress and PHP; it reads these files to find the others, so a
+		misspelt or removed function stops the build. It never runs the files,
+		and they are not in the plugin's ZIP. The check says nothing about the
+		site: when the other plugin is not active there, a call of its
+		function is a PHP error.
+	**/
+	@:optional final externPhp:Array<String>;
+
+	/**
 		Gutenberg blocks, in inserter registration order. Each entry is one
 		`Blocks.dynamicBlock` or `Blocks.staticBlock` call. wphx writes a
 		`block.json` for each block, one editor script that registers all of
@@ -2204,6 +2219,8 @@ private typedef CollectedOptions = {
 
 	/** The lifecycle callbacks with the position of their method reference, for the adapter name checks. */
 	final lifecycleCallbacks:Array<Collected<PluginHookCallback>>;
+
+	final externPhp:Array<String>;
 }
 
 /** A collected route as its template shows it, for the duplicate and unreachable-route checks. */
@@ -2532,7 +2549,8 @@ final class WordPress {
 			editor: [for (entry in declared.editor) entry.value],
 			lifecycle: declared.lifecycle,
 			notices: [for (notice in declared.notices) notice.value],
-			adminPages: [for (page in declared.adminPages) page.value]
+			adminPages: [for (page in declared.adminPages) page.value],
+			externPhp: declared.externPhp
 		};
 		collectedIn = declaredIn;
 		registerWriter(position);
@@ -3492,6 +3510,48 @@ final class WordPress {
 		return path;
 	}
 
+	/** The example that the errors of `externPhp` show. */
+	static inline final EXTERN_PHP_EXAMPLE = "../old-shop/old-shop.php";
+
+	/**
+		The `externPhp` option: string literals, each the path of a `.php` file
+		from the project root, which may lead out of the project. As for a
+		stylesheet, the typing compile, which runs in the project root, also
+		checks that the file exists.
+	**/
+	static function collectExternPhp(expression:Expr):Array<String> {
+		final entries = switch expression.expr {
+			case EArrayDecl(values): values;
+			case _: PluginErrors.ListNotArrayLiteral.fail("`externPhp` is `" + PluginError.quote(ExprTools.toString(expression))
+					+ "`, not an array literal",
+					"externPhp", "externPhp: [\"" + EXTERN_PHP_EXAMPLE + "\"]", expression.pos);
+		}
+		return [
+			for (entry in entries) {
+				final path = switch entry.expr {
+					case EConst(CString(text, _)): text;
+					case _: PluginErrors.NotStringLiteral.fail("An entry of `externPhp` is `" + PluginError.quote(ExprTools.toString(entry))
+							+ "`, not a string literal",
+							"\"" + EXTERN_PHP_EXAMPLE + "\"", entry.pos);
+				};
+				final problem = "`externPhp` names `" + PluginError.quote(path) + "`, ";
+				if (!PluginPlanRules.validExternPhpPath(path)) {
+					PluginErrors.ExternPhpFile.fail(problem + "which is not a path of a `.php` file from the project root", EXTERN_PHP_EXAMPLE, entry.pos);
+				}
+				if (Context.defined("wordpress-hx-asset-roots") && !isEditorCompile() && !isDisplayRequest()) {
+					final outside = PluginPlanRules.leadingParents(path);
+					final root = outside == "" ? "." : outside.substr(0, outside.length - 1);
+					final inside = path.substr(outside.length);
+					if (!projectFile(inside, root)) {
+						refuseOtherLetterCase(problem, inside, entry.pos, root);
+						PluginErrors.ExternPhpFile.fail(problem + "which is not a file", EXTERN_PHP_EXAMPLE, entry.pos);
+					}
+				}
+				path;
+			}
+		];
+	}
+
 	/**
 		Whether `path`, from the project root (the working directory of the
 		compiles that check project files), names a file through directories,
@@ -3519,9 +3579,10 @@ final class WordPress {
 		"not a file" would mislead; the report names the file as it is on
 		disk. `problem` starts the report, such as "`stylesheet` is `x`, ".
 	**/
-	static function refuseOtherLetterCase(problem:String, path:String, position:Position):Void {
-		final named = namedOnDisk(path);
-		if (named != null) {
+	static function refuseOtherLetterCase(problem:String, path:String, position:Position, root = "."):Void {
+		final onDisk = namedOnDisk(path, root);
+		if (onDisk != null) {
+			final named = root == "." ? onDisk : root + "/" + onDisk;
 			PluginErrors.PathLetterCase.fail(problem
 				+ "which is named `"
 				+ PluginError.quote(named)
@@ -5573,6 +5634,7 @@ final class WordPress {
 						|| field.field == "routes"
 						|| field.field == "blocks"
 						|| field.field == "editor"
+						|| field.field == "externPhp"
 						|| LIFECYCLE_OPTIONS.indexOf(field.field) >= 0) {
 						continue;
 					}
@@ -5695,6 +5757,15 @@ final class WordPress {
 					PluginErrors.RestNamespaceWithoutRoutes.fail("`WordPress.plugin` sets `restNamespace` to `" + restNamespace + "` but declares no routes",
 						namespaceExpr.pos);
 				}
+				var externPhp:Null<Array<String>> = null;
+				for (field in fields) {
+					if (field.field == "externPhp") {
+						if (externPhp != null) {
+							PluginErrors.OptionTwice.fail("`WordPress.plugin` sets `externPhp` twice", "externPhp", field.expr.pos);
+						}
+						externPhp = collectExternPhp(field.expr);
+					}
+				}
 				final lifecycle = collectLifecycle(fields, declaredPages.length > 0);
 				{
 					hooks: hooks == null ? [] : hooks,
@@ -5707,7 +5778,8 @@ final class WordPress {
 					lifecycle: lifecycle.value,
 					lifecycleCallbacks: lifecycle.callbacks,
 					notices: notices == null ? [] : notices,
-					adminPages: adminPages == null ? [] : adminPages
+					adminPages: adminPages == null ? [] : adminPages,
+					externPhp: externPhp ?? []
 				};
 			case EConst(CIdent("null")):
 				noOptions();
@@ -5739,7 +5811,8 @@ final class WordPress {
 			},
 			lifecycleCallbacks: [],
 			notices: [],
-			adminPages: []
+			adminPages: [],
+			externPhp: []
 		};
 	}
 
@@ -13761,7 +13834,8 @@ final class WordPress {
 			"hooks",
 			"routes",
 			"blocks",
-			"editor"
+			"editor",
+			"externPhp"
 		].concat(LIFECYCLE_OPTIONS);
 	}
 

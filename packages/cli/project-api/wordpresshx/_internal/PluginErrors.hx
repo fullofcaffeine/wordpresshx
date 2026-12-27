@@ -280,6 +280,9 @@ final class PluginErrors {
 		"A constant of an enum abstract in post meta or a block attribute has a value that starts or ends with a space",
 		"Write the value of `{constant}` as `\"{word}\"`");
 
+	public static final ExternPhpFile = entry1("WPHX7068", "An entry of `externPhp` is not the path of a `.php` file, written from the project root",
+		"Write the path from the project root to a PHP file that declares the functions or classes that your externs name, such as `\"{example}\"`");
+
 	// WPHX71nn: hooks.
 	public static final HookOtherKind = entry2("WPHX7101",
 		"A hook is registered or declared as an action when it is a filter, or as a filter when it is an action", "Replace `{used}` with `{other}`");

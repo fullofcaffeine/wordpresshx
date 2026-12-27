@@ -756,7 +756,8 @@ class PluginPlanCodec {
 			editor: r.field("editor", PlanCodec.list(EDITOR.codec), plan -> plan.editor),
 			lifecycle: r.field("lifecycle", LIFECYCLE.codec, plan -> plan.lifecycle),
 			notices: r.field("notices", PlanCodec.list(NOTICE.codec), plan -> plan.notices),
-			adminPages: r.field("adminPages", PlanCodec.list(ADMIN_PAGE.codec), plan -> plan.adminPages)
+			adminPages: r.field("adminPages", PlanCodec.list(ADMIN_PAGE.codec), plan -> plan.adminPages),
+			externPhp: r.field("externPhp", PlanCodec.list(PlanCodec.text), plan -> plan.externPhp)
 		};
 	});
 }

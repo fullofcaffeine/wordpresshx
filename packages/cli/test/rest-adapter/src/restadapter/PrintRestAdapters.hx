@@ -351,6 +351,7 @@ final class PrintRestAdapters {
 				keepDataOnUninstall: false
 			},
 			notices: [],
+			externPhp: [],
 			adminPages: []
 		};
 		final source = PhpSourceRange.at("src/probe/Site.hx", 1, 1, 1, 2);

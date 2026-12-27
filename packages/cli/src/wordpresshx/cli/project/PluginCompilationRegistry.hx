@@ -14,6 +14,7 @@ class PluginCompilationRegistry {
 	static final editorBlocks = new Map<String, Array<PluginEditorBlock>>();
 	static final markups = new Map<String, PluginMarkupCompilation>();
 	static final servers = new Map<String, CompileServerSession>();
+	static final externPhp = new Map<String, Map<String, String>>();
 
 	public static function clear(projectRoot:String):Void {
 		plans.remove(projectRoot);
@@ -22,6 +23,19 @@ class PluginCompilationRegistry {
 		editorBlocks.remove(projectRoot);
 		markups.remove(projectRoot);
 		servers.remove(projectRoot);
+		externPhp.remove(projectRoot);
+	}
+
+	/** The `externPhp` files that the current build has read: the SHA-256 of each by its path. */
+	public static function putExternPhp(projectRoot:String, digests:Map<String, String>):Void {
+		externPhp.set(projectRoot, digests);
+	}
+
+	/** The files of `putExternPhp`, once: null when no build has read them since the last call. */
+	public static function takeExternPhp(projectRoot:String):Null<Map<String, String>> {
+		final digests = externPhp.get(projectRoot);
+		externPhp.remove(projectRoot);
+		return digests;
 	}
 
 	/** The compile server that typed the current compilation; the settings check and the private PHP compile use it too. */

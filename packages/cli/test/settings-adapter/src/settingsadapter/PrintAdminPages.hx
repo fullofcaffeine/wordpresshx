@@ -93,6 +93,7 @@ final class PrintAdminPages {
 				keepDataOnUninstall: false
 			},
 			notices: [],
+			externPhp: [],
 			adminPages: [
 				{
 					slug: "probe-plugin-task-page",
