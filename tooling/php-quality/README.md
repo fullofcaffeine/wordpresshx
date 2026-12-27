@@ -17,6 +17,13 @@ vulnerable 3.13.5 release identified by GHSA-hmqg-cxww-wqhq. `install.sh`
 verifies the Composer PHAR before installing, validates the lock, audits
 advisories, and lints the runner.
 
+WordPress 7.0 loads `wp-includes/compat.php` before plugins on PHP 7.4.
+Its `str_starts_with` function is missing from the pinned WordPress stubs.
+Haxe uses it in `Std.parseInt`. The private PHPStan check reads that one
+signature from `wordpress-compat.stub`. The policy digest includes the
+declaration. The plugin ZIP never contains or loads it. Remove the extra
+declaration when the pinned stubs supply the function.
+
 The closed policy is:
 
 - every PHP file: syntax lint and duplicate class/function detection;
