@@ -29,7 +29,9 @@
 // loads the development build of React (wp-includes/js/dist/vendor/react.js),
 // which reports React's warnings to the console. The console must stay clean
 // for the whole run: no error and no warning. WordPress 7.0 itself logs
-// neither in this run, so nothing is allowed.
+// neither in this run, so nothing is allowed. The current release (the
+// argument "current-wordpress") logs one warning about a style of its own,
+// and only that one is allowed there.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import process from "node:process";
@@ -37,7 +39,9 @@ import process from "node:process";
 import { expect as playwrightExpect } from "@playwright/test";
 import { chromium } from "playwright";
 
-const [baseUrl, evidencePath] = process.argv.slice(2);
+const [baseUrl, ...rest] = process.argv.slice(2);
+const evidencePath = rest.pop();
+const currentWordPress = rest.includes("current-wordpress");
 assert.match(baseUrl, /^http:\/\/[a-z0-9-]+(?::[0-9]+)?$/);
 assert.ok(evidencePath, "evidence path is required");
 const blockName = "recipe-cards/card";
@@ -81,9 +85,15 @@ const expect = playwrightExpect.configure({ timeout: 10_000 });
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const consoleMessages = [];
+// WordPress 7.2 enqueues this style in the editor itself (wp_enqueue_global_styles_css_custom_properties in its
+// script-loader.php), and its own block-editor.js then warns about it.
+const isOwnStyleWarning = (entry) =>
+  entry.type() === "warning" &&
+  entry.text().startsWith("global-styles-css-custom-properties-inline-css was added to the iframe incorrectly.") &&
+  new URL(entry.location().url).pathname === "/wp-includes/js/dist/block-editor.js";
 const pageErrors = [];
 page.on("console", (entry) => {
-  if (entry.type() === "error" || entry.type() === "warning") {
+  if ((entry.type() === "error" || entry.type() === "warning") && !(currentWordPress && isOwnStyleWarning(entry))) {
     consoleMessages.push({ type: entry.type(), text: entry.text(), url: entry.location().url });
   }
 });
