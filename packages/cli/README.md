@@ -11337,7 +11337,7 @@ Stack trace:
 #0 .../trace/me/Labels.php(52): ...\trace\me\Labels::share(5, 0)
 => src/trace/me/Labels.hx:12
 #1 .../wp-content/plugins/trace-me/includes/PrivateBridge.php(19): ...\trace\me\Labels::title('Alone', 5)
-=> PHP that wphx or Haxe adds, with no line in your code
+=> PHP that wphx adds
 #2 .../wp-includes/class-wp-hook.php(369): Trace\Me\PrivateBridge::title('Alone', 5)
 
 First place in your code: src/trace/me/Labels.hx:21
@@ -11347,22 +11347,32 @@ First place in your code: src/trace/me/Labels.hx:21
 the callbacks of a plugin and what they call, and the markup package of a
 plugin or a theme.
 
-- For `throw "text"`, PHP names Haxe's own `Exception.php` first. The line below
-  it, and `First place in your code`, name your `throw`.
+- For `throw "text"`, PHP names Haxe's own `Exception.php` first. The first line
+  of the stack trace, and `First place in your code`, name your `throw`.
 - PHP writes no column, and no version of the file. So the command shows only
   the line, and cannot tell whether the site runs the last build; it says so.
   For a released plugin, pass the maps of that release with `--maps`.
-- Several lines of HXX can be one PHP statement. The place is then the line where
-  the `return` starts.
+- One line of PHP can come from several lines of Haxe. The place is then the first
+  of them: for an error in the third line of an object literal or of a `return`
+  with HXX, the line where the literal or the `return` starts.
+- A few lines of PHP are Haxe's own, such as the one that starts a class. The
+  command then names the class: `the Haxe class trace.me.Start, which has no known
+  line for this place`.
 - Where Haxe puts the body of a small function of WordPressHx in place of the
-  call, the command names both: `wordpresshx/I18n.hx:218 (WordPressHx or Haxe),
-  called near src/trace/me/Labels.hx:25`.
-- PHP that you wrote by hand has no map: PHP already names your own file.
-- It reads a complete `debug.log` too. The summary then names the first error in
-  the file, which is the oldest one.
+  call, the place is the statement of your code around the call. Without one, the
+  command names the line in WordPressHx and your class.
+- PHP that you wrote by hand has no place: PHP already names your own file.
+- It also reads WordPress's email about a fatal error, in English, and a complete
+  `debug.log`. The summary then names the first error in the file, which is the
+  oldest one.
+- On a site where the plugin's folder has another name, your markup package has no
+  places, and the command says what to change in the error. Your other Haxe has
+  them.
 
 `packages/cli/scripts/test-php-trace.py` lets PHP make such errors in a built
-plugin, and compares each place with the text of the source file.
+plugin and in a theme, and compares each place with the text of the source file.
+It also checks that the plugin has the same bytes as one that stock Haxe wrote
+without source maps.
 
 `packages/cli/scripts/test-warm-editor.py` requires the same maps from
 `wphx dev` as from `wphx build`. `scripts/scaffold/test-npm-packages.py` makes

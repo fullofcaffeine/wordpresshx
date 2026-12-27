@@ -64,7 +64,7 @@ class PluginEmission {
 		this.files.sort((left, right) -> compareText(left.relativePath, right.relativePath));
 		for (file in this.files) {
 			final origins = file.origins;
-			final map = origins == null ? null : PhpOrigins.encode(slug, file.relativePath, origins);
+			final map = origins == null ? null : PhpOrigins.encode(kind == Theme, slug, file.relativePath, origins);
 			if (map != null) {
 				sourceMaps.push({path: file.relativePath + ".map", bytes: Buffer.from(map, "utf8")});
 			}
