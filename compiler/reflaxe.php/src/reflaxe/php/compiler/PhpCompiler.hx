@@ -52,6 +52,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	var config:PhpCompilerConfig;
 	var sources:PhpSourceRegistry;
 	var lowerer:PhpTypedAstLowerer;
+	var applicationTypes:Array<ModuleType> = [];
 	var loweredTypes:Array<PhpLoweredTypeArtifact> = [];
 	var generatedFiles:Array<PhpOwnedGeneratedFile> = [];
 
@@ -76,6 +77,7 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 	**/
 	public function lowerApplication(moduleTypes:Array<ModuleType>):Void {
 		PhpSemanticCapabilities.requireAdmitted(UnsupportedAstDiagnostic);
+		applicationTypes = moduleTypes.copy();
 		sources = new PhpSourceRegistry(config);
 		lowerer = new PhpTypedAstLowerer(sources, config.namespace);
 		PhpHaxeTypes.forgetRecordClasses(position -> sources.owns(position));
@@ -146,6 +148,16 @@ class PhpCompiler extends GenericCompiler<PhpStagedOutput, PhpStagedOutput, PhpS
 		return sources.owns(classType.pos)
 			&& !PhpHaxeTypes.isRecordClass(classType)
 			&& PhpHaxeTypes.enumImplementation(classType).match(NotEnumAbstract);
+	}
+
+	/**
+		Generate from the same typing pass that populated the lowerer. Reflaxe
+		can append later callbacks to its first array, even on a subsequent
+		server request. A snapshot keeps an earlier version of an edited class
+		out of this build without masking duplicate identities in this pass.
+	**/
+	override public function filterTypes(moduleTypes:Array<ModuleType>):Array<ModuleType> {
+		return applicationTypes;
 	}
 
 	override public function onCompileStart():Void {

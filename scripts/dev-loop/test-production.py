@@ -875,6 +875,7 @@ class LocalDevSession(DevSession):
         if service_mode in {"process-tree", "process-tree-rapid"}:
             environment["WPHX_TREE_SECRET"] = "tree-secret-value"
         self.project = project
+        self.evidence = evidence
         creationflags = (
             subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == "win32" else 0
         )
@@ -1003,6 +1004,8 @@ class LocalDevSession(DevSession):
             except ProcessLookupError:
                 pass
             self.process.wait(timeout=10)
+        # A wphx dev that was killed leaves its compile server; a container ends it, this machine does not.
+        stop_fake_servers(self.evidence)
 
 
 def validate_event_stream(
