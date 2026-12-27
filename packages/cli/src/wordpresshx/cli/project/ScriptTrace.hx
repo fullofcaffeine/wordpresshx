@@ -55,20 +55,24 @@ class ScriptTrace {
 	static inline final ARROW = "=> ";
 	static inline final CHUNK = 65536;
 
-	/** A place in a script, as Chrome, Firefox and Safari write it: the address, the line and the column, which both count from 1. */
-	static final PLACE = ~/(https?:\/\/[^\s()"'<>]+?):([0-9]+):([0-9]+)(?![0-9:\/])/;
+	/** A place in a script, as Chrome, Firefox and Safari write it: the address, the line and the column, which both count from 1. The address has a limit, so that a log with a very long word takes no minutes. */
+	static final PLACE = ~/(https?:\/\/[^\s()"'<>]{1,4096}?):([0-9]+):([0-9]+)(?![0-9:\/])/;
 
 	static final VERSION = ~/[?&]ver=([^&#]*)/;
 
 	/**
 		A line of a PHP file, as PHP writes it: `Kitchen.php:12` and `Kitchen.php on line 12` in a message, also with the tags of
-		`html_errors`, and `Kitchen.php(12)` in a stack trace. A path can have a space, but none after the plugin's folder.
-		The path starts where a word starts: a search from each character of a word would take minutes for a log with a long one.
+		`html_errors` and Xdebug, `Kitchen.php(12)` in a stack trace, and `line 12 of the file Kitchen.php` in WordPress's email.
+		A path can have a space, but none after the plugin's folder. It starts where a word starts: a search from each character of
+		a word would take minutes for a log with a very long one.
 	**/
-	static final PHP_PLACE = ~/(?:^|[\s'"()<>:])([^\s'"()<>:]+\.php)(?:<\/b>)?(?::|\(| on line (?:<b>)?)([0-9]+)/;
+	static final PHP_PLACE = ~/(?:^|[\s'"()<>:])([^\s'"()<>:]+\.php)(?:<\/\w+>)?(?::|\(| on line )(?:<\w+>)?([0-9]+)|\bline ([0-9]+) of the file ((?:[A-Za-z]:)?[^'"()<>:]+?\.php)/;
 
-	/** The plugin's folder in the site of `wphx dev`, where PHP does not name the plugin (PluginGenerations). */
-	static final DEVELOPMENT_COPY = ~/\/wordpresshx\/plugin\/g-[0-9a-f]+\//;
+	/** The folder of the plugin in the site of `wphx dev`, where PHP does not name the plugin (PluginGenerations). */
+	static final DEVELOPMENT_COPY = ~/\/wordpresshx\/plugin\/g-[0-9a-f]+\/(.+)$/;
+
+	/** A class that Haxe compiled, in the plugin's private runtime. The folder has a digest of the plugin's name. */
+	static final HAXE_CLASS = ~/(?:^|\/)private\/wordpresshx\/runtime\/wphx_internal\/p[0-9a-f]+\/(.+)\.php$/;
 
 	/** Whether the arguments ask for this command, and not for `wphx trace php` or `browser`, which read an index. */
 	public static function accepts(arguments:Array<String>):Bool {
@@ -158,13 +162,22 @@ class ScriptTrace {
 		}
 	}
 
-	/** The scripts whose maps are in `folder`: the maps of one build, or, for a distribution root, the folders with maps in it. */
+	/**
+		The files whose maps are in `folder`: the maps of one build, or, for a distribution root, those that the last build wrote
+		there. Beside them can be a folder with the maps of a release, under a name of its own.
+	**/
 	static function scripts(folder:String, exact:Bool):Array<TracedScript> {
 		final found:Array<TracedScript> = [];
 		try {
 			for (name in (exact ? [""] : Fs.readdirSync(folder))) {
 				if (exact || EditorSourceMap.isFolder(name)) {
-					addScripts(Path.join(folder, name), found);
+					final maps:Array<TracedScript> = [];
+					addScripts(Path.join(folder, name), maps);
+					for (map in maps) {
+						if (exact || name == EditorSourceMap.folder(map.plugin)) {
+							found.push(map);
+						}
+					}
 				}
 			}
 		} catch (failure:CliFailure) {
@@ -220,6 +233,7 @@ class ScriptTrace {
 		var first:Null<String> = null;
 		var other:Null<String> = null;
 		var own = false;
+		var named = false;
 		final show = (arrow:String, place:HaxePlace) -> {
 			out.push(arrow + place.text);
 			first = first ?? place.own;
@@ -233,7 +247,15 @@ class ScriptTrace {
 			final indent = ~/^\s*/;
 			indent.match(line);
 			if (!PLACE.match(line)) {
-				for (place in phpPlaces(line, scripts)) {
+				var rest = line;
+				while (PHP_PLACE.match(rest)) {
+					named = true;
+					final place = phpPlace((PHP_PLACE.matched(1) ?? PHP_PLACE.matched(4)).split("\\").join("/"),
+						number(PHP_PLACE.matched(2) ?? PHP_PLACE.matched(3)) - 1, scripts);
+					rest = PHP_PLACE.matchedRight();
+					if (place == null) {
+						continue;
+					}
 					own = true;
 					show(indent.matched(0) + ARROW, place);
 					if (place.path != null) {
@@ -242,6 +264,7 @@ class ScriptTrace {
 				}
 				continue;
 			}
+			named = true;
 			final address = PLACE.matched(1);
 			final version = VERSION.match(address) ? VERSION.matched(1) : null;
 			final script = scriptAt(address, version, scripts);
@@ -258,45 +281,49 @@ class ScriptTrace {
 			if (version == null) {
 				note("The address of " + script.script + " has no `ver=`, so wphx cannot tell whether the site runs this build.");
 			}
-			show(indent.matched(0) + ARROW, placeOf(script, number(PLACE.matched(2)) - 1, number(PLACE.matched(3)) - 1));
+			show(indent.matched(0) + ARROW, placeOf(script, number(PLACE.matched(2)) - 1, number(PLACE.matched(3)) - 1, null));
 		}
 		out.push("");
 		if (first != null) {
 			out.push("First place in your code: " + first);
 		} else if (!own) {
-			out.push("No line of this error is in "
-				+ scripts[0].plugin + (PLACE.match(stack)
-					|| PHP_PLACE.match(stack) ? "." : ": it names no place in a script or in a PHP file. Copy the complete error from the browser's console, or from WordPress's debug.log."));
+			out.push("No line of this error comes from the Haxe of "
+				+ scripts[0].plugin + (named ? "." : ": it names no place in a script and no line of a PHP file that wphx can read. "
+					+ "Copy the complete error from the browser's console, or from WordPress's debug.log."));
 		} else if (other == null) {
-			out.push("No line of this stack is in your code; the error is in code that your code or WordPress calls.");
+			out.push("wphx knows no line of your code for this error. It can be in code that your code or WordPress calls.");
 		}
 		return {text: out.concat(notes).join("\n") + "\n", other: other};
 	}
 
-	/** The Haxe places of the PHP files of the plugin that `line` names. */
-	static function phpPlaces(line:String, scripts:Array<TracedScript>):Array<HaxePlace> {
-		final places:Array<HaxePlace> = [];
-		var rest = line;
-		while (PHP_PLACE.match(rest)) {
-			final path = PHP_PLACE.matched(1).split("\\").join("/");
-			final number = number(PHP_PLACE.matched(2));
-			rest = PHP_PLACE.matchedRight();
-			// Such a path has the plugin's own names in it, so it is the plugin's in any folder.
-			final script = Lambda.find(scripts, script -> StringTools.endsWith(path, "/" + script.script));
-			if (script != null) {
-				places.push(placeOf(script, number - 1, null));
-			} else if (DEVELOPMENT_COPY.match(path) || Lambda.exists(scripts, script -> path.indexOf("/" + script.plugin + "/") >= 0)) {
-				places.push({text: "PHP that wphx or Haxe adds, with no line in your code", own: null, path: null});
-			}
+	/** The Haxe place of a line of a PHP file, or null for a file that wphx did not write or that names its author's own PHP. */
+	static function phpPlace(path:String, line:Int, scripts:Array<TracedScript>):Null<HaxePlace> {
+		final copy = DEVELOPMENT_COPY.match(path) ? DEVELOPMENT_COPY.matched(1) : null;
+		final haxeClass = HAXE_CLASS.match(path) ? HAXE_CLASS.matched(1).split("/").join(".") : null;
+		// The markup package of a theme and of a plugin can have the same names, so the folder must be the plugin's. A class of
+		// the private runtime has the plugin's digest in its path, so it is the plugin's in any folder.
+		final script = Lambda.find(scripts,
+			script -> copy == script.script
+				|| StringTools.endsWith(path, "/" + script.plugin + "/" + script.script)
+				|| (haxeClass != null && StringTools.endsWith(path, "/" + script.script)));
+		if (script != null) {
+			return placeOf(script, line, null, haxeClass);
 		}
-		return places;
+		final written = Lambda.exists(["includes/", "private/wordpresshx/"],
+			folder -> (copy != null && StringTools.startsWith(copy, folder))
+				|| Lambda.exists(scripts, script -> path.indexOf("/" + script.plugin + "/" + folder) >= 0));
+		return written ? {text: haxeClass == null ? "PHP that wphx adds" : unknownLine(haxeClass), own: null, path: null} : null;
 	}
 
-	/** The Haxe place of a line of a generated file; PHP names no column. */
-	static function placeOf(script:TracedScript, line:Int, column:Null<Int>):HaxePlace {
+	static function unknownLine(haxeClass:Null<String>):String {
+		return haxeClass == null ? "no source line is known for this place" : "the Haxe class " + haxeClass + ", which has no known line for this place";
+	}
+
+	/** The Haxe place of a line of a generated file. PHP names no column; `haxeClass` is the class of a file of the private runtime. */
+	static function placeOf(script:TracedScript, line:Int, column:Null<Int>, haxeClass:Null<String>):HaxePlace {
 		final origin = script.map.find(line, column ?? 0);
 		if (origin == null) {
-			return {text: "no source line is known for this place", own: null, path: null};
+			return {text: unknownLine(haxeClass), own: null, path: null};
 		}
 		final source = script.map.sources[origin.source];
 		final position = ":" + (origin.line + 1) + (column == null ? "" : ":" + (origin.column + 1));
@@ -308,25 +335,13 @@ class ScriptTrace {
 		if (StringTools.startsWith(source, EditorSourceMap.PACKAGES)) {
 			return {text: source.substr(EditorSourceMap.PACKAGES.length) + position + " (npm package)", own: null, path: null};
 		}
-		final library = source.substr(EditorSourceMap.SDK.length) + position;
-		if (column != null) {
-			return {text: library + " (WordPressHx, Genes or Haxe)", own: null, path: null};
-		}
-		// Haxe wrote the body of a small function in place of its call, so the call is the last own line before it.
-		var before = line - 1;
-		while (before >= 0) {
-			final near = script.map.find(before--, 0);
-			if (near == null) {
-				break;
-			}
-			final source = script.map.sources[near.source];
-			if (StringTools.startsWith(source, project)) {
-				final path = source.substr(project.length);
-				final own = "near " + path + ":" + (near.line + 1);
-				return {text: library + " (WordPressHx or Haxe), called " + own, own: own, path: path};
-			}
-		}
-		return {text: library + " (WordPressHx or Haxe)", own: null, path: null};
+		return {text: source.substr(EditorSourceMap.SDK.length)
+			+ position
+			+ (column == null ? " (WordPressHx or Haxe)" : " (WordPressHx, Genes or Haxe)")
+			+ (haxeClass == null ? "" : ", in the Haxe class " + haxeClass),
+			own: null,
+			path: null
+		};
 	}
 
 	/**

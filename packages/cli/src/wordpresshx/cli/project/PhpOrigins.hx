@@ -28,29 +28,53 @@ typedef PhpOrigin = {
 	statements beside each class (`fromRanges`). Neither is in the plugin.
 **/
 class PhpOrigins {
-	/** `#/path/Kitchen.hx:12: characters 3-20`, or `lines 12-14`: the whole line, and no text in the PHP has a line break. */
-	static final COMMENT = ~/^\t*#(.+\.hx):([0-9]+): (?:characters [0-9]+(?:-[0-9]+)?|lines [0-9]+-[0-9]+)$/;
+	/**
+		The position that Haxe's `Lexer.get_error_pos` writes, as a line of its own: `#/path/Kitchen.hx:12: characters 3-20`,
+		`character 3` for a position without a length, which each constructor of an abstract has, `lines 12-14`, or `(unknown)`.
+		A macro can name a file of any kind. A string with line breaks has none in the PHP, except in `php.Syntax.code`.
+	**/
+	static final COMMENT = ~/^\t*#(?:(.+):([0-9]+): (?:characters? [0-9]+(?:-[0-9]+)?|lines [0-9]+-[0-9]+)|\(unknown\))$/;
 
 	/**
 		The source without the position comments of stock Haxe, which is what
 		it writes with `-D real-position`, and the origin of each line that is
-		left. A comment is of the lines up to the next one, or to the end of
-		its function.
+		left.
+
+		A comment is of the statement after it, which ends at the next comment
+		of the same indentation or at a line with a smaller one. The blocks in
+		the statement have comments of their own, with a larger indentation;
+		after such a block, as in `} else if (...)`, the lines are of the
+		statement again. Haxe also writes the body of a small function in
+		place of its call. When such a statement is not of the project, its
+		origin is the statement of the project around it, if there is one.
 	**/
 	public static function fromComments(source:String, file:(path:String) -> PhpOriginFile):{source:String, origins:Array<Null<PhpOrigin>>} {
 		final kept:Array<String> = [];
 		final origins:Array<Null<PhpOrigin>> = [];
-		var origin:Null<PhpOrigin> = null;
+		final around:Array<{indentation:Int, origin:Null<PhpOrigin>}> = [];
+		final leave = (indentation:Int) -> while (around.length > 0 && around[around.length - 1].indentation >= indentation) {
+			around.pop();
+		};
 		for (line in source.split("\n")) {
-			if (line.indexOf("#") >= 0 && COMMENT.match(line)) {
-				origin = {file: file(COMMENT.matched(1)), line: (Std.parseInt(COMMENT.matched(2)) ?? 1) - 1};
+			var indentation = 0;
+			while (StringTools.fastCodeAt(line, indentation) == "\t".code) {
+				indentation++;
+			}
+			if (line.charAt(indentation) == "#" && COMMENT.match(line)) {
+				leave(indentation);
+				final path = COMMENT.matched(1);
+				final own:Null<PhpOrigin> = path == null ? null : {file: file(path), line: (Std.parseInt(COMMENT.matched(2)) ?? 1) - 1};
+				final outer = around.length == 0 ? null : around[around.length - 1].origin;
+				around.push({
+					indentation: indentation,
+					origin: own == null || (!own.file.project && outer != null && outer.file.project) ? outer : own});
 				continue;
 			}
-			if (line == "\t}") {
-				origin = null;
+			if (line != "") {
+				leave(indentation + 1);
 			}
 			kept.push(line);
-			origins.push(origin);
+			origins.push(around.length == 0 ? null : around[around.length - 1].origin);
 		}
 		return {source: kept.join("\n"), origins: origins};
 	}

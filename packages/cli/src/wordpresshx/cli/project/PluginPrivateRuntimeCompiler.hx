@@ -405,7 +405,7 @@ class PluginPrivateRuntimeCompiler {
 		// none of its classes may survive into this runtime.
 		final markupPath = identity.prefixPath + "/" + PluginMarkupCompiler.packageName(context).split(".").join("/") + "/";
 		for (file in stockFiles) {
-			validateNoLocalPath(context, file);
+			validateNoLocalPath(context, sourceRoot, file);
 			if (StringTools.startsWith(file.relativePath, markupPath)) {
 				invalid("stock Haxe emitted a class of the markup package, which only reflaxe.php compiles: " + file.relativePath);
 			}
@@ -797,8 +797,8 @@ class PluginPrivateRuntimeCompiler {
 		return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code == 92 || code == 95;
 	}
 
-	static function validateNoLocalPath(context:ProjectContext, file:PluginStockPhpFile):Void {
-		if (file.source.indexOf(context.bootstrap.root) >= 0) {
+	static function validateNoLocalPath(context:ProjectContext, sourceRoot:String, file:PluginStockPhpFile):Void {
+		if (file.source.indexOf(context.bootstrap.root) >= 0 || file.source.indexOf(sourceRoot) >= 0) {
 			invalid("private PHP output leaked the local checkout path: " + file.relativePath);
 		}
 		for (hazard in ["set_include_path", "stream_resolve_include_path"]) {
