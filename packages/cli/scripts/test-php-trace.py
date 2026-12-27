@@ -297,10 +297,12 @@ def check_errors(project: Project) -> None:
     assert under(output, "Uncaught") == under(output, " on line ") == [f"=> {place('divided')}"], output
     assert f"=> {place('shared')}" in under(output, "Labels::share("), output
 
-    # PHP writes tags around the file and the line for a browser.
-    html = project.error("the_title", "One", "-d", "log_errors=0", "-d", "display_errors=1", "-d", "html_errors=1")
-    assert "</b> on line <b>" in html, html
-    assert f"=> {place('divided')}" in under(project.run("trace", "-", text=html), "on line <b>")
+    # PHP writes tags around the file and the line for a browser. Where PHP has Xdebug, as in CI, that writes a table instead.
+    for mode, tag in (("off", "b"), ("develop", "[bi]")):
+        html = project.error("the_title", "One", "-d", "log_errors=0", "-d", "display_errors=1", "-d", "html_errors=1", more={"XDEBUG_MODE": mode})
+        assert re.search(f" on line <{tag}>", html), html
+        output = project.run("trace", "-", text=html)
+        assert f"=> {place('divided')}" in under(output, " on line <"), output
 
     # The markup package, which another compiler makes. The error is of a function that WordPress calls while it escapes the text.
     output = project.run("trace", "-", text=project.error("comment_text", "refused"))
