@@ -5,7 +5,9 @@ The cases: 503 four times and then the bytes, always 503, 429, 404 (not tried
 again), an answer that stops before its last byte, an answer that does not
 come within the timeout, a refused connection, and a certificate that does
 not verify (not tried again). The server counts the requests. No case waits:
-the waits between the attempts are recorded instead.
+the waits between the attempts are recorded instead. A Git repository on this
+computer stands in for github.com, as the second source of a file that has a
+commit in its address.
 """
 
 from __future__ import annotations
@@ -14,7 +16,9 @@ import contextlib
 import io
 import socket
 import ssl
+import subprocess
 import sys
+import tempfile
 import threading
 import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -73,6 +77,37 @@ def attempt(url: str, timeout: float = 30) -> tuple[bytes | Exception, str]:
             return error, log.getvalue()
 
 
+def check_git(base: str) -> None:
+    """While raw.githubusercontent.com answers 503, a file at a commit comes from Git, at once."""
+    with tempfile.TemporaryDirectory() as folder:
+        repository = Path(folder).resolve() / "acme/pinned"
+        (repository / "src").mkdir(parents=True)
+        (repository / "src/a file.js").write_bytes(BODY)
+
+        def git(*arguments: str) -> str:
+            command = ["git", "-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", *arguments]
+            return subprocess.run(command, cwd=repository, env=upstream_download.git_environment(), check=True, capture_output=True, text=True).stdout.strip()
+
+        git("init", "-q")
+        git("config", "uploadpack.allowFilter", "true")
+        git("config", "uploadpack.allowAnySHA1InWant", "true")
+        git("add", ".")
+        git("commit", "-q", "--no-verify", "-m", "pinned")
+        commit = git("rev-parse", "HEAD")
+        upstream_download.RAW, upstream_download.GIT = f"{base}/", f"file://{folder}/"
+        there, missing = f"/acme/pinned/{commit}/src/a%20file.js", f"/acme/pinned/{commit}/src/missing.js"
+        ANSWERS.update({there: ["503"], missing: ["503"], "/acme/pinned/main/src/a%20file.js": ["503"]})
+
+        result, log = attempt(base + there)
+        assert result == BODY and count(there) == 1 and waits == [], (result, requests, waits)
+        assert log.splitlines()[-1] == f"downloaded with git instead: {base}{there}", log
+
+        # Git does not have it either, or the address has no commit: the attempts go on.
+        for path in (missing, "/acme/pinned/main/src/a%20file.js"):
+            result, _ = attempt(base + path)
+            assert isinstance(result, upstream_download.DownloadError) and count(path) == 5 and len(waits) == 4, (path, result, waits)
+
+
 def main() -> None:
     upstream_download.sleep = waits.append
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -107,6 +142,8 @@ def main() -> None:
     release_slow_answers.set()
     assert result == BODY and count("/slow") == 2, (result, requests)
 
+    check_git(base)
+
     assert {agent for _, agent in requests} == {AGENT}, requests
     server.shutdown()
     server.server_close()
@@ -124,7 +161,7 @@ def main() -> None:
     assert not upstream_download.can_pass(refused_certificate)
     assert upstream_download.can_pass(urllib.error.URLError(socket.gaierror("temporary failure in name resolution")))
 
-    print("upstream_download.py check passed: 503 then bytes, always 503, 429, 404, cut answer, timeout, refused connection, certificate")
+    print("upstream_download.py check passed: 503 then bytes, always 503, 429, 404, cut answer, timeout, refused connection, certificate, git")
 
 
 if __name__ == "__main__":

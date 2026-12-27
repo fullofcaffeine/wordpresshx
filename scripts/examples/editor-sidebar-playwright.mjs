@@ -79,15 +79,6 @@ async function scriptLoadedOnce(fresh, translated) {
   return { ...loaded, requests: scriptRequests };
 }
 
-async function dismissWelcomeGuide() {
-  // A user's first visit opens the editor's welcome guide; the preference closes it and keeps it closed.
-  await page.evaluate(() => window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false));
-  const guide = page.locator(".components-guide").first();
-  if (await guide.isVisible().catch(() => false)) {
-    await guide.getByRole("button", { name: /^Close$/i }).click();
-  }
-}
-
 async function openOptions() {
   const options = page.getByRole("button", { name: /Options/i }).first();
   try {
@@ -132,7 +123,6 @@ await page.locator(".edit-post-layout, .interface-interface-skeleton").first().w
   state: "visible",
   timeout: 60_000,
 });
-await dismissWelcomeGuide();
 const scriptLoad = await scriptLoadedOnce(true, false);
 
 const optionsButton = await openOptions();
@@ -235,7 +225,6 @@ await page.locator(".edit-post-layout, .interface-interface-skeleton").first().w
   state: "visible",
   timeout: 60_000,
 });
-await dismissWelcomeGuide();
 await openOptions();
 assert.equal(
   await page
@@ -263,7 +252,6 @@ await page.locator(".edit-post-layout, .interface-interface-skeleton").first().w
   state: "visible",
   timeout: 60_000,
 });
-await dismissWelcomeGuide();
 const germanScriptLoad = await scriptLoadedOnce(true, true);
 await openOptions();
 const germanEntry = page.getByRole("menuitemcheckbox", { name: germanTitle });

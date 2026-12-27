@@ -206,11 +206,15 @@ from WordPress 7.0 behavior. In order, it:
 9. **Shows the plugin in German**, from a hand-written translation that WP-CLI
    compiles: the card, the title, the settings page, the admin menu, the edit
    view and the panel. A translation with `<b>` and `&` shows as text.
-10. **Removes** the plugin: its files, options and routes are gone, and the
+10. **Updates** the plugin on the upload screen: version 0.1.0, with one field and
+    one setting more and one block less, over the active version, and then the old
+    version back. The settings, the recipe, its card and its route stay as they
+    were, and no file of the other version is left.
+11. **Removes** the plugin: its files, options and routes are gone, and the
     recipe, its fields and its course are still in the database, and an
     ingredient is still on its page. A second build
     is then installed, and the recipe is back.
-11. **Repeats steps 2 to 6 and the removal on PHP 7.4**, the lowest PHP that the
+12. **Repeats steps 2 to 6 and the removal on PHP 7.4**, the lowest PHP that the
     plugin's header accepts. PHP must log no error, warning, notice or
     deprecation.
 
@@ -240,8 +244,7 @@ describes each step.
 - `npm test` runs the tests on the Haxe interpreter, not as PHP in WordPress.
 - The check uses one WordPress version (7.0), one database (MariaDB), the
   default theme, and Chromium, with plain permalinks. The editor and the German
-  text are checked on PHP 8.4 only, and PHP 8.0 to 8.3 not at all. Installing
-  over an older version of the plugin is not checked for this example.
+  text are checked on PHP 8.4 only, and PHP 8.0 to 8.3 not at all.
 - A browser error in the edit view is not traced back to its Haxe line:
   `wphx build` writes no source maps for the editor script yet
   (`wordpresshx-g8.4`).
