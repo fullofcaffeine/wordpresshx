@@ -129,7 +129,7 @@ class WordPressProvider {
 				});
 				try {
 					final created = new PluginGenerations(generationsDirectory);
-					created.deploy(project.root, deployablePlugin.relativeDirectory);
+					created.deploy(project.root, deployablePlugin.relativeDirectory, deployablePlugin.sourceMapDirectory);
 					generations = created;
 				} catch (failure:CliFailure) {
 					copyFailure = failure.message;
@@ -208,7 +208,7 @@ class WordPressProvider {
 			throw PluginGenerations.failure("the plugin's folder or main file changed from the ones the site started with; stop wphx dev and start it again");
 		}
 		try {
-			generations.deploy(project.root, plugin.relativeDirectory);
+			generations.deploy(project.root, plugin.relativeDirectory, plugin.sourceMapDirectory);
 		} catch (failure:CliFailure) {
 			throw PluginGenerations.failure(failure.message);
 		} catch (failure:Exception) {
