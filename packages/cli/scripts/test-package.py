@@ -25,9 +25,10 @@ docs/quick-start.md names (Node, Lix, PHP, curl).
    Haxe library is missing, as after an update of wphx, a build stops too.
    `wphx doctor` then names each tool's folder, and one that no tool of this
    wphx uses.
-5. Recipe Cards, a new plugin and a new theme, built with the package and with
-   the checkout's wphx, have the same files in build/ and dist/, byte for byte;
-   the plugin and theme ZIPs are among them.
+5. Recipe Cards, a new plugin, a new theme and the Haxe part of
+   examples/existing-plugin, which names a PHP file outside its project, built
+   with the package and with the checkout's wphx, have the same files in build/
+   and dist/, byte for byte; the plugin and theme ZIPs are among them.
 
 With `--dev-site`, which needs Docker: `wphx dev` of the package, whose Docker
 files and reload script are in the read-only folder, serves Recipe Cards in
@@ -58,7 +59,7 @@ from typing import Callable
 
 REPOSITORY = Path(__file__).resolve().parents[3]
 CHECKOUT = REPOSITORY / "packages/cli/build/wphx.js"
-EXAMPLE = "examples/first-vertical"
+EXAMPLES = {"recipe-cards": "examples/first-vertical", "corner-shop": "examples/existing-plugin"}
 # Whose work the files of the package are, by the start of their path; the longest start counts. Written by hand: a file
 # with no owner here fails the test, so that a new library in wphx gets its license into the package.
 OURS = "WordPressHx"
@@ -128,15 +129,16 @@ def check_contents(package: Path) -> None:
 
 
 def make_projects(root: Path, wphx: list[str], environment: dict[str, str], says: str = "") -> list[Path]:
-    tracked = subprocess.run(["git", "-C", str(REPOSITORY), "ls-files", "-z", "--", EXAMPLE], capture_output=True, check=True)
-    for relative in filter(None, tracked.stdout.decode().split("\0")):
-        target = root / "recipe-cards" / Path(relative).relative_to(EXAMPLE)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(REPOSITORY / relative, target)
+    for name, example in EXAMPLES.items():
+        tracked = subprocess.run(["git", "-C", str(REPOSITORY), "ls-files", "-z", "--", example], capture_output=True, check=True)
+        for relative in filter(None, tracked.stdout.decode().split("\0")):
+            target = root / name / Path(relative).relative_to(example)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPOSITORY / relative, target)
     for kind, name in (("plugin", "plain-news"), ("theme", "plain-look")):
         output = run([*wphx, "new", kind, name], root, environment)
         assert says in output, output
-    return [root / name for name in ("recipe-cards", "plain-news", "plain-look")]
+    return [root / name for name in ("recipe-cards", "plain-news", "plain-look", "corner-shop/haxe")]
 
 
 def kill_during_npm(setup: list[str], cwd: Path, environment: dict[str, str], tools: Path) -> None:
@@ -305,9 +307,10 @@ def check(scratch: Path, dev_site: bool) -> None:
             left, right = files(ours / folder), files(theirs / folder)
             assert left.keys() == right.keys(), sorted(left.keys() ^ right.keys())
             assert left == right, [name for name in left if left[name] != right[name]]
+        name = ours.relative_to(scratch / "package").parts[0]
         archives = [path.name for path in (ours / "dist").glob("*.zip")]
-        assert archives == [f"{ours.name}.zip"], archives
-        print(f"✓ {ours.name}: the package and the checkout build the same bytes", flush=True)
+        assert archives == [f"{name}.zip"], archives
+        print(f"✓ {name}: the package and the checkout build the same bytes", flush=True)
     if dev_site:
         check_dev_site(wphx, projects[0], environment, scratch)
     assert files(installed) == before, "a command changed the installed package"

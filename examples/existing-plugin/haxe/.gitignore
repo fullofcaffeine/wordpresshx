@@ -1,0 +1,7 @@
+# BEGIN wordpress-hx managed ignores
+/.wphx/runtime/
+/.wphx/transactions/
+/build/*
+/dist/
+/node_modules/
+# END wordpress-hx managed ignores

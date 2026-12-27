@@ -39,6 +39,16 @@
       "componentObservationCount": 0
     },
     {
+      "path": "examples/existing-plugin/haxe/.wphx/project.lock.json",
+      "parser": "wordpresshx-project-lock",
+      "componentObservationCount": 8
+    },
+    {
+      "path": "examples/existing-plugin/haxe/package-lock.json",
+      "parser": "npm-package-lock",
+      "componentObservationCount": 0
+    },
+    {
       "path": "examples/first-vertical/.wphx/project.lock.json",
       "parser": "wordpresshx-project-lock",
       "componentObservationCount": 8
@@ -65474,6 +65484,12 @@
           "declaredLicenses": []
         },
         {
+          "source": "examples/existing-plugin/haxe/.wphx/project.lock.json",
+          "locator": "/components/0",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
           "locator": "/components/0",
           "scope": "compiler",
@@ -65510,6 +65526,12 @@
       "observedIn": [
         {
           "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/1",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/existing-plugin/haxe/.wphx/project.lock.json",
           "locator": "/components/1",
           "scope": "compiler",
           "declaredLicenses": []
@@ -65556,6 +65578,12 @@
           "declaredLicenses": []
         },
         {
+          "source": "examples/existing-plugin/haxe/.wphx/project.lock.json",
+          "locator": "/components/2",
+          "scope": "compiler",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
           "locator": "/components/2",
           "scope": "compiler",
@@ -65592,6 +65620,12 @@
       "observedIn": [
         {
           "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/3",
+          "scope": "runtime",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/existing-plugin/haxe/.wphx/project.lock.json",
           "locator": "/components/3",
           "scope": "runtime",
           "declaredLicenses": []
@@ -65638,6 +65672,12 @@
           "declaredLicenses": []
         },
         {
+          "source": "examples/existing-plugin/haxe/.wphx/project.lock.json",
+          "locator": "/components/4",
+          "scope": "sdk",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
           "locator": "/components/4",
           "scope": "sdk",
@@ -65674,6 +65714,12 @@
       "observedIn": [
         {
           "source": "examples/editor-sidebar/.wphx/project.lock.json",
+          "locator": "/components/5",
+          "scope": "dependency-manager",
+          "declaredLicenses": []
+        },
+        {
+          "source": "examples/existing-plugin/haxe/.wphx/project.lock.json",
           "locator": "/components/5",
           "scope": "dependency-manager",
           "declaredLicenses": []
@@ -65720,6 +65766,12 @@
           "declaredLicenses": []
         },
         {
+          "source": "examples/existing-plugin/haxe/.wphx/project.lock.json",
+          "locator": "/components/6",
+          "scope": "package-manager",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
           "locator": "/components/6",
           "scope": "package-manager",
@@ -65761,6 +65813,12 @@
           "declaredLicenses": []
         },
         {
+          "source": "examples/existing-plugin/haxe/.wphx/project.lock.json",
+          "locator": "/components/7",
+          "scope": "build-tool",
+          "declaredLicenses": []
+        },
+        {
           "source": "examples/first-vertical/.wphx/project.lock.json",
           "locator": "/components/7",
           "scope": "build-tool",
@@ -65783,8 +65841,8 @@
   ],
   "unresolvedLicenseEvidence": [],
   "summary": {
-    "sourceCount": 27,
-    "componentObservationCount": 3757,
+    "sourceCount": 29,
+    "componentObservationCount": 3765,
     "uniqueComponentCount": 2094,
     "unresolvedLicenseEvidenceCount": 0
   }

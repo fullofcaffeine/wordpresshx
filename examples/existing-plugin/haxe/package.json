@@ -1,0 +1,15 @@
+{
+  "name": "corner-shop",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "wphx build",
+    "check": "wphx check",
+    "dev": "wphx dev",
+    "test": "wphx test"
+  },
+  "engines": {
+    "node": "^22.17.0 || ^24.11.0 || ^26.1.0"
+  },
+  "packageManager": "npm@10.9.2"
+}
