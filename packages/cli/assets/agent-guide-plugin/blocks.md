@@ -85,6 +85,8 @@ final class NoteViews {
 }
 ```
 
-A block view can use only these components of WordPress: `Button`, `Notice`, `PanelBody`, `PlainText`, `TextControl`, `ToggleControl`. HTML, your own components and React hooks work too.
+A block view can use only these components of WordPress: `Button`, `Notice`, `PanelBody`, `PlainText`, `SelectControl`, `TextControl`, `ToggleControl`. HTML, your own components and React hooks work too.
+
+Editor code reads a route with `Rest.use(Tasks.find, {id: 3})`: `switch` over `Loading`, `Failed(error)` and `Loaded(task)`.
 
 A view can also use an npm package: run `npm install chart-kit`, and declare in `editor/ChartKit.hx` `@:jsRequire("chart-kit", "Sparkline") extern function Sparkline(props:{values:Array<Float>}):BrowserNode;`. If `WPHX3511` refuses its license, ask before you add an exception.

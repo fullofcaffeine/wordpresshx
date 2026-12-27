@@ -34,9 +34,10 @@ The planned production-evidence portfolio is led by the flagship Todo Studio
 and includes a complete native Haxe-managed WordPress site, a subject-specific
 landing page, an editorial blog, an open-source WooCommerce shop, a paid
 consultation booking funnel, a native Gutenberg extension/block workbench, and
-a community events atlas. A companion recipe catalog maps each public stable
-SDK capability and modern architecture lane to a smallest runnable example and
-an integrated application—or records that capability as deferred.
+a community events atlas. None of these exists yet. A companion recipe catalog
+is planned too: it maps each public stable SDK capability and modern
+architecture lane to a smallest runnable example and an integrated
+application—or records that capability as deferred.
 
 Reusable typed WordPress/Gutenberg/provider/token/rendering contracts and the
 payment-to-booking state machine belong in SDK packages; site-specific content
@@ -45,7 +46,7 @@ exercises native PHP/server HXX plus the immutable Genes browser path as
 applicable. NextJsHx is an optional adapter for examples that explicitly select
 it, not a prerequisite for native WordPress examples.
 
-The paid-booking example uses server-verified order state, request-scoped
+The planned paid-booking example will use server-verified order state, request-scoped
 eligibility, conflict-safe slots, explicit time-zone and retry behavior, and an
 offline test payment method. It may not rely on a redirect, browser flag, live
 credential, proprietary extension, or unreviewed booking provider. The

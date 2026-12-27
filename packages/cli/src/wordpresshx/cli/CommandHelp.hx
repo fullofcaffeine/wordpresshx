@@ -45,7 +45,8 @@ class CommandHelp {
 					uses: ["setup"],
 					about: [
 						"Downloads Haxe and its libraries, the bundler of WordPress and the PHP checks, once for this computer.",
-						"What is there already stays. No other command downloads anything."
+						"What is there already stays. No other command downloads tools.",
+						"For its WordPress site, `wphx dev` has Docker download the images of WordPress and MariaDB once."
 					],
 					options: []
 				},

@@ -26,7 +26,7 @@ This WordPress plugin is written in Haxe with WordPressHx. `wphx` ({{VERSION}}, 
 - `source` is where to edit. `remediations` holds the fix: try it before an idea of your own.
 - `errors` lists every error, each with its own `source` and `fix`.
 - `WPHX2002` is the Haxe compiler's own message: a type error, a wrong name or a null.
-- An error without `source`, such as `WPHX3400` or `WPHX5200`: the generated PHP failed a check, and your Haxe may be right. Undo your last change, write it differently, and report a defect of WordPressHx.
+- An error without `source`: do what `remediations` says. If it is about generated PHP (`WPHX3400`), your Haxe may be right: undo your last change, write it differently, and report a defect of WordPressHx.
 
 Do not edit `.wphx/` or the `scripts` of `package.json`. After changing `wordpress-hx.json`, run `wphx lock`.
 

@@ -323,13 +323,17 @@ class ScaffoldRenderer {
 			.join(profile);
 	}
 
-	/** The end of the README's list of folders. */
-	static inline final TESTS_AND_OUTPUT = "- `test/`: tests. Each public static function without parameters of a class whose name ends with `Test` is one test, and it fails when it throws. "
-		+
-		"They run without WordPress. `wphx test --targets interp,php,node` runs them also as PHP and as JavaScript, for a rule that the server and the editor share.\n"
-		+ "- `build/` and `dist/`: what `wphx` writes. A build replaces it, so do not edit it.\n"
-		+ "- `wordpress-hx.json`: the folders that `wphx` reads and writes. After you change it, or install another `wphx`, run `wphx lock`.\n"
-		+ "- `.wphx/` and the `scripts` of `package.json`: `wphx` writes them. Leave them as they are.\n\n";
+	/** The end of the README's list of folders. `targets` says how the tests can also run. */
+	static function testsAndOutput(targets:String):String {
+		return
+			"- `test/`: tests. Each public static function without parameters of a class whose name ends with `Test` is one test, and it fails when it throws. "
+			+ "They run without WordPress. "
+			+ targets
+			+ "\n"
+			+ "- `build/` and `dist/`: what `wphx` writes. A build replaces it, so do not edit it.\n"
+			+ "- `wordpress-hx.json`: the folders that `wphx` reads and writes. After you change it, or install another `wphx`, run `wphx lock`.\n"
+			+ "- `.wphx/` and the `scripts` of `package.json`: `wphx` writes them. Leave them as they are.\n\n";
+	}
 
 	/** The README's editor setup, which `vscodeSettings` configures. */
 	static function editorSetup(kind:ScaffoldKind, packageName:String):String {
@@ -353,9 +357,9 @@ class ScaffoldRenderer {
 				+
 				"- After you add the first module to one of those two folders, run `wphx build` once, or keep `wphx dev` running. Before that, VS Code can mark errors that are none.\n"
 				+ "- It does not mark an error in a block view that a block names. `wphx dev` and `wphx check` report it.\n"
-				+ "- It shows `import "
+				+ "- When `Site.hx` has `import "
 				+ packageName
-				+ ".editor.*;` in `Site.hx` faded, as if nothing used it. Keep it: the editor's build needs it.\n";
+				+ ".editor.*;`, it shows that line faded, as if nothing used it. Keep it: the editor's build needs it.\n";
 		};
 	}
 
@@ -405,7 +409,8 @@ class ScaffoldRenderer {
 				+ "editor/`: block views and sidebars. They run in the browser.\n"
 				+ "- `import.hx` in those two folders: the imports of every module there, so a new file starts without import lines.\n"
 				+ "- `assets/`: stylesheets.\n"
-				+ TESTS_AND_OUTPUT;
+				+
+				testsAndOutput("`wphx test --targets interp,php,node` runs them also as PHP and as JavaScript, for a rule that the server and the editor share.");
 			case Theme:
 				"`wphx build` writes the theme in "
 				+ built
@@ -421,7 +426,7 @@ class ScaffoldRenderer {
 				+ source
 				+ "markup/import.hx`: the imports of every module there, so a new file starts without import lines.\n"
 				+ "- `assets/theme.css`: the stylesheet.\n"
-				+ TESTS_AND_OUTPUT;
+				+ testsAndOutput("`wphx test --targets interp,php` runs them also as PHP.");
 		};
 		return "# "
 			+ ScaffoldIdentity.displayName(projectId)
