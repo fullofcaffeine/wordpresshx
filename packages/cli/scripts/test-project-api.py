@@ -10725,7 +10725,10 @@ $GLOBALS['wphx_max_depth'] = 0;
 $GLOBALS['wphx_page_requests'] = array();
 $GLOBALS['wphx_runtime_starts'] = $scenario !== 'no-runtime';
 $GLOBALS['wphx_throw_on'] = $scenario === 'throws' ? 3 : 0;
-$network = array('single' => array(), 'no-runtime' => array(), 'outside' => array(), 'network' => range(1, 201), 'throws' => range(1, 5));
+$network = array(
+    'single' => array(), 'no-runtime' => array(), 'outside' => array(), 'copy' => array(),
+    'network' => range(1, 201), 'throws' => range(1, 5), 'copy-on-site-2' => range(1, 3), 'part' => range(1, 3),
+);
 $GLOBALS['wphx_sites'] = $network[$scenario];
 $log = tempnam(sys_get_temp_dir(), 'wphx-uninstall-log');
 ini_set('error_log', $log);
@@ -10757,6 +10760,25 @@ function restore_current_blog(): bool
     $GLOBALS['wphx_site'] = 1;
     $GLOBALS['wphx_depth']--;
     return true;
+}
+
+function plugin_basename(string $file): string
+{
+    return $GLOBALS['scenario'] === 'part' ? 'probe-plugin/includes/part' : 'probe-plugin';
+}
+
+/** @return array<string, array<string, string>> */
+function get_plugins(): array
+{
+    return array('akismet/akismet.php' => array(), 'probe-plugin/probe-plugin.php' => array(), 'probe-plugin-1/probe-plugin.php' => array(), 'hello.php' => array());
+}
+
+/** Every plugin is active on every site, but the copy only as the scenario says. */
+function is_plugin_active(string $plugin): bool
+{
+    return $plugin !== 'probe-plugin-1/probe-plugin.php'
+        || $GLOBALS['scenario'] === 'copy'
+        || ($GLOBALS['scenario'] === 'copy-on-site-2' && $GLOBALS['wphx_site'] === 2);
 }
 
 function delete_option(string $option): bool
@@ -10879,6 +10901,39 @@ UNINSTALL_BEHAVIOR: dict[tuple[int, str], dict[str, object]] = {
         "exception": None,
         "log": NO_RUNTIME_LOG,
     },
+    # Another copy of the plugin is active: its data stays, and its code, which is loaded, is not loaded again.
+    (0, "copy"): {
+        "visited": [],
+        "events": [],
+        "pageRequests": [],
+        "maxDepth": 0,
+        "depthAfter": 0,
+        "bridgeLoaded": False,
+        "exception": None,
+        "log": "",
+    },
+    # Another copy is active on site 2 only: that site keeps its data.
+    (0, "copy-on-site-2"): {
+        "visited": [1, 2, 3],
+        "events": ["runtime", *site_events(1, True), "switch 2", "restore", *site_events(3, True)],
+        "pageRequests": [site_page(0), site_page(100)],
+        "maxDepth": 1,
+        "depthAfter": 0,
+        "bridgeLoaded": True,
+        "exception": None,
+        "log": "",
+    },
+    # The plugin is a part of a plugin whose main file has the same name: that plugin is not another copy.
+    (0, "part"): {
+        "visited": [1, 2, 3],
+        "events": ["runtime", *site_events(1, True), *site_events(2, True), *site_events(3, True)],
+        "pageRequests": [site_page(0), site_page(100)],
+        "maxDepth": 1,
+        "depthAfter": 0,
+        "bridgeLoaded": True,
+        "exception": None,
+        "log": "",
+    },
     # Included outside uninstall_plugin(): nothing happens.
     (0, "outside"): {
         "visited": [],
@@ -10894,6 +10949,16 @@ UNINSTALL_BEHAVIOR: dict[tuple[int, str], dict[str, object]] = {
     (1, "single"): {
         "visited": [],
         "events": ["delete probe_plugin_footer@1", "delete probe_plugin_show_time@1"],
+        "pageRequests": [],
+        "maxDepth": 0,
+        "depthAfter": 0,
+        "bridgeLoaded": False,
+        "exception": None,
+        "log": "",
+    },
+    (1, "copy"): {
+        "visited": [],
+        "events": [],
         "pageRequests": [],
         "maxDepth": 0,
         "depthAfter": 0,

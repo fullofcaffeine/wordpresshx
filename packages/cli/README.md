@@ -8473,6 +8473,14 @@ deletes every option of the plugin's settings with `delete_option`:
   The file reads the site IDs of all networks 100 at a time, switches to each
   site, cleans up, and switches back with `restore_current_blog()`, also when
   a callback throws.
+- **Not the data of another active copy.** A site can hold the plugin twice,
+  for example after an upload of a ZIP whose folder has another name.
+  WordPress activates only one of the two, and both have the same options. So
+  the file first looks for an installed plugin with the same main file name in
+  another folder. Where that copy is active, deleting the unused one deletes
+  no option and does not run `onUninstall`. On a network this holds for each
+  site by itself, but when the copy is active on the main site or for the
+  whole network, every site keeps its data.
 - **Not as one transaction.** An exception from `onUninstall` on site 2 of 3
   stops the uninstall: site 1 is clean, sites 2 and 3 keep their data, the
   current site is restored, and WordPress keeps the plugin's files and shows
@@ -8558,15 +8566,18 @@ source ([`WPHX7005`](#wphx7005)).
 compile errors, and the generated `uninstall.php` against a hand-written copy
 and recording stand-ins for WordPress: one site, a network of 201 sites
 (three pages of site IDs), a callback that throws on the third site, a site
-where the runtime cannot start, and a plugin that keeps its data.
+where the runtime cannot start, a plugin that keeps its data, and another
+copy that is active on every site or on one.
 `scripts/lifecycle/test-wordpress.sh` builds a probe plugin and checks it in
 WordPress 7.0: activation and deactivation run once each with what WordPress
 passes and the stored settings; deleting the plugin removes its settings
 options and, through `onUninstall`, its own option, and keeps an option of a
 plugin with the same prefix and the site title; on a site whose charset is
 not UTF-8 the options are deleted and the callback is skipped with its log
-lines; and on a subdirectory network of three sites, network activation runs
-once on the main site and deleting the plugin cleans every site in order.
+lines; deleting an unused copy keeps everything that the active plugin
+stored; and on a subdirectory network of three sites, network activation runs
+once on the main site, deleting an unused copy keeps the data of the one site
+where the plugin is active, and deleting the plugin cleans every site in order.
 `scripts/examples/test-first-vertical.sh` checks that deleting Recipe Cards
 removes its two options and keeps the other plugin's.
 
