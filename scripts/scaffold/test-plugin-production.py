@@ -24,6 +24,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from pathlib import Path
 from typing import Callable, NamedTuple, Sequence, TypeVar
 
@@ -614,6 +615,52 @@ def expect_command_no_write(
     assert diagnostic["payload"]["diagnostic"]["code"] == code
     assert snapshot(project) == before
     runtime.no_write += 1
+
+
+def check_plugin_readme(runtime: Runtime, project: Path) -> None:
+    """Only the author's readme at an asset root belongs in the plugin and ZIP."""
+    readme = project / "assets/readme.txt"
+    unrelated = readme.with_name("notes.txt")
+    plugin = project / "build/wordpress/typed-news"
+    archive = project / "dist/typed-news.zip"
+    assert not (plugin / "readme.txt").exists()
+    data = "=== Typed News ===\r\n\r\nLe résumé du jour.\r\n".encode("utf-8")
+    readme.write_bytes(data)
+    unrelated.write_text("Private notes")
+    runtime.command(project, "build")
+    assert readme.read_bytes() == (plugin / "readme.txt").read_bytes() == data
+    assert " * Update URI: false" in (plugin / "typed-news.php").read_text()
+    assert not (plugin / "notes.txt").exists()
+    with zipfile.ZipFile(archive) as package:
+        assert package.read("typed-news/readme.txt") == data
+        assert "typed-news/notes.txt" not in package.namelist()
+    manifest = json.loads((project / "build/wordpress/_GeneratedFiles.json").read_text())
+    entry = next(file for file in manifest["files"] if file["path"] == "build/wordpress/typed-news/readme.txt")
+    assert entry["sourceSpans"][0]["path"] == "assets/readme.txt"
+    assert entry["sourceSpans"][0]["sourceSha256"] == hashlib.sha256(data).hexdigest()
+    assert "wphx.plugin-php-quality" not in entry["validatorIds"]
+
+    config_path = project / "wordpress-hx.json"
+    original_config = config_path.read_bytes()
+    config = json.loads(original_config)
+    config["paths"]["assetRoots"].append("extra")
+    config_path.write_text(json.dumps(config))
+    second = project / "extra/readme.txt"
+    second.parent.mkdir()
+    second.write_bytes(data)
+    expect_command_no_write(runtime, project, "build", 5, "WPHX3301")
+    config_path.write_bytes(original_config)
+    second.unlink()
+    second.parent.rmdir()
+
+    readme.write_bytes(b"\xff")
+    expect_command_no_write(runtime, project, "build", 5, "WPHX3301")
+    readme.unlink()
+    unrelated.unlink()
+    runtime.command(project, "build")
+    assert not (plugin / "readme.txt").exists()
+    with zipfile.ZipFile(archive) as package:
+        assert "typed-news/readme.txt" not in package.namelist()
 
 
 def php_quality_policy_sha256(runtime: Runtime) -> str:
@@ -2829,6 +2876,8 @@ def run(runtime_root: Path) -> dict[str, object]:
         )
         assert mode_repair_ownership["payload"]["reason"] == "no-op"
         assert_public_plugin_permissions(plugin)
+
+        check_plugin_readme(runtime, first)
 
         custom_source = source.replace(
             "WordPress.plugin();",

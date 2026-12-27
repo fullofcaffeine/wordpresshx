@@ -90,7 +90,8 @@ through.
 
 `--current-wordpress <wphx.js>` runs steps 0 to 5 on the current WordPress
 release (the wordpressCurrentPhp84 image) in place of 7.0, with the same ZIP
-and the same expected values, and leaves out step 6.
+and the same expected values, and leaves out step 6. It also runs Plugin
+Check on the private build and on a second build for the plugin directory.
 
 Every expected status, JSON body and HTML fragment is written by hand from the
 example's source and WordPress 7.0 behavior, named next to each value.
@@ -1660,7 +1661,56 @@ def check_floor_controls(site: Site, visitor: Session, admin: Session, package: 
     return ["php8-syntax", "notice", "stray-output", "without-protections"]
 
 
-def run(build: Callable[[Path], dict[str, object]], current: bool = False) -> dict[str, object]:
+PLUGIN_CHECK_VERSION = "2.2.0"
+PLUGIN_CHECK_SHA256 = "c9d26a644c4be2f7eb6223e837b2b38a9780a7873e7db30f49507412d541243b"
+
+
+def install_plugin_check(site: Site, scratch: Path) -> None:
+    """Run the pinned WP-CLI phar inside the same WordPress container that installed Recipe Cards."""
+    archive = scratch / "plugin-check.zip"
+    url = f"https://downloads.wordpress.org/plugin/plugin-check.{PLUGIN_CHECK_VERSION}.zip"
+    subprocess.run(["bash", str(ROOT / "scripts/ci/fetch.sh"), "curl", "--fail", "--silent", "--show-error", "--location", url, "-o", str(archive)], check=True)
+    require(hashlib.sha256(archive.read_bytes()).hexdigest() == PLUGIN_CHECK_SHA256, "Plugin Check ZIP differs from the pinned release")
+    with zipfile.ZipFile(archive) as package:
+        require(all(name.startswith("plugin-check/") and ".." not in Path(name).parts for name in package.namelist()), "unexpected Plugin Check archive path")
+        package.extractall(scratch)
+    site.copy(scratch / "plugin-check", "/var/www/html/wp-content/plugins/plugin-check")
+    phar = scratch / "wp-cli.phar"
+    with phar.open("wb") as output:
+        subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "cat", wp_i18n.WP_CLI_IMAGE, "/usr/local/bin/wp"], check=True, stdout=output)
+    site.copy(phar, "/opt/wordpresshx/wp-cli.phar")
+    site.run("exec", "--no-TTY", "--user", "www-data", SERVICE, "php", "/opt/wordpresshx/wp-cli.phar", "plugin", "activate", "plugin-check")
+
+
+def plugin_errors(site: Site) -> list[str]:
+    """Plugin Check 2.2.0 exits zero even on findings. A clean result has a success line instead of JSON."""
+    output = site.run(
+        "exec", "--no-TTY", "--user", "www-data", SERVICE, "php", "/opt/wordpresshx/wp-cli.phar", "plugin", "check", SLUG,
+        "--require=/var/www/html/wp-content/plugins/plugin-check/cli.php", "--ignore-warnings", "--format=strict-json", "--no-color",
+    ).strip()
+    if output == "Success: Checks complete. No errors found.":
+        return []
+    findings = json.loads(output)
+    require(isinstance(findings, list) and findings and all(row["type"] == "ERROR" for row in findings), f"unexpected Plugin Check output: {output}")
+    return sorted(row["code"] for row in findings)
+
+
+def check_directory_plugin(site: Site, scratch: Path, cli: Path, private: Path) -> dict[str, object]:
+    """Compare two installed ZIPs on the current WordPress release. Never publish either plugin."""
+    tested = ".".join(site.wordpress_version.split(".")[:2])
+    package = first_vertical_build.build_directory_plugin(cli, scratch / "directory", tested)
+    install_plugin_check(site, scratch)
+    install_and_activate(site, private)
+    control = plugin_errors(site)
+    require(control == ["no_plugin_readme", "plugin_updater_detected"], f"unexpected private plugin findings: {control!r}")
+    site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "remove", PLUGIN, user="www-data")
+    install_and_activate(site, package)
+    errors = plugin_errors(site)
+    require(not errors, f"Plugin Check errors in the directory ZIP: {errors!r}")
+    return {"version": PLUGIN_CHECK_VERSION, "privateErrors": control, "directoryErrors": errors}
+
+
+def run(cli: Path, current: bool = False) -> dict[str, object]:
     started = time.monotonic()
     seconds: dict[str, int] = {}
 
@@ -1669,7 +1719,7 @@ def run(build: Callable[[Path], dict[str, object]], current: bool = False) -> di
 
     with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-wp-") as raw:
         scratch = Path(raw)
-        built = build(scratch)
+        built = build_projects(cli, scratch)
         # The ZIP that the site below installs holds no secret.
         subprocess.run([sys.executable, str(ROOT / "scripts/security/scan-built-zips.py"), str(built["package"])], check=True)
         lap("build")
@@ -1696,6 +1746,10 @@ def run(build: Callable[[Path], dict[str, object]], current: bool = False) -> di
             lap("namespace")
             clients[rest_client.SLUG] = check_write_client(site, built["clientProject"], visitor, admin)
             lap("writeClient")
+            directory = {}
+            if current:
+                directory = {"pluginCheck": check_directory_plugin(site, scratch, cli, built["package"])}
+                lap("pluginCheck")
         finally:
             site.down()
         php_floor = {}
@@ -1719,6 +1773,7 @@ def run(build: Callable[[Path], dict[str, object]], current: bool = False) -> di
         "namespaceVariant": namespace,
         "restClients": clients,
         **php_floor,
+        **directory,
         "wordpress": site.wordpress_version,
         "seconds": {**seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
@@ -1738,10 +1793,10 @@ def build_projects(cli: Path, scratch: Path) -> dict[str, object]:
 def main() -> None:
     if len(sys.argv) == 2:
         cli = Path(sys.argv[1])
-        result = run(lambda scratch: build_projects(cli, scratch))
+        result = run(cli)
     elif len(sys.argv) == 3 and sys.argv[1] == "--current-wordpress":
         cli = Path(sys.argv[2])
-        result = run(lambda scratch: build_projects(cli, scratch), current=True)
+        result = run(cli, current=True)
     elif len(sys.argv) == 3 and sys.argv[1] == "--php-floor":
         with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-floor-") as raw:
             result = check_php_floor(Path(sys.argv[2]).resolve(), Path(raw))

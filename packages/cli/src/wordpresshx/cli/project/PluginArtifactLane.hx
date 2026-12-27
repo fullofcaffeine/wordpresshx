@@ -15,6 +15,9 @@ enum abstract PluginArtifactLane(String) {
 	/** The licenses of the projects whose code is in the plugin or theme (LicenseNotices). */
 	final Notices = "license-notices";
 
+	/** An author's WordPress.org readme, copied verbatim from an asset root. */
+	final PluginReadme = "plugin-readme";
+
 	/** A theme file that WordPress loads from the theme folder: `style.css`, a template, `functions.php`, or the template reader. */
 	final ThemeNative = "theme-native";
 
@@ -44,7 +47,7 @@ enum abstract PluginArtifactLane(String) {
 	**/
 	public function inQualityGate():Bool {
 		return switch (abstract) {
-			case BlockAsset | Notices | ThemeAsset | ThemeExternal: false;
+			case BlockAsset | Notices | PluginReadme | ThemeAsset | ThemeExternal: false;
 			case _: true;
 		};
 	}

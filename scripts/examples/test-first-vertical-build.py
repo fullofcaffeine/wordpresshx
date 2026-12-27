@@ -35,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from importlib import import_module
 from pathlib import Path
 
@@ -421,6 +422,49 @@ def check_editor_configuration(project: Path) -> None:
 # A block in another namespace than the plugin slug, as a plugin may name its
 # blocks; block.json must still name the slug as its textdomain.
 VARIANT_BLOCK = "acme-kitchen/card"
+
+
+def build_directory_plugin(cli: Path, scratch: Path, tested: str) -> Path:
+    """Use the directory URL only in a disposable copy of this privately distributed example."""
+    runtime = plugin_production.Runtime(cli.parent, plugin_production.exact_environment(), cli.name)
+    project = copy_source(scratch)
+    site = project / "src/recipe/cards/Site.hx"
+    source = site.read_text()
+    marker = "WordPress.plugin({"
+    assert source.count(marker) == 1
+    site.write_text(source.replace(marker, marker + '\n\t\tupdateUri: "https://wordpress.org/plugins/recipe-cards/",'))
+    readme = project / "assets/readme.txt"
+    readme.write_text(f"""=== Recipe Cards ===
+Contributors: example
+Tags: recipes, food
+Requires at least: 7.0
+Tested up to: {tested}
+Requires PHP: 7.4
+Stable tag: 0.0.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Publish recipes and show cards and lists of them in posts.
+
+== Description ==
+
+Write a recipe with its servings and cooking time. Insert the Recipe Card
+block in a post to show that recipe, or use Latest Recipes to show a list.
+
+== Installation ==
+
+Upload the plugin ZIP in the Plugins screen and activate Recipe Cards.
+
+== Changelog ==
+
+= 0.0.0 =
+* First example build.
+""", encoding="utf-8")
+    runtime.command(project, "build")
+    package = project / "dist" / f"{SLUG}.zip"
+    with zipfile.ZipFile(package) as archive:
+        assert archive.read(f"{SLUG}/readme.txt") == readme.read_bytes()
+    return package
 
 
 def build_namespace_variant(cli: Path, scratch: Path) -> Path:

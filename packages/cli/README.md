@@ -11086,7 +11086,9 @@ folder name. It holds exactly the files of the published plugin folder:
   one, and `editor/editor.js` with `editor/editor.asset.php`, the one editor
   script of all the plugin's blocks, when the plugin declares blocks;
 - `editor/extensions.js` for editor entries and `view/view.js` for view
-  scripts, each with its asset file, when the plugin declares them; and
+  scripts, each with its asset file, when the plugin declares them;
+- [`readme.txt`](#preparing-a-plugin-for-wordpressorg) if you supply one in an
+  asset root, and
 - `third-party-licenses.txt`: the license that your declaration names, and the
   license text of each project whose code is in the plugin. WordPressHx is
   always there (GPL-2.0-or-later), because `wphx` writes a part of the PHP. A
@@ -11132,6 +11134,8 @@ that anyone can read:
   out, except the `translators:` comments of `tr` and `trn`;
 - the stylesheets that `style` and `stylesheet` name, and the templates that
   `Templates.external` names, whole, with their comments.
+- For plugins, the entire `readme.txt` directly inside an asset root. Keep
+  private notes under another name.
 
 Nothing else in an asset root or source folder is copied: an `.env`, a key file
 or a stylesheet that no declaration names stays out. `wphx build` does not look
@@ -11254,10 +11258,31 @@ routes, a block, and a settings page, and for one with a markup package. CI
 installs only the REST plugin's ZIP in WordPress; the block and markup lanes
 install the plugin folder, whose files the ZIP matches byte for byte.
 
-Limits: there is no SBOM, checksum file or signed provenance; there is no
-`readme.txt`, so
-the ZIP suits upload but not the WordPress.org plugin directory; and installing
-a new version over an installed one is not tested.
+The ZIP has no SBOM, checksum file or signed provenance.
+
+### Preparing a plugin for WordPress.org
+
+Write [the plugin readme](https://developer.wordpress.org/plugins/wordpress-org/how-your-readme-txt-works/)
+in `assets/readme.txt`. Use UTF-8 and the exact lowercase filename.
+If you changed `paths.assetRoots` in `wordpress-hx.json`, place the file
+directly inside one of those folders. Two matching files make the build
+stop. A readme in a subfolder stays out.
+
+For a directory submission, set `updateUri` to the plugin's own WordPress.org
+page. For example, a project with the slug `typed-news` would use
+
+```haxe
+WordPress.plugin({updateUri: "https://wordpress.org/plugins/typed-news/"});
+```
+
+Run `wphx build`. The plugin folder and `dist/typed-news.zip` both contain
+`typed-news/readme.txt` with the original bytes. Removing the source removes
+the copy on the next build. Check the finished ZIP with Plugin Check before
+submission. wphx does not check the readme's contents or submit the plugin.
+
+For a private plugin, keep the default `Update URI: false` to protect it from
+[updates for another plugin with the same slug](https://make.wordpress.org/core/2021/06/29/introducing-update-uri-plugin-header-in-wordpress-5-8/).
+Adding a readme leaves that default alone.
 
 ### What WordPress.org's Plugin Check says
 
@@ -11277,11 +11302,11 @@ generated PHP follows the rules that it checks:
   To preserve the values that callers catch, wphx adds a `phpcs:ignore`
   comment for that rule on the affected `throw` statements in `php.Boot` only.
 
-Plugin Check 2.2.0 reports two errors for Recipe Cards, and both are about what
-a project decides: `Update URI: false` (see below) and the missing
-`readme.txt`. It also gives warnings, which do not stop a plugin: for the error
-log, for Haxe's own `Boot` class (its error handling, which the plugin switches
-off) and for database queries that can be slow.
+The current WordPress test runs Plugin Check 2.2.0 on two installed builds of
+Recipe Cards. The private example must report exactly two errors, one for
+`Update URI: false` and one for the missing readme. A temporary copy with the
+directory URL and a readme must have zero errors. Warnings are allowed.
+This check cannot predict whether the directory will accept a submission.
 
 ### Updates and the Update URI header
 

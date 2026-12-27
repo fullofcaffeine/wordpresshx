@@ -12,7 +12,7 @@ class PluginEmittedFile {
 	public final sha256:String;
 
 	/**
-		For a copy of an author's file (`ThemeExternal`), that file's path from
+		For a copy of an author's file (plugin readme or external template), that file's path from
 		the project root, which the ownership manifest names as the copy's
 		source; null for a file that wphx generates.
 	**/
@@ -40,6 +40,7 @@ class PluginEmittedFile {
 			case PrivateManifest: "wordpress.plugin.private-runtime-manifest.json";
 			case BlockAsset: "wordpress.plugin.block-asset." + role;
 			case Notices: "wordpress." + role;
+			case PluginReadme: "wordpress.plugin.author-file-copy.readme";
 			case ThemeNative: "wordpress.theme.native." + role;
 			case ThemeMarkup: "wordpress.theme.public-markup.php";
 			case ThemeAsset: "wordpress.theme.asset." + role;

@@ -247,8 +247,11 @@ describes each step.
   text are checked on PHP 8.4 only, and PHP 8.0 to 8.3 not at all.
 - `wphx trace` shows the Haxe line of an error in the browser or in PHP, but
   this check does not run it.
-- The ZIP has no `readme.txt`, so it suits upload but not the WordPress.org
-  plugin directory.
+- The example builds a private ZIP with `Update URI: false` and no directory
+  readme. The current WordPress check builds a second ZIP from a temporary
+  copy with [a readme and directory URL](../../packages/cli/README.md#preparing-a-plugin-for-wordpressorg).
+  It runs Plugin Check 2.2.0 on both installed ZIPs and requires the second
+  to have no errors. Warnings are allowed. Neither ZIP is submitted.
 - An editor sidebar and a data store are not part of this plugin. The examples
   [Editor sidebar](../editor-sidebar/README.md) and
   [Todo data-store lab](../todo-data-store-lab/README.md) show them.

@@ -82,12 +82,44 @@ class PluginEmitter {
 				.concat(markup == null ? [] : markup.files);
 			privateRuntime == null ? adapter : adapter.concat(privateRuntime.files);
 		};
+		final readme = pluginReadme(context);
+		if (readme != null) {
+			files.push(readme);
+		}
 		return {
 			files: files,
 			privateRuntime: privateRuntime,
 			markup: markup,
 			blocks: blocks.copy()
 		};
+	}
+
+	/**
+		Use the exact spelling from input discovery even on case-insensitive
+		disks. Only a top-level readme of a declared asset root is public.
+	**/
+	static function pluginReadme(context:ProjectContext):Null<PluginEmittedFile> {
+		final candidates = [for (root in context.bootstrap.assetRoots) root + "/readme.txt"];
+		var source:Null<String> = null;
+		for (file in ProjectContract.array(context.effectiveInputs, "files", "effective inputs")) {
+			final path = ProjectContract.string(file, "path", "effective input");
+			if (candidates.contains(path)) {
+				if (source != null) {
+					throw new CliFailure("WPHX3301", "both " + source + " and " + path + " would be the plugin readme", 5, "php-emission", path,
+						["Keep readme.txt in only one asset root."]);
+				}
+				source = path;
+			}
+		}
+		if (source == null) {
+			return null;
+		}
+		final bytes = ProjectFiles.read(context.bootstrap.root, source, "plugin readme", "php-emission");
+		final text = bytes.toString("utf8");
+		if (Buffer.compareBuffers(bytes, Buffer.from(text, "utf8")) != 0) {
+			throw new CliFailure("WPHX3301", "plugin readme " + source + " is not UTF-8 text", 5, "php-emission", source, ["Save the readme as UTF-8."]);
+		}
+		return new PluginEmittedFile(PluginReadme, "readme", "readme.txt", text, source);
 	}
 
 	/**
@@ -484,7 +516,11 @@ class PluginEmitter {
 			}
 			paths.set(file.relativePath, true);
 			// The editor build validated the official bundle and asset file; only their paths are checked here.
-			if (file.lane != BlockAsset && file.lane != Notices) {
+			if (file.lane == PluginReadme) {
+				if (file.relativePath != "readme.txt" || file.authorSource == null) {
+					invalid("a plugin readme must be a copy of the author's readme.txt");
+				}
+			} else if (file.lane != BlockAsset && file.lane != Notices) {
 				if (StringTools.endsWith(file.relativePath, ".php")) {
 					if (!StringTools.startsWith(file.bytes.toString("utf8"), "<?php\n")) {
 						invalid("generated plugin file is not ordinary PHP: " + file.relativePath);
@@ -510,8 +546,13 @@ class PluginEmitter {
 		if (countLane(files, Notices) != 1) {
 			invalid("a plugin must contain exactly one license file");
 		}
-		if (runtime == null && files.length != expected.length + actualBlockFiles.length + actualMarkupFiles.length + 1) {
-			invalid("plugin without private behavior must contain only its public PHP, block files and license file");
+		if (runtime == null
+			&& files.length != expected.length
+				+ actualBlockFiles.length
+				+ actualMarkupFiles.length
+				+ countLane(files, PluginReadme)
+				+ 1) {
+			invalid("plugin without private behavior can contain only public PHP, block files, a license file and an optional readme");
 		}
 		if (runtime != null
 			&& (countLane(files, PrivateClassmap) != 1
