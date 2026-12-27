@@ -1189,13 +1189,25 @@ def run_playwright(site: Site, scratch: Path, script: str, name: str, arguments:
     return evidence
 
 
+def sdk_names() -> list[tuple[str, str]]:
+    """Each name that the SDK's Haxe imports from a package of WordPress, such as ("block-editor", "InnerBlocks")."""
+    names = {
+        match
+        for folder in ("packages/gutenberg/src", "packages/cli/project-api")
+        for path in (ROOT / folder).rglob("*.hx")
+        for match in re.findall(r"""@:jsRequire\(["']@wordpress/([a-z0-9-]+)["'], ["'](\w+)["']""", path.read_text(encoding="utf-8"))
+    }
+    require(len(names) >= 30, f"the search found only {sorted(names)}")
+    return sorted(names)
+
+
 def run_editor(site: Site, scratch: Path) -> dict[str, object]:
     # SCRIPT_DEBUG makes WordPress load React's development build, which
     # reports React's warnings; the script fails on any of them.
     _, on = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "on")
     require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
     try:
-        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", [])
+        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", [json.dumps(sdk_names())])
     finally:
         site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "off")
 
