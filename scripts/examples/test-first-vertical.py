@@ -43,7 +43,15 @@ repository's pinned images and, in order:
    page in German, with `<b>` and `&` of the translations shown as text and
    no `_doing_it_wrong` report (first-vertical-observer.php records them),
    so no translation loaded too early;
-4. deactivates and deletes the plugin as the Plugins screen does, and checks
+4. uploads the next version, 0.1.0, over the active plugin with the upload
+   screen's own form and its link "Replace current with uploaded"
+   (test-first-vertical-build.build_next_version: a field and a setting more,
+   a block less), and then the old version over that one: the plugin stays
+   active, its folder holds exactly the files of the uploaded ZIP, and the
+   settings, a recipe, its card on a page and its route are as before; the new
+   field and setting have their defaults, and what the new version stored
+   stays when the old one is back;
+   then deactivates and deletes the plugin as the Plugins screen does, and checks
    that its files, its two settings options, its routes and its block output
    are gone, while the recipes, with their fields and courses, the text of an
    ingredient in a post, an option of a
@@ -78,6 +86,10 @@ through.
 
 `--php-floor <recipe-cards.zip>` runs step 6 alone on a ZIP that wphx built.
 
+`--current-wordpress <wphx.js>` runs steps 0 to 5 on the current WordPress
+release (the wordpressCurrentPhp84 image) in place of 7.0, with the same ZIP
+and the same expected values, and leaves out step 6.
+
 Every expected status, JSON body and HTML fragment is written by hand from the
 example's source and WordPress 7.0 behavior, named next to each value.
 """
@@ -85,6 +97,7 @@ example's source and WordPress 7.0 behavior, named next to each value.
 from __future__ import annotations
 
 import hashlib
+import html
 import http.client
 import json
 import os
@@ -108,6 +121,7 @@ first_vertical_build = import_module("test-first-vertical-build")
 rest_client = import_module("test-rest-client")
 
 COMPOSE_FILE = ROOT / "docker/wordpress/compose.yml"
+CURRENT_COMPOSE_FILE = ROOT / "docker/wordpress/compose.current.yml"
 PHP_FLOOR_COMPOSE_FILE = ROOT / "docker/wordpress/compose.php-floor.yml"
 # Where php-floor.Dockerfile makes PHP log every message.
 PHP_ERROR_LOG = "/var/log/wordpresshx-php-errors.log"
@@ -241,13 +255,17 @@ def require(condition: bool, message: str) -> None:
 
 
 class Site:
-    """A fresh WordPress 7.0/MariaDB site from the repository's pinned images, on PHP 8.4 or on the PHP floor, 7.4."""
+    """A fresh WordPress/MariaDB site from the repository's pinned images: WordPress 7.0 on PHP 8.4 or on the PHP floor, 7.4, or the current release."""
 
-    def __init__(self, php_floor: bool = False) -> None:
-        self.php_floor = php_floor
-        self.php_version = IMAGES["wordpressPhp74Apache" if php_floor else "wordpress70Php84"]["observedPhpVersion"]
+    def __init__(self, php_floor: bool = False, current: bool = False) -> None:
+        self.current = current
+        # The image with WordPress's files, and, on the PHP floor, the one whose PHP runs them.
+        wordpress = "wordpressCurrentPhp84" if current else "wordpress70Php84"
+        self.images = [wordpress, *(["wordpressPhp74Apache"] if php_floor else [])]
+        self.wordpress_version = IMAGES[wordpress]["expectedWordPressVersion"]
+        self.php_version = IMAGES[self.images[-1]]["observedPhpVersion"]
         self.project = f"wordpresshx-first-vertical-{os.getpid()}"
-        files = [COMPOSE_FILE, PHP_FLOOR_COMPOSE_FILE] if php_floor else [COMPOSE_FILE]
+        files = [COMPOSE_FILE, *([PHP_FLOOR_COMPOSE_FILE] if php_floor else []), *([CURRENT_COMPOSE_FILE] if current else [])]
         self.compose = ["docker", "compose", "--project-name", self.project, *(part for file in files for part in ("--file", str(file))), "--profile", "mariadb"]
 
     def run(self, *arguments: str) -> str:
@@ -274,7 +292,7 @@ class Site:
     def start(self) -> None:
         subprocess.run([sys.executable, str(ROOT / "scripts/docker/check-image-lock.py")], check=True, stdout=sys.stderr)
         self.down()
-        for image in ("mariadb", "wordpress70Php84", *(["wordpressPhp74Apache"] if self.php_floor else [])):
+        for image in ("mariadb", *self.images):
             subprocess.run(["bash", str(ROOT / "scripts/ci/fetch.sh"), "docker", "pull", IMAGES[image]["reference"]], check=True, stdout=sys.stderr)
         subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/verify-distribution.py")], check=True, stdout=sys.stderr)
         subprocess.run([sys.executable, str(ROOT / "scripts/wordpress/start-containers.py"), *self.compose, "up", "--detach", "--wait", "--wait-timeout", "180", "mariadb", SERVICE], check=True, stdout=sys.stderr)
@@ -309,13 +327,21 @@ class Session:
         self.cookies: dict[str, str] = {}
         self.rest_nonce: str | None = None
 
-    def request(self, method: str, target: str, form: list[tuple[str, str]] | None = None, body: object = None, prints_notice: bool = False) -> tuple[int, str, str]:
+    def request(self, method: str, target: str, form: list[tuple[str, str]] | None = None, body: object = None, prints_notice: bool = False, upload: tuple[str, Path] | None = None) -> tuple[int, str, str]:
+        """Send a form, a JSON body, or a form with a file: `upload` is the name of its field and the file."""
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         headers = {"Host": HOST}
         if self.cookies:
             headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in self.cookies.items())
         data = None
-        if form is not None:
+        if upload is not None:
+            boundary = "wordpresshx-form-part"
+            field, file = upload
+            parts = [f'Content-Disposition: form-data; name="{name}"\r\n\r\n{value}'.encode() for name, value in form or []]
+            parts.append(f'Content-Disposition: form-data; name="{field}"; filename="{file.name}"\r\nContent-Type: application/zip\r\n\r\n'.encode() + file.read_bytes())
+            data = b"".join(f"--{boundary}\r\n".encode() + part + b"\r\n" for part in parts) + f"--{boundary}--\r\n".encode()
+            headers["Content-Type"] = f"multipart/form-data; boundary={boundary}"
+        elif form is not None:
             data = urllib.parse.urlencode(form)
             headers["Content-Type"] = "application/x-www-form-urlencoded"
         elif body is not None:
@@ -370,9 +396,14 @@ class Session:
             raise SystemExit(f"{method} {route} answered {status} with something other than JSON alone:\n{content[:2000]!r}") from None
 
 
-def install_and_activate(site: Site, package: Path) -> dict[str, object]:
+def package_files(package: Path) -> dict[str, str]:
+    """The SHA-256 of each file in the ZIP, by its path in the plugin's folder."""
     with zipfile.ZipFile(package) as archive:
-        files = {name.removeprefix(f"{SLUG}/"): hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist()}
+        return {name.removeprefix(f"{SLUG}/"): hashlib.sha256(archive.read(name)).hexdigest() for name in archive.namelist()}
+
+
+def install_and_activate(site: Site, package: Path) -> dict[str, object]:
+    files = package_files(package)
     site.copy(package, f"/opt/wordpresshx/{SLUG}.zip")
     html, installed = site.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/opt/wordpresshx/{SLUG}.zip", "ziparchive", user="www-data", prints_html=True)
     # Plugin_Upgrader::install_strings: the message the upload screen shows after a successful install.
@@ -766,7 +797,7 @@ def check_titles(admin: Session, visitor: Session, dessert: int) -> dict[str, ob
 
 def nonce(page: str) -> str:
     match = re.search(r'name="_wpnonce" value="([0-9a-f]+)"', page)
-    require(match is not None, "the settings page has no Settings API nonce field")
+    require(match is not None, "the form has no nonce field")
     return match.group(1)
 
 
@@ -1153,7 +1184,7 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
     _, on = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "on")
     require(on == {"scriptDebug": True}, f"unexpected SCRIPT_DEBUG change: {on!r}")
     try:
-        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", [])
+        return run_playwright(site, scratch, "first-vertical-playwright.mjs", "playwright", ["current-wordpress"] if site.current else [])
     finally:
         site.php("/opt/wordpresshx/first-vertical-wordpress.php", "script-debug", "off")
 
@@ -1161,6 +1192,103 @@ def run_editor(site: Site, scratch: Path) -> dict[str, object]:
 # An option of a plugin whose slug extends recipe-cards: it has the plugin's
 # option prefix, recipe_cards_, but the plugin does not own it.
 DECOY_OPTION = ("recipe_cards_pro_license", "pro-license-key")
+
+
+def replace_plugin(site: Site, admin: Session, package: Path, comparison: str, notice: str, outcome: str) -> None:
+    """Upload a ZIP of the installed plugin as its owner does: Upload Plugin, then "Replace current with uploaded".
+
+    The expected texts are of WordPress 7.0's Plugin_Installer_Skin::do_overwrite and Plugin_Upgrader::install_strings.
+    """
+    status, _, page = admin.request("GET", "/wp-admin/plugin-install.php?tab=upload")
+    form = re.search(r'<form[^>]* class="wp-upload-form".*?</form>', page, re.S)
+    require(status == 200 and form is not None, f"no upload form: {status}")
+    status, _, page = admin.request(
+        "POST",
+        "/wp-admin/update.php?action=upload-plugin",
+        [("_wpnonce", nonce(form[0])), ("install-plugin-submit", "Install Now")],
+        upload=("pluginzip", package),
+    )
+    replace = re.search(r'<a class="button button-primary update-from-upload-overwrite" href="([^"]+)"', page)
+    require(
+        status == 200 and "This plugin is already installed." in page and comparison in page and notice in page and replace is not None,
+        f"WordPress does not offer to replace the plugin: {status} {page[-6000:]}",
+    )
+    status, _, page = admin.request("GET", "/wp-admin/" + html.unescape(replace[1]))
+    require(status == 200 and f"<p>{outcome}</p>" in page, f"WordPress did not replace the plugin: {status} {page[-6000:]}")
+    # The folder holds exactly the uploaded ZIP's files: none of the other version is left.
+    listed = site.run("exec", "--no-TTY", SERVICE, "sh", "-c", f"cd /var/www/html/wp-content/plugins/{SLUG} && find . -type f -exec sha256sum {{}} +")
+    installed = {path.removeprefix("./"): digest for digest, path in (line.split("  ", 1) for line in listed.splitlines())}
+    require(installed == package_files(package), f"the plugin's folder differs from the ZIP: {sorted(installed)}")
+
+
+def check_update(site: Site, visitor: Session, admin: Session, package: Path, following: Path, recipe: int, other: int) -> str:
+    """The next version over the active plugin, and the old one back: the site's data stays, and each version does its own work."""
+    site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", "/var/www/html/wp-content/mu-plugins")
+    site.copy(OFFLINE, "/var/www/html/wp-content/mu-plugins/wordpresshx-offline.php")
+    ingredient = "blocks/ingredient/block.json"
+    require(ingredient in package_files(package) and ingredient not in package_files(following), "the next version still has the ingredient block")
+    status, _, content = admin.request("GET", SETTINGS_PAGE)
+    require(status == 200, f"the settings page returned {status}")
+    save_settings(admin, nonce(content), [("recipe_cards_footer", "From our kitchen")])
+    status, post = admin.rest("POST", "/wp/v2/posts", {"title": "Card through an update", "status": "publish", "content": card_content(recipe)})
+    require(status == 201, f"creating the card post: {status} {post!r}")
+
+    def stored() -> list[object]:
+        helper = "/opt/wordpresshx/first-vertical-wordpress.php"
+        return [site.php(helper, "options", "active_plugins", *OPTIONS)[1], site.php(helper, "stored", str(recipe))[1]]
+
+    def fields(post_id: int) -> dict[str, object]:
+        status, answer = admin.rest("GET", f"/wp/v2/{POST_TYPE}/{post_id}")
+        require(status == 200, f"recipe {post_id} returned {status} {answer!r}")
+        return answer["meta"]
+
+    def require_working(when: str) -> None:
+        """The plugin is active with the site's data, and the card, a route and the settings page show it."""
+        require(stored() == before, f"{when}, the site stores {stored()!r}, not {before!r}")
+        require(card("From our kitchen", False) in public_page(visitor, post["link"]), f"{when}, the card differs")
+        answer = visitor.rest("GET", f"/recipe-cards/v1/recipes/{recipe}")
+        require(answer == (200, facts(recipe, DISH, recipe_link("lemon-pancakes"), 35, 2, True, "Dessert")), f"{when}, the route answers {answer!r}")
+
+    before = stored()
+    require(before[0]["recipe_cards_footer"] == "From our kitchen" and PLUGIN in before[0]["active_plugins"], f"unexpected options: {before!r}")
+    require_working("before the update")
+    old_fields = fields(other)
+    require("_recipe_cards_calories" not in old_fields, f"version 0.0.0 has calories: {old_fields!r}")
+
+    replace_plugin(
+        site,
+        admin,
+        following,
+        '<td class="name-label">Version</td><td>0.0.0</td><td>0.1.0</td>',
+        "You are updating a plugin.",
+        "Plugin updated successfully.",
+    )
+    require_working("after the update")
+    # The new field and the new setting have their defaults, and take a value.
+    require(fields(other) == {**old_fields, "_recipe_cards_calories": 0}, f"the recipe's fields after the update: {fields(other)!r}")
+    status, _ = admin.rest("POST", f"/wp/v2/{POST_TYPE}/{other}", {"meta": {"_recipe_cards_calories": 320}})
+    require(status == 200 and fields(other) == {**old_fields, "_recipe_cards_calories": 320}, f"setting the calories returned {status}")
+    status, _, content = admin.request("GET", SETTINGS_PAGE)
+    greeting = re.search(r'<input[^>]*name="recipe_cards_greeting"[^>]*>', content)
+    require(status == 200 and greeting is not None and 'value="Enjoy your meal"' in greeting[0], f"the new setting: {greeting}")
+
+    replace_plugin(
+        site,
+        admin,
+        package,
+        '<td class="name-label">Version</td><td>0.1.0</td><td class="warning">0.0.0</td>',
+        "You are uploading an older version of a current plugin.",
+        "Plugin downgraded successfully.",
+    )
+    require_working("after the old version came back")
+    require(fields(other) == old_fields, f"the recipe's fields in the old version: {fields(other)!r}")
+    status, _, content = admin.request("GET", SETTINGS_PAGE)
+    require(status == 200 and "recipe_cards_greeting" not in content, "the old version shows the new setting")
+    # What only the new version knows stays in the database, for the next update.
+    _, kept = site.php("/opt/wordpresshx/first-vertical-wordpress.php", "stored", str(other))
+    require(kept["meta"].get("_recipe_cards_calories") == ["320"], f"the calories are stored as {kept!r}")
+    save_settings(admin, nonce(content), [("recipe_cards_footer", DEFAULT_FOOTER), ("recipe_cards_show_time", "1")])
+    return "updated-and-back-with-settings-recipes-and-card-kept"
 
 
 def remove_and_check(site: Site, visitor: Session, admin: Session, recipe: int, card_link: str) -> str:
@@ -1367,8 +1495,8 @@ def prepare_site(site: Site) -> None:
     # health.php loads WordPress and reads PHP_VERSION and $wp_version.
     _, health = site.php("/opt/wordpresshx/health.php")
     require(
-        (health["phpVersion"], health["wordpressVersion"]) == (site.php_version, "7.0"),
-        f"the site is not WordPress 7.0 on PHP {site.php_version}: {health!r}",
+        (health["phpVersion"], health["wordpressVersion"]) == (site.php_version, site.wordpress_version),
+        f"the site is not WordPress {site.wordpress_version} on PHP {site.php_version}: {health!r}",
     )
     for helper in ("scripts/scaffold/plugin-zip-wordpress.php", "compiler/wordpress/runtime/activate-plugin.php", "scripts/examples/first-vertical-wordpress.php"):
         site.copy(ROOT / helper, "/opt/wordpresshx/" + Path(helper).name)
@@ -1498,7 +1626,7 @@ def check_floor_controls(site: Site, visitor: Session, admin: Session, package: 
     return ["php8-syntax", "notice", "stray-output", "without-protections"]
 
 
-def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
+def run(build: Callable[[Path], dict[str, object]], current: bool = False) -> dict[str, object]:
     started = time.monotonic()
     seconds: dict[str, int] = {}
 
@@ -1514,7 +1642,7 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
         extraction = check_extraction(built["package"], scratch)
         mo = make_german(scratch, extraction.pop("pot"))
         lap("extraction")
-        site = Site()
+        site = Site(current=current)
         try:
             prepare_site(site)
             lap("wordpressStart")
@@ -1526,6 +1654,8 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
             lap("editor")
             german = check_german(site, scratch, admin, visitor, mo, used["recipes"])
             lap("german")
+            update = check_update(site, visitor, admin, built["package"], built["nextVersion"], used["titles"]["recipe"], used["recipes"]["ids"]["published"]["hostile"])
+            lap("update")
             removal = remove_and_check(site, visitor, admin, used["titles"]["recipe"], editor["link"])
             lap("removal")
             namespace = check_namespace_variant(site, scratch, admin, built["namespaceVariant"], mo, used["titles"]["recipe"])
@@ -1534,8 +1664,10 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
             lap("writeClient")
         finally:
             site.down()
-        php_floor = check_php_floor(built["package"], scratch)
-        lap("phpFloor")
+        php_floor = {}
+        if not current:
+            php_floor = {"phpFloor": check_php_floor(built["package"], scratch)}
+            lap("phpFloor")
     return {
         "check": "wordpresshx-first-vertical-wordpress-v1",
         "build": built["summary"],
@@ -1548,33 +1680,39 @@ def run(build: Callable[[Path], dict[str, object]]) -> dict[str, object]:
         "editor": {name: editor[name] for name in ("recipe", "firstContent", "secondContent", "latestContent")},
         "extraction": extraction,
         "german": german,
+        "update": update,
         "removal": removal,
         "namespaceVariant": namespace,
         "restClients": clients,
-        "phpFloor": php_floor,
+        **php_floor,
+        "wordpress": site.wordpress_version,
         "seconds": {**seconds, "total": round(time.monotonic() - started)},
         "outcome": "passed",
     }
 
 
 def build_projects(cli: Path, scratch: Path) -> dict[str, object]:
-    """Build and check the three projects at the same time: each has its own folder."""
+    """Build and check the four projects at the same time: each has its own folder."""
     with ThreadPoolExecutor() as pool:
         recipe_cards = pool.submit(first_vertical_build.build, cli, scratch / "build")
         variant = pool.submit(first_vertical_build.build_namespace_variant, cli, scratch / "variant")
+        following = pool.submit(first_vertical_build.build_next_version, cli, scratch / "next")
         client = pool.submit(rest_client.build, cli, scratch / "client")
-        return {**recipe_cards.result(), "namespaceVariant": variant.result(), "clientProject": client.result()}
+        return {**recipe_cards.result(), "namespaceVariant": variant.result(), "nextVersion": following.result(), "clientProject": client.result()}
 
 
 def main() -> None:
     if len(sys.argv) == 2:
         cli = Path(sys.argv[1])
         result = run(lambda scratch: build_projects(cli, scratch))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--current-wordpress":
+        cli = Path(sys.argv[2])
+        result = run(lambda scratch: build_projects(cli, scratch), current=True)
     elif len(sys.argv) == 3 and sys.argv[1] == "--php-floor":
         with tempfile.TemporaryDirectory(prefix="wordpresshx-first-vertical-floor-") as raw:
             result = check_php_floor(Path(sys.argv[2]).resolve(), Path(raw))
     else:
-        raise SystemExit("usage: test-first-vertical.py <packages/cli/build/wphx.js> | --php-floor <recipe-cards.zip>")
+        raise SystemExit("usage: test-first-vertical.py [--current-wordpress] <packages/cli/build/wphx.js> | --php-floor <recipe-cards.zip>")
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
 
 

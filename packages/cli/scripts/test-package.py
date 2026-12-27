@@ -41,6 +41,7 @@ It needs the network, and about 1 GB of disk space while it runs.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil

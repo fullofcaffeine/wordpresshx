@@ -97,10 +97,6 @@ async function openEditor(path) {
     blockName,
     { timeout: 60_000 },
   );
-  // The first visit opens the editor's welcome guide, which would cover the canvas.
-  await page.evaluate(() =>
-    window.wp.data.dispatch("core/preferences").set("core/edit-post", "welcomeGuide", false),
-  );
 }
 
 async function saveAndRead(id) {
