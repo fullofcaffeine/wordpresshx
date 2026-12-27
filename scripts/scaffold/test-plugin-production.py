@@ -648,14 +648,20 @@ def check_plugin_readme(runtime: Runtime, project: Path) -> None:
     config_path.write_text(json.dumps(config))
     second = project / "extra/readme.txt"
     second.parent.mkdir()
+    runtime.invoke(["lock", "--project", str(project)])
+    # Refresh the IDE class path for the new asset root before measuring writes.
+    runtime.command(project, "build")
     second.write_bytes(data)
     expect_command_no_write(runtime, project, "build", 5, "WPHX3301")
     config_path.write_bytes(original_config)
     second.unlink()
     second.parent.rmdir()
+    runtime.invoke(["lock", "--project", str(project)])
+    runtime.command(project, "build")
 
-    readme.write_bytes(b"\xff")
-    expect_command_no_write(runtime, project, "build", 5, "WPHX3301")
+    for invalid in (b"\xff", b"", b"News\x00feed"):
+        readme.write_bytes(invalid)
+        expect_command_no_write(runtime, project, "build", 5, "WPHX3301")
     readme.unlink()
     unrelated.unlink()
     runtime.command(project, "build")

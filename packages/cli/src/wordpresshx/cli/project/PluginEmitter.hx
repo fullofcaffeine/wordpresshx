@@ -116,8 +116,9 @@ class PluginEmitter {
 		}
 		final bytes = ProjectFiles.read(context.bootstrap.root, source, "plugin readme", "php-emission");
 		final text = bytes.toString("utf8");
-		if (Buffer.compareBuffers(bytes, Buffer.from(text, "utf8")) != 0) {
-			throw new CliFailure("WPHX3301", "plugin readme " + source + " is not UTF-8 text", 5, "php-emission", source, ["Save the readme as UTF-8."]);
+		if (text.length == 0 || text.indexOf("\x00") >= 0 || Buffer.compareBuffers(bytes, Buffer.from(text, "utf8")) != 0) {
+			throw new CliFailure("WPHX3301", "plugin readme " + source + " must be nonempty UTF-8 text without NUL bytes", 5, "php-emission", source,
+				["Save the readme as UTF-8 text or remove it."]);
 		}
 		return new PluginEmittedFile(PluginReadme, "readme", "readme.txt", text, source);
 	}

@@ -11263,7 +11263,8 @@ The ZIP has no SBOM, checksum file or signed provenance.
 ### Preparing a plugin for WordPress.org
 
 Write [the plugin readme](https://developer.wordpress.org/plugins/wordpress-org/how-your-readme-txt-works/)
-in `assets/readme.txt`. Use UTF-8 and the exact lowercase filename.
+in `assets/readme.txt`. Use the exact lowercase filename. The file must
+contain UTF-8 text, with no NUL bytes, and cannot be empty.
 If you changed `paths.assetRoots` in `wordpress-hx.json`, place the file
 directly inside one of those folders. Two matching files make the build
 stop. A readme in a subfolder stays out.
@@ -11278,7 +11279,7 @@ WordPress.plugin({updateUri: "https://wordpress.org/plugins/typed-news/"});
 Run `wphx build`. The plugin folder and `dist/typed-news.zip` both contain
 `typed-news/readme.txt` with the original bytes. Removing the source removes
 the copy on the next build. Check the finished ZIP with Plugin Check before
-submission. wphx does not check the readme's contents or submit the plugin.
+submission. wphx leaves readme header validation and submission to you.
 
 For a private plugin, keep the default `Update URI: false` to protect it from
 [updates for another plugin with the same slug](https://make.wordpress.org/core/2021/06/29/introducing-update-uri-plugin-header-in-wordpress-5-8/).
