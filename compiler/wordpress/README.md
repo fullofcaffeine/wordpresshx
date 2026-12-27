@@ -7,8 +7,11 @@ WordPress-specific public PHP artifacts. The dependency is one-way:
 compiler/reflaxe.php <- compiler/wordpress
 ```
 
-SDK-022 owns typed plugin headers, the root-file `ABSPATH` guard, deterministic
-autoload inclusion, and a stable namespaced bootstrap class. SDK-023 adds a
+SDK-022 owns typed plugin headers, deterministic autoload inclusion, and a
+stable namespaced bootstrap class. Both the plugin root and
+`includes/autoload.php` return before loading any files when WordPress has
+not defined `ABSPATH`. This includes plugins with only editor code and
+standard and must-use lifecycle plugins. SDK-023 adds a
 closed native-adapter plan for actions, filters, REST routes with explicit
 permission callbacks, dynamic block render callbacks, and stable PHP exports.
 The profile checks callback visibility, static shape, argument and return types,

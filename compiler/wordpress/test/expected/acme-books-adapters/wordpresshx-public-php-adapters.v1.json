@@ -148,8 +148,8 @@
       "declarations": [],
       "classification": "public-native",
       "path": "includes/autoload.php",
-      "sha256": "888a9acac1473d6fe7be2bb448cdd793211bdacae3680d9c9d418699ef24987d",
-      "bytes": 169
+      "sha256": "745e0d4c285f858e28fbaab2d5af849d2b206c38235d97af3d7b30cbbff3ea5a",
+      "bytes": 212
     },
     {
       "role": "registrations",
