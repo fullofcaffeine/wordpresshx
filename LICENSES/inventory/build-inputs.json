@@ -879,11 +879,11 @@
       ]
     },
     {
-      "id": "haxelib:reflaxe@4.0.0-beta#aa00d8613ce750b2",
+      "id": "haxelib:reflaxe@4.0.0-beta#008df0ec1b6e4b2f",
       "ecosystem": "haxelib",
       "name": "reflaxe",
       "version": "4.0.0-beta",
-      "resolution": "sha256:59755de1dfddb8cefab556b6a153eabbec899d69534715c4c8f584209ee7e2d0",
+      "resolution": "sha256:689b04399b215eb1277c2069b5489447b6974675e2cc82d1365298ccea919b4f",
       "declaredLicenses": [
         "MIT"
       ],

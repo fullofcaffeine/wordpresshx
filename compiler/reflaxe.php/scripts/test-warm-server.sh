@@ -81,6 +81,11 @@ PY
 cold_build "${temporary_root}/cold-edited"
 warm_build "${temporary_root}/warm"
 require_same "${temporary_root}/cold-edited" "${temporary_root}/warm" "warm request after an edit differs from a cold build"
+# A stale class can still run. Verify that the rebuilt entry point executes
+# the edited program, independently of how the PHP compiler lowers it.
+haxe -cp "${source_root}" -main semantics.Main --interp > "${temporary_root}/expected"
+php "${temporary_root}/warm/bootstrap.php" > "${temporary_root}/actual"
+cmp "${temporary_root}/expected" "${temporary_root}/actual"
 
 # A library enum abstract outside the source root: the server keeps its
 # module's filtered tree between requests, and its constants must read the
