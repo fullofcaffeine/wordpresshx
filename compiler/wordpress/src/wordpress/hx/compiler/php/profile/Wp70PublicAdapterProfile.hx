@@ -1,5 +1,6 @@
 package wordpress.hx.compiler.php.profile;
 
+import wordpress.hx.compiler.php.profile.Wp70PhpProfile.pluginAutoload;
 import reflaxe.php.ir.PhpArrayEntry;
 import reflaxe.php.ir.PhpClass;
 import reflaxe.php.ir.PhpClassKind;
@@ -40,11 +41,7 @@ class Wp70PublicAdapterProfile {
 		final adapterClass = new PhpClass(PhpClassKindClass, plan.className, plan.source, null, [], plan.properties, methods, plan.semanticNodeId);
 		final adapterFile = new PhpFile(plan.adapterPath, plan.plugin.namespace, true, [PhpClassDeclaration(adapterClass)]);
 		final registrationFile = new PhpFile(plan.registrationPath, null, true, [], registrationStatements(plan));
-		final autoloadFile = new PhpFile(plan.plugin.autoloadPath, null, true, [], [
-			includeRelative("/Bootstrap.php"),
-			includeRelative("/" + plan.className.value + ".php"),
-			includeRelative("/register-adapters.php")
-		]);
+		final autoloadFile = pluginAutoload(plan.plugin.autoloadPath, ["Bootstrap.php", plan.className.value + ".php", "register-adapters.php"]);
 
 		return new WordPressPublicAdapterArtifact(plan, [
 			new WordPressPublicAdapterFile("plugin-root", base.file(plan.plugin.rootPath).rendered),
@@ -53,10 +50,6 @@ class Wp70PublicAdapterProfile {
 			new WordPressPublicAdapterFile("adapter-class", printer.print(adapterFile)),
 			new WordPressPublicAdapterFile("registrations", printer.print(registrationFile))
 		]);
-	}
-
-	static function includeRelative(path:String):PhpStmt {
-		return PhpRequireOnce(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString(path)));
 	}
 
 	static function registrationMethod(name:String, body:Array<PhpStmt>, plan:WordPressPublicAdapterPlan):PhpMethod {

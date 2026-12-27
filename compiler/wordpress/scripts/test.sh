@@ -36,6 +36,22 @@ else
   fi
 fi
 
+# A direct request can silently load classes. Check which files PHP opened,
+# including for editor-only adapters and both lifecycle layouts.
+for loader in \
+  build/acme-books/includes/autoload.php \
+  build/acme-books-adapters/includes/autoload.php \
+  build/lifecycle/standard-v3/includes/autoload.php \
+  build/lifecycle/must-use-v3/acme-lifecycle-mu/includes/autoload.php; do
+  php -r '
+    require $argv[1];
+    if (get_included_files() !== [realpath($argv[1])]) {
+        fwrite(STDERR, "Direct request loaded dependencies: " . $argv[1] . PHP_EOL);
+        exit(1);
+    }
+  ' "$loader"
+done
+
 guard_output="$(php build/acme-books/acme-books.php)"
 if [[ -n "${guard_output}" ]]; then
   echo "plugin root produced output outside WordPress: ${guard_output}" >&2
