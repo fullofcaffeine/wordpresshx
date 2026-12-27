@@ -29,9 +29,7 @@
     },
     "events": {
       "identity": "wordpress-hx.cli-event.v1",
-      "schemaPath": "schemas/cli-event.schema.json",
-      "dryRunFixturePath": "fixtures/project-cli/valid/build-dry-run.events.jsonl",
-      "devFixturePath": "fixtures/project-cli/valid/dev.events.jsonl"
+      "schemaPath": "schemas/cli-event.schema.json"
     }
   },
   "configurationAuthority": {
