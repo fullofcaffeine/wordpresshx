@@ -13,7 +13,8 @@ class that a PHP file beside the project declares. PHPStan checks the names in
 the generated PHP. The expected outcomes, written by hand:
 
 1. without `externPhp`, `wphx build` fails with WPHX3404, which names the Haxe
-   class, the function, the class and the option, and publishes nothing;
+   class, the function, the class and the option, and publishes nothing. An AI
+   agent that runs `wphx build` gets the same message as a person;
 2. with it, the build passes, and no published file holds the other plugin's
    PHP or its path;
 3. a function or a static method that goes from the other plugin's file fails
@@ -97,6 +98,11 @@ final class Prices {
 }
 """
 REUSED = "reused the last passing PHP quality result"
+# PHPStan writes more when it finds one of these, which mark an AI agent. The test runs as a person does, whoever starts it.
+AGENT_VARIABLES = (
+    "AI_AGENT", "AMP_CURRENT_THREAD_ID", "AUGMENT_AGENT", "CLAUDECODE", "CLAUDE_CODE", "CODEX_SANDBOX", "CODEX_THREAD_ID",
+    "CURSOR_AGENT", "CURSOR_TRACE_ID", "GEMINI_CLI", "OPENCODE", "OPENCODE_CLIENT", "REPL_ID",
+)
 OPTION = SITE.replace("WordPress.plugin({\n", 'WordPress.plugin({\n\t\texternPhp: ["' + OTHER + '"],\n')
 
 
@@ -105,6 +111,8 @@ def main() -> None:
     argument = sys.argv[1] if len(sys.argv) > 1 else None
     executable = ["node", str(quality.PACKAGE / "build/wphx.js")] if argument is None else [str(Path(argument).resolve()) if os.sep in argument else argument]
     failures: list[str] = []
+    for variable in AGENT_VARIABLES:
+        os.environ.pop(variable, None)
 
     def check(name: str, problems: list[str]) -> None:
         if problems:
@@ -136,11 +144,13 @@ def main() -> None:
             output = project / quality.OUTPUT
             return {path.relative_to(output).as_posix(): path.read_bytes() for path in output.rglob("*") if path.is_file()}
 
-        fails(
-            "without externPhp, the build names the Haxe class, the PHP function and class, and the option",
-            "WPHX3404",
-            ["quality/check/Prices.php: Function old_shop_price not found", "Old_Shop_Basket", 'externPhp: ["../old-shop/old-shop.php"]'],
-        )
+        for reader, variables in (("", {}), (", also for an AI agent", {"AI_AGENT": "1"})):
+            fails(
+                "without externPhp, the build names the Haxe class, the PHP function and class, and the option" + reader,
+                "WPHX3404",
+                ["quality/check/Prices.php: Function old_shop_price not found", "Old_Shop_Basket", 'externPhp: ["../old-shop/old-shop.php"]'],
+                variables,
+            )
         check("and publishes nothing", [f"{name} was published" for name in published()])
 
         site.write_text(OPTION)
