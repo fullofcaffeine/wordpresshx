@@ -127,6 +127,7 @@
 -resource ../../tooling/php-quality/phpstan-public.neon@wordpresshx-php-quality-phpstan-public
 -resource ../../tooling/php-quality/run.php@wordpresshx-php-quality-runner
 -resource ../../tooling/php-quality/toolchain.json@wordpresshx-php-quality-toolchain
+-resource ../../tooling/php-quality/wordpress-compat.stub@wordpresshx-php-quality-wordpress-compat
 -cp ../../compiler/reflaxe.php/src
 -cp ../../compiler/wordpress/src
 # The run-time URL rule (wordpress.hx.output._internal.UrlRule), which a theme's template reader writes.

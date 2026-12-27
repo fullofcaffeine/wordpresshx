@@ -687,7 +687,8 @@ class PluginPhpQuality {
 			new PluginPhpQualityResource("phpstan-private.neon", "wordpresshx-php-quality-phpstan-private"),
 			new PluginPhpQualityResource("phpstan-public.neon", "wordpresshx-php-quality-phpstan-public"),
 			new PluginPhpQualityResource("run.php", "wordpresshx-php-quality-runner"),
-			new PluginPhpQualityResource("toolchain.json", "wordpresshx-php-quality-toolchain")
+			new PluginPhpQualityResource("toolchain.json", "wordpresshx-php-quality-toolchain"),
+			new PluginPhpQualityResource("wordpress-compat.stub", "wordpresshx-php-quality-wordpress-compat")
 		];
 		final result:Array<PluginPhpQualityPolicyFile> = [];
 		for (declaration in declarations) {

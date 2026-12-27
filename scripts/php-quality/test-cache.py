@@ -157,7 +157,7 @@ namespace cache_check;
 
 class Pantry {
 	public static function shelves(): int {
-		return 4;
+		return \\str_starts_with('shelves', 's') ? 4 : 0;
 	}
 }
 """,
@@ -258,6 +258,7 @@ class Checks:
         for relative, old, new, failure, name in (
             (TOTALS, COUNT_INT, COUNT_STRING, (PUBLIC_FAILURE, TOTAL_ERROR), "a public change fails the unchanged public file that uses it"),
             (KITCHEN, SIZE_INT, SIZE_STRING, (PUBLIC_FAILURE, SIZE_ERROR), "a private change fails the unchanged public file that uses it"),
+            (PANTRY, "str_starts_with(", "cache_check_unknown_prefix(", (PRIVATE_FAILURE, "Function cache_check_unknown_prefix not found"), "only the WordPress compatibility function resolves"),
             (PANTRY, "function shelves()", "function racks()", (PRIVATE_FAILURE, SHELVES_ERROR), "a private change fails the unchanged private file that uses it"),
             ("includes/boot.php", "function boot()", "function start()", (PUBLIC_FAILURE, CALLABLE_ERROR), "renaming a function that a string callable names fails the file that names it"),
         ):
