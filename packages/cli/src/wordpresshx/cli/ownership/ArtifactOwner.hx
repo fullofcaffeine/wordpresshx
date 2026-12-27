@@ -1,6 +1,9 @@
 package wordpresshx.cli.ownership;
 
 import js.Syntax;
+import js.lib.Atomics;
+import js.lib.Int32Array;
+import js.lib.SharedArrayBuffer;
 import js.node.Buffer;
 import js.node.Crypto;
 import js.node.Fs;
@@ -12,6 +15,7 @@ import wordpresshx.cli.ownership.OwnershipContract.OwnershipAction;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipContentState;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipFile;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipJournal;
+import wordpresshx.cli.ownership.OwnershipContract.OwnershipLock;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipManifest;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipMode;
 import wordpresshx.cli.ownership.OwnershipContract.OwnershipPhase;
@@ -27,12 +31,33 @@ class ArtifactOwner {
 	static inline final PRIVATE_FILE_MODE = 0x180; // 0600
 	static inline final GENERATED_FILE_MODE = 0x1a4; // 0644
 
+	/** How long a command waits for another wphx. To write the built files takes about a second. */
+	static inline final WAIT_SECONDS = 30;
+
+	/** The names of the lock of a write, and of the lock of a repair. */
+	static inline final LOCK = "lock";
+
+	static inline final REPAIR = "repair";
+
+	/** Called once by a command that waits for longer than a second, with the ID of the process that writes. */
+	public static var onWait:(writer:Int) -> Void = _ -> {};
+
+	/**
+		Whether another process, which wrote its lock at `written` (milliseconds
+		since 1970), still runs. The command line sets this. The ownership code
+		may start no process and send no signal, not even to ask for this
+		(`scripts/ownership/check-isolation.py`). Without an answer, a lock
+		counts as held.
+	**/
+	public static var otherRuns:(pid:Int, written:Float) -> Bool = (_, _) -> true;
+
 	final projectRoot:String;
 	final rootDevice:Int;
 	final rootInode:Float;
 	final manifestPath:String;
 	final transactionRoot:String;
 	final lockPath:String;
+	final repairPath:String;
 	final journalPath:String;
 	final journalTemporaryPath:String;
 
@@ -67,7 +92,8 @@ class ArtifactOwner {
 			|| OwnershipContract.atOrBelow(this.transactionRoot, this.manifestPath)) {
 			fail("ownership manifest and transaction root must be disjoint", "invalid-layout");
 		}
-		this.lockPath = this.transactionRoot + "/lock";
+		this.lockPath = this.transactionRoot + "/" + LOCK;
+		this.repairPath = this.transactionRoot + "/" + REPAIR;
 		this.journalPath = this.transactionRoot + "/journal.json";
 		this.journalTemporaryPath = this.transactionRoot + "/.journal.json.tmp";
 		#if wordpresshx_ownership_fault_injection
@@ -168,20 +194,142 @@ class ArtifactOwner {
 		return [for (item in manifest.files) if (lexists(relativeAbsolute(item.path))) item.path];
 	}
 
-	/** Resolve a durable journal by exact hashes, or refuse to guess. **/
-	public function recover():OwnershipResult {
-		revalidateProjectRoot();
-		final journalExists = lexists(relativeAbsolute(journalPath));
-		final lockExists = lexists(relativeAbsolute(lockPath));
-		if (!journalExists) {
-			if (lockExists || lexists(relativeAbsolute(journalTemporaryPath))) {
-				fail("ownership lock exists without a durable journal; explicit diagnosis is required", "orphan-lock",
-					lockExists ? lockPath : journalTemporaryPath);
+	/**
+		Wait while another wphx writes or repairs the built files, such as
+		`wphx dev` beside `wphx build`. Null when none does, or the process ID
+		of one that still does after WAIT_SECONDS. A wphx that was stopped does
+		not count: `recover` repairs what it left.
+	**/
+	public static function waitForWriter(projectRoot:String, transactionRoot:String):Null<Int> {
+		final pause = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+		final start = Date.now().getTime();
+		var said = false;
+		var writer = otherWriter(projectRoot, transactionRoot);
+		while (writer != null && Date.now().getTime() < start + WAIT_SECONDS * 1000) {
+			// 0: the lock has no text yet, or is damaged, and that takes two seconds at most.
+			if (!said && writer != 0 && Date.now().getTime() > start + 1000) {
+				said = true;
+				onWait(writer);
 			}
-			return NothingToRecover;
+			Atomics.wait(pause, 0, 0, 50);
+			writer = otherWriter(projectRoot, transactionRoot);
 		}
-		if (!lockExists) {
-			fail("ownership journal exists without its lock", "journal-without-lock");
+		return writer;
+	}
+
+	/** The process ID of another wphx that writes or repairs the built files and still runs. **/
+	public static function otherWriter(projectRoot:String, transactionRoot:String):Null<Int> {
+		for (name in [LOCK, REPAIR]) {
+			final state = lockState(Path.resolve(projectRoot, transactionRoot, name));
+			if (state != null && state.running) {
+				return state.lock == null ? 0 : state.lock.pid;
+			}
+		}
+		return null;
+	}
+
+	/** The lock file at this path, or null when there is none. Its `lock` is null when the file is damaged. **/
+	static function lockState(path:String):Null<{lock:Null<OwnershipLock>, running:Bool}> {
+		try {
+			final stats = Fs.lstatSync(path);
+			final written = stats.mtime.getTime();
+			try {
+				final lock = OwnershipContract.decodeLock(OwnershipJson.parseCanonical(Fs.readFileSync(path), "ownership lock"));
+				return {
+					lock: lock,
+					running: otherRuns(lock.pid, written)
+				};
+			} catch (_:haxe.Exception) {
+				// The file is there a moment before its text.
+				return {lock: null, running: stats.isFile() && Math.abs(Date.now().getTime() - written) < 2000};
+			}
+		} catch (_:js.lib.Error) {
+			return null;
+		}
+	}
+
+	/** The error of a command that waited in vain. **/
+	public static function busy(writer:Int, transactionRoot:String):OwnershipFailure {
+		return new OwnershipFailure("process "
+			+ writer
+			+ " has the lock of the built files, for more than "
+			+ WAIT_SECONDS
+			+ " seconds", "ownership-busy",
+			transactionRoot
+			+ "/"
+			+ LOCK);
+	}
+
+	/**
+		Repair what a stopped wphx left: finish its write when every file is in
+		place, and undo it otherwise, by exact hashes. One wphx at a time does
+		this: it holds a second lock, `repair`, because the first one is still
+		that of the stopped wphx.
+	**/
+	public function recover():OwnershipResult {
+		while (true) {
+			revalidateProjectRoot();
+			final writer = waitForWriter(projectRoot, transactionRoot);
+			if (writer != null) {
+				throw busy(writer, transactionRoot);
+			}
+			if ([lockPath, journalPath, journalTemporaryPath, repairPath].filter(path -> lexists(relativeAbsolute(path))).length == 0) {
+				return NothingToRecover;
+			}
+			if (createLock(repairPath, Crypto.randomBytes(32).toString("hex")) != null) {
+				final other = lockState(relativeAbsolute(repairPath));
+				if (other != null && !other.running) {
+					fail("a wphx was stopped while it repaired the built files", "orphan-repair", repairPath);
+				}
+				continue;
+			}
+			try {
+				final outcome = repair();
+				unlinkRelative(repairPath);
+				pruneEmptyMetadataParents();
+				if (outcome != null) {
+					return outcome;
+				}
+			} catch (failure:OwnershipFailure) {
+				unlinkRelative(repairPath);
+				throw failure;
+			} catch (failure:js.lib.Error) {
+				unlinkRelative(repairPath);
+				fail("the interrupted write of the built files could not be repaired (" + errorCode(failure) + ")", "filesystem-write", journalPath);
+			}
+		}
+	}
+
+	/** Null when there is nothing to repair any more, or another wphx has started to write. **/
+	function repair():Null<OwnershipResult> {
+		final left = lockState(relativeAbsolute(lockPath));
+		final journalExists = lexists(relativeAbsolute(journalPath));
+		if (left == null) {
+			// Nobody has the lock, so another wphx may take it at any moment.
+			if (lexists(relativeAbsolute(lockPath)) || lexists(relativeAbsolute(journalPath)) != journalExists) {
+				return null;
+			}
+			if (journalExists) {
+				fail("ownership journal exists without its lock", "journal-without-lock");
+			}
+			if (!lexists(relativeAbsolute(journalTemporaryPath))) {
+				return null;
+			}
+			unlinkRelative(journalTemporaryPath);
+			return RolledBack;
+		}
+		if (left.running) {
+			return null;
+		}
+		// From here on nobody else gets the lock, because only this wphx may remove the one that is there.
+		final lock = left.lock;
+		if (lock == null) {
+			fail("the lock of the built files is damaged", "orphan-lock", lockPath);
+		}
+		if (!journalExists) {
+			// It was stopped before it changed a built file.
+			cleanupPreJournal(transactionRoot + "/" + lock.transactionId);
+			return RolledBack;
 		}
 		final journal = readJournal();
 		validateLock(journal);
@@ -202,32 +350,33 @@ class ArtifactOwner {
 
 	function transact(next:OwnershipManifest, staged:Map<String, Buffer>, mode:OwnershipMode, relinquished:Array<String>):OwnershipResult {
 		ensureLayout(next);
-		final liveCurrent = readCurrentManifest();
-		if (liveCurrent != null) {
-			if (OwnershipJson.encode(liveCurrent.locations.json) != OwnershipJson.encode(next.locations.json)) {
-				fail("v1 cannot migrate ownership metadata locations implicitly", "layout-migration");
-			}
-			if (OwnershipJson.encode(ArrayValue([for (root in liveCurrent.outputRoots) root.json])) != OwnershipJson.encode(ArrayValue([for (root in next.outputRoots) root.json]))
-				&& !isAdditiveRootMigration(liveCurrent, next)) {
-				fail("v1 only permits an additive exact output-root migration", "root-migration");
-			}
-		}
-		final current = liveCurrent == null ? OwnershipContract.deriveManifest(next, []) : liveCurrent;
 		checkRootSafety(next);
-		verifyOwnedTree(current);
-		validateMode(mode, liveCurrent, current, next, staged, relinquished);
-		validateDestinations(mode, current, next, staged);
-
-		if (liveCurrent != null && liveCurrent.manifestDigest == next.manifestDigest && relinquished.length == 0) {
-			return NoOp;
-		}
-
 		final transactionId = Crypto.randomBytes(32).toString("hex");
 		var workRoot:Null<String> = null;
-		// Outside the try: a wphx that does not get the lock must not clean up after the one that has it.
+		// Before anything is read, because another wphx may publish until then. Outside the try: a wphx that does not get
+		// the lock must not clean up after the one that has it.
 		acquireLock(transactionId);
 		try {
+			final liveCurrent = readCurrentManifest();
+			if (liveCurrent != null) {
+				if (OwnershipJson.encode(liveCurrent.locations.json) != OwnershipJson.encode(next.locations.json)) {
+					fail("v1 cannot migrate ownership metadata locations implicitly", "layout-migration");
+				}
+				if (OwnershipJson.encode(ArrayValue([for (root in liveCurrent.outputRoots) root.json])) != OwnershipJson.encode(ArrayValue([for (root in next.outputRoots) root.json]))
+					&& !isAdditiveRootMigration(liveCurrent, next)) {
+					fail("v1 only permits an additive exact output-root migration", "root-migration");
+				}
+			}
+			final current = liveCurrent == null ? OwnershipContract.deriveManifest(next, []) : liveCurrent;
 			verifyOwnedTree(current);
+			validateMode(mode, liveCurrent, current, next, staged, relinquished);
+			validateDestinations(mode, current, next, staged);
+
+			if (liveCurrent != null && liveCurrent.manifestDigest == next.manifestDigest && relinquished.length == 0) {
+				cleanupPreJournal(null);
+				return NoOp;
+			}
+
 			revalidateProjectRoot();
 			final journal = OwnershipContract.makeJournal(liveCurrent, next, transactionId, mode, relinquished);
 			OwnershipContract.validateJournalPlan(journal, liveCurrent, next);
@@ -253,7 +402,7 @@ class ArtifactOwner {
 		} catch (failure:OwnershipFailure) {
 			if (lexists(relativeAbsolute(journalPath))) {
 				try {
-					final outcome = recover();
+					final outcome = repair();
 					if (outcome == Finalized) {
 						return PublishedRecovered;
 					}
@@ -267,7 +416,7 @@ class ArtifactOwner {
 		} catch (_:js.lib.Error) {
 			if (lexists(relativeAbsolute(journalPath))) {
 				try {
-					if (recover() == Finalized) {
+					if (repair() == Finalized) {
 						return PublishedRecovered;
 					}
 				} catch (_:haxe.Exception) {
@@ -707,15 +856,28 @@ class ArtifactOwner {
 	/**
 		Take the lock, and remove the work folders of a wphx that was stopped
 		before it had a journal: with the lock and without a journal, no
-		transaction can own them.
+		transaction can own them. When another wphx gets the lock first, wait
+		for that one, and repair what it left if it was stopped.
 	**/
 	function acquireLock(transactionId:String):Void {
-		if (lexists(relativeAbsolute(lockPath))
-			|| lexists(relativeAbsolute(journalPath))
-			|| lexists(relativeAbsolute(journalTemporaryPath))) {
-			fail("ownership transaction state already exists", "ownership-locked", lockPath);
+		var attempts = 0;
+		do {
+			recover();
+			attempts++;
+			if (attempts > 100) {
+				fail("the lock of the built files could not be written", "ownership-locked", lockPath);
+			}
+		} while (createLock(lockPath, transactionId) != null);
+		for (name in Fs.readdirSync(relativeAbsolute(transactionRoot))) {
+			final left = transactionRoot + "/" + name;
+			if (left != lockPath && left != repairPath) {
+				removePrivateTree(left);
+			}
 		}
-		ensureParent(lockPath);
+	}
+
+	/** Create a lock file. Not null when another wphx was faster: the file exists, or its folder is gone again because that wphx has just finished. **/
+	function createLock(path:String, transactionId:String):Null<String> {
 		final lock = OwnershipJson.object([
 			"schema" => OwnershipJson.text("wordpress-hx.ownership-lock.v1"),
 			"transactionId" => OwnershipJson.text(transactionId),
@@ -724,15 +886,15 @@ class ArtifactOwner {
 			"projectInode" => OwnershipJson.numberFromFloat(rootInode, "project inode")
 		]);
 		try {
-			writeExclusive(lockPath, OwnershipJson.encodeDocument(lock));
-		} catch (_:js.lib.Error) {
-			fail("the lock of the built files could not be written", lexists(relativeAbsolute(lockPath)) ? "ownership-locked" : "filesystem-write", lockPath);
-		}
-		for (name in Fs.readdirSync(relativeAbsolute(transactionRoot))) {
-			final left = transactionRoot + "/" + name;
-			if (left != lockPath) {
-				removePrivateTree(left);
-			}
+			ensureParent(path);
+			writeExclusive(path, OwnershipJson.encodeDocument(lock));
+			return null;
+		} catch (failure:OwnershipFailure) {
+			throw failure;
+		} catch (failure:js.lib.Error) {
+			final code = errorCode(failure);
+			return code == "EEXIST"
+				|| code == "ENOENT" ? code : fail("the lock of the built files could not be written", "filesystem-write", path);
 		}
 	}
 
@@ -772,6 +934,8 @@ class ArtifactOwner {
 		validateLock(journal);
 		requireState(journalPath, OwnershipContract.contentState(OwnershipJson.encodeDocument(journal.json)), "ownership journal changed before cleanup");
 		final cleanupManifest = journalManifestForCleanup(journal);
+		// While the lock is there: another wphx may write into these folders as soon as it is gone.
+		pruneEmptyGeneratedParents(journal, cleanupManifest);
 		final workRoot = journal.locations.workRoot;
 		if (lexists(relativeAbsolute(workRoot))) {
 			removePrivateTree(workRoot);
@@ -781,7 +945,6 @@ class ArtifactOwner {
 			unlinkRelative(journalPath);
 		}
 		releaseLock();
-		pruneEmptyGeneratedParents(journal, cleanupManifest);
 		pruneEmptyMetadataParents();
 	}
 
@@ -1051,13 +1214,18 @@ class ArtifactOwner {
 		try {
 			return Fs.lstatSync(path);
 		} catch (failure:js.lib.Error) {
-			// hxnodejs omits Node's fs error `code`; this exact read is immediately narrowed to Null<String>.
-			final code:Null<String> = Syntax.code("{0}.code", failure);
+			final code = errorCode(failure);
 			if (code == "ENOENT" || code == "ENOTDIR") {
 				return null;
 			}
 			throw new OwnershipFailure(label + " could not be inspected", "filesystem-inspection");
 		}
+	}
+
+	static function errorCode(failure:js.lib.Error):Null<String> {
+		// hxnodejs omits Node's fs error `code`; this exact read is immediately narrowed to Null<String>.
+		final code:Null<String> = Syntax.code("{0}.code", failure);
+		return code;
 	}
 
 	function lexists(path:String):Bool {

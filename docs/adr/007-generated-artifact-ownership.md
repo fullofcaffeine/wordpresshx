@@ -99,7 +99,8 @@ cannot silently fall back to copy-and-delete publication.
 One build transaction performs these checks before mutating any live generated
 path:
 
-1. recover or stop on any prior lock/journal state;
+1. wait while another live process holds the lock, then recover or stop on any
+   prior lock/journal state;
 2. parse the current manifest strictly and verify its self-digest and schema;
 3. validate every path, root, reserved location, ordering rule, and collision;
 4. verify every currently owned file still has its recorded bytes;
@@ -126,8 +127,15 @@ plan. They create no journal and acquire no publication authority.
 
 Publication conforms to
 [`wordpress-hx.ownership-journal.v1`](../../schemas/ownership-transaction-journal.schema.json).
-The SDK acquires one exclusive project lock and creates a collision-resistant
-private work root. The canonical, self-digested journal binds:
+The SDK acquires one exclusive project lock before it reads the current manifest,
+so that a process that published meanwhile is taken into account. While the lock
+names another process that runs, a command waits for up to 30 seconds and then
+stops; it never repairs the work of a live process. A process that started after
+the lock was written is another program with a reused number, not the owner. The
+work of a stopped process is repaired by one `wphx` at a time: it holds a second
+lock, `repair`, beside the first one until the repair is done. The SDK creates a
+collision-resistant private work root. The canonical, self-digested journal
+binds:
 
 - build, clean, or adopt-generated mode and transaction identity;
 - the exact manifest, transaction, lock, stage, and backup locations;

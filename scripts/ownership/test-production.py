@@ -284,16 +284,14 @@ def run(runtime_root: Path) -> dict[str, object]:
         )
         assert_current(project)
 
-        # A crash while the deleted files are dropped leaves the old manifest or the new one, and a lock that a person can delete.
+        # A crash while the deleted files are dropped leaves the old manifest or the new one, and a lock that the next command removes.
         for point, files in (("after-deleted-files-prepared", 2), ("after-deleted-files-dropped", 1)):
             root, project = case_root(evidence, "crash-" + point)
             materialize_current(project)
             (project / PLUGIN_RELATIVE).unlink()
             runtime.invoke(project, "forget-deleted", fault="crash:" + point, expected=91)
             assert len(json.loads((project / MANIFEST_RELATIVE).read_text())["files"]) == files, point
-            refused = json.loads(runtime.invoke(project, "forget-deleted", expected=3).stderr)
-            assert (refused["code"], refused["path"]) == ("orphan-lock", LOCK_RELATIVE.as_posix()), refused
-            (project / LOCK_RELATIVE).unlink()
+            assert (project / LOCK_RELATIVE).exists(), point
             runtime.invoke(
                 project,
                 "publish",

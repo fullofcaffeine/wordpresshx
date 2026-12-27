@@ -301,6 +301,15 @@ implemented `wphx dev` last-known-good loop. SDK-044 supplies the long-running
 watcher, compiler server, typed services, readiness, WordPress reload, and
 shutdown engine.
 
+Several `wphx` can work in one project, such as `wphx dev` and a `wphx build` or
+`wphx check` beside it. They take turns: while one writes the built files, which
+takes about a second, the others wait and, without `--json`, name the process
+that they wait for. A command that waited for 30 seconds stops with status 3.
+When a `wphx` was killed in the middle of its write, the next build repairs the
+built files first. `wphx` looks for the other process on its own computer only,
+so do not build one project folder in a container and outside of it at the same
+time.
+
 The transaction replaces the files in `build/` one at a time, so a program
 that reads `build/wordpress/<slug>/` during a publish can see old and new files
 together. The WordPress site of `wphx dev` does not read that folder: it runs a
