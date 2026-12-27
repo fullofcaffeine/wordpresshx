@@ -67,9 +67,6 @@ class ProjectPackages {
 	/** The links, in the folder that is bundled; a name that no Haxe package has, so that Genes writes nothing there. **/
 	public static inline final DIRECTORY = "project-packages";
 
-	/** The published file with the licenses, from the plugin's folder. **/
-	public static inline final LICENSES = "third-party-licenses.txt";
-
 	/** A name that npm accepts, so that a link never leaves its folder. **/
 	static final NAME = ~/^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/i;
 
@@ -86,8 +83,6 @@ class ProjectPackages {
 
 	/** The same in a text of several lines, without the tab and the end of a line. **/
 	static final CONTROL_IN_LINES = ~/[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]+/g;
-
-	static inline final RULE = "================================================================================";
 
 	final context:ProjectContext;
 	final manifest:JsonValue;
@@ -389,12 +384,13 @@ class ProjectPackages {
 	}
 
 	/**
-		The published text with the license of each package in the plugin's
-		scripts; null when they have none. Babel's output can use helpers of
-		`@babel/runtime`, which are installed for the bundler in `tooling`.
+		The license of each package in the plugin's scripts, for the published
+		file. `tooling` has the packages of the bundler: webpack, whose code
+		loads the modules of every script, and `@babel/runtime`, whose helpers
+		Babel's output can use.
 	**/
-	public function notices(entries:Array<PackageEntry>, tooling:String):Null<String> {
-		final sections:Array<String> = [];
+	public function notices(entries:Array<PackageEntry>, tooling:String):Array<String> {
+		final sections = [notice(Path.join(tooling, "node_modules/webpack"))];
 		for (entry in entries) {
 			final directory = switch entry.kind {
 				case "bundled": folder(entry.target);
@@ -409,7 +405,7 @@ class ProjectPackages {
 		}
 		// Each starts with the name of its package.
 		sections.sort(Content.compareText);
-		return sections.length == 0 ? null : "This plugin contains code from the npm packages below.\n" + [for (section in sections) "\n" + section].join("");
+		return sections;
 	}
 
 	static function notice(directory:String):String {
@@ -433,15 +429,8 @@ class ProjectPackages {
 			for (index => name in files)
 				(index == 0 && !isNotice(name) ? "" : CONTROL.replace(name, " ") + ":\n\n") + lines(Path.join(directory, name)) + "\n"
 		];
-		return [
-			RULE,
-			title,
-			"License: " + (licenseOf(installed) == "" ? "not named" : licenseOf(installed))
-		].concat(author == "" ? [] : ["Author: " + author]).concat([
-			RULE,
-			"",
-			texts.length == 0 ? "The package has no license file.\n" : texts.join("\n")
-		]).join("\n");
+		return LicenseNotices.section(title, licenseOf(installed) == "" ? "not named" : licenseOf(installed), author == "" ? null : author,
+			texts.length == 0 ? "The package has no license file.\n" : texts.join("\n"));
 	}
 
 	static function quoted(value:String):String {

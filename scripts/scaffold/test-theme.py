@@ -151,6 +151,7 @@ from pathlib import Path
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
 plugin_blocks = import_module("test-plugin-blocks")
+plugin_production = import_module("test-plugin-production")
 settings_lane = import_module("test-plugin-settings")
 url_rule = import_module("test-theme-url-rule")
 # WP-CLI's i18n commands, as the plugin translation checks run them.
@@ -232,6 +233,7 @@ THEME_FILES = [
     "search.php",
     "single.php",
     "style.css",
+    "third-party-licenses.txt",
 ]
 GOLDENS = [
     "style.css",
@@ -297,6 +299,7 @@ README_THEME_FILES = [
     "page.php",
     "single.php",
     "style.css",
+    "third-party-licenses.txt",
 ]
 
 # URLs that the URL rule refuses, given to check_url_rule as if it admitted them as paths of the site, with the kind of
@@ -382,6 +385,11 @@ def check_build(cli: list[str], project: Path) -> dict[str, object]:
         expected = (FIXTURE / "expected" / name).read_bytes()
         require((folder / name).read_bytes() == expected, f"{name} differs from its reviewed golden")
     require((folder / "css/theme.css").read_bytes() == (FIXTURE / "project/assets/theme.css").read_bytes(), "css/theme.css is not the stylesheet as written")
+    # Hand-written: the projects whose code is in the theme besides the author's own.
+    plugin_production.assert_license_file(folder, "Quiet Press", {
+        "Haxe, standard library": ("MIT", "The MIT License\n\nCopyright (C)2005-2016 Haxe Foundation\n"),
+        "WordPressHx": ("GPL-2.0-or-later", "GNU GENERAL PUBLIC LICENSE\n                       Version 2, June 1991\n"),
+    })
     archive = project / "dist" / f"{SLUG}.zip"
     with zipfile.ZipFile(archive) as opened:
         entries = opened.namelist()
@@ -1189,8 +1197,17 @@ endwhile;
 <?php
 get_footer();
 """
-# Its theme folder, written by hand: the shell, setup and comments.php that wphx writes, and the copy.
-HAND_MADE_FILES = ["comments.php", "footer.php", "functions.php", "header.php", "includes/autoload.php", "index.php", "style.css"]
+# Its theme folder, written by hand: the shell, setup, comments.php and licence texts that wphx writes, and the copy.
+HAND_MADE_FILES = [
+    "comments.php",
+    "footer.php",
+    "functions.php",
+    "header.php",
+    "includes/autoload.php",
+    "index.php",
+    "style.css",
+    "third-party-licenses.txt",
+]
 
 
 def check_hand_made(cli: list[str], parent: Path) -> dict[str, object]:

@@ -1557,6 +1557,7 @@ EXPECTED_PACKAGE_FILES = (
     f"{SLUG}/private/wordpresshx/classmap.php",
     f"{SLUG}/private/wordpresshx/runtime-manifest.v2.json",
     f"{SLUG}/{SLUG}.php",
+    f"{SLUG}/third-party-licenses.txt",
 )
 
 # Files a developer or a tool may leave in the build folder. wphx does not own
@@ -1614,7 +1615,7 @@ def check_package(project: Path, plugin: Path, scratch: Path) -> dict[str, str]:
             assert info.extra == b"" and info.comment == b"", info
             # Runtime files only: no dotfiles or .wphx state, maps, Haxe source, or tests.
             assert not any(segment.startswith(".") for segment in info.filename.split("/")), info.filename
-            assert info.filename.endswith(".php") or info.filename.endswith("/runtime-manifest.v2.json"), info.filename
+            assert info.filename.endswith((".php", "/runtime-manifest.v2.json", "/third-party-licenses.txt")), info.filename
         private_prefix = load_production_helpers().expected_private_prefix(SLUG)[0].replace(".", "/")
         runtime_prefix = f"{SLUG}/private/wordpresshx/runtime/{private_prefix}/"
         runtime_classes = [name for name in names if name.startswith(runtime_prefix)]

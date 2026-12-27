@@ -441,6 +441,7 @@ class PluginBuildPublisher {
 			case PublicNative: "php/plugin/" + file.role;
 			case PublicMarkup: "php/plugin/markup/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case BlockAsset: "block/plugin/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
+			case Notices: "notices/" + file.role;
 			case ThemeNative: "theme/" + file.role;
 			case ThemeMarkup: "php/theme/markup/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case ThemeAsset: "asset/theme/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);

@@ -22,10 +22,9 @@ Open today:
 
 - **Contributor rights.** Only the owner can confirm that nobody else holds
   rights in the work, such as an employer.
-- **Notices in the packages.** No packed artifact has been checked for its
-  licence texts and notices. The npm package of the CLI would hold no `LICENSE`
-  file, and a plugin ZIP holds no licence text and no notice for the parts of
-  Haxe's library in it (`wordpresshx-sdk-101`).
+- **Notices in the packages.** The npm package of the CLI would hold no
+  `LICENSE` file and no notices. (The ZIP of a plugin or theme has them, in
+  `third-party-licenses.txt`.)
 - **Generated files.** The parts of the SDK and of Haxe that reach a built
   plugin, theme or REST client package are not all listed with their licences,
   and there is no exception for the SDK's parts

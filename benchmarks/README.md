@@ -544,10 +544,13 @@ style puts each array member on its own indented line.
 **What this does not say:**
 
 - An agent also reads instructions. The `AGENTS.md` that `wphx new plugin`
-  writes is 5,959 tokens. The code as written is 2,088 tokens shorter than the
-  twin, so on this small plugin an agent has to read all of it three times
-  before the guide has paid for itself. The guide keeps its size when the
-  plugin grows.
+  writes for this plugin is 1,231 tokens, and the seven pages of the guide are 329
+  to 1,516 tokens each. An agent reads the pages for the code that it writes;
+  with all seven, the instructions are 6,297 tokens. The code as written is
+  2,088 tokens shorter than the twin, so on this small plugin an agent that
+  read every page has to read all of the code four times before the
+  instructions have paid for themselves. They keep their size when the plugin
+  grows.
 - An agent without WordPressHx can read instructions too. WordPress's
   [agent skills](https://github.com/WordPress/agent-skills) for plugins, REST
   routes, blocks and PHPStan were 4,453 tokens on the same day, and 10,812

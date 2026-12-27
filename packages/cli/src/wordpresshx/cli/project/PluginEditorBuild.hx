@@ -72,9 +72,10 @@ typedef PluginEditorCompilation = {
 	final viewScript:Bool;
 }
 
-/** The editor files a build publishes, and which of its scripts it did not bundle again (LastEditorBundles). */
+/** The editor files a build publishes, the licenses of the packages in its scripts, and which scripts it did not bundle again (LastEditorBundles). */
 typedef PluginEditorFiles = {
 	final files:Array<PluginEmittedFile>;
+	final licenses:Array<String>;
 	final reused:Array<String>;
 }
 
@@ -712,11 +713,7 @@ class PluginEditorBuild {
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-script", VIEW_SCRIPT, built.script));
 			files.push(new PluginEmittedFile(BlockAsset, "block-view-asset", VIEW_ASSET, published));
 		}
-		final notices = npm.notices(packages, toolingRoot(sdk));
-		if (notices != null) {
-			files.push(new PluginEmittedFile(BlockAsset, "third-party-licenses", ProjectPackages.LICENSES, notices));
-		}
-		return {files: files, reused: reused};
+		return {files: files, licenses: npm.notices(packages, toolingRoot(sdk)), reused: reused};
 	}
 
 	/**

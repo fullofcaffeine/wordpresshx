@@ -62,6 +62,8 @@ test checks:
 - the card's edit view also shows a component of an npm package, which the
   test writes and installs: it is in the editor script, and its license is in
   `third-party-licenses.txt` (test-npm-packages.py has the mistakes);
+- `wphx dev` accepts every published file, the stylesheet, the view script
+  and the licenses too, and goes on to start WordPress;
 - a server class that Site.hx imports for a hook, with an unguarded
   `Sys.time()`, fails the editor compile with an error at its import in
   Site.hx before Haxe's own error, and changes no output;
@@ -748,6 +750,26 @@ def check_lane_preludes(runtime: Runtime, project: Path) -> None:
     runtime.no_write += 1
 
 
+def check_dev_starts(runtime: Runtime, built: Path, evidence: Path) -> None:
+    """`wphx dev` accepts every file of the plugin, and goes on to start WordPress, which needs Docker (here a stand-in that fails)."""
+    commands = evidence / "failing-docker"
+    commands.mkdir()
+    (commands / "docker").write_text("#!/bin/sh\nexit 1\n")
+    (commands / "docker").chmod(0o755)
+    project = evidence / "dev" / SLUG
+    shutil.copytree(built, project, symlinks=True)
+    environment = {**runtime.environment, "PATH": f"{commands}:{runtime.environment['PATH']}"}
+    session = plugin_production.DevSession(Runtime(runtime.entry.parent, environment, runtime.entry.name), project, services=True)
+    try:
+        _, event = session.wait_for("diagnostic", timeout=120)
+        failure = event["payload"]["diagnostic"]
+        # WPHX2332 would be a file that dev does not know.
+        assert failure["code"] == "WPHX2330" and "Docker" in failure["message"], failure
+        assert any(value["event"] == "service-starting" for value in session.events), session.events
+    finally:
+        session.stop()
+
+
 def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     """Build the dynamic block plugin, check it, and return what the WordPress lane needs."""
     expected_asset = json.loads((FIXTURE / "expected/editor-asset.json").read_text())
@@ -785,13 +807,14 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         # The view script, which the card's block.json names; the note's names none.
         "view/view.js",
         "view/view.asset.php",
-        # The license of title-meter, which is in editor.js.
+        # The licenses of the projects whose code is in the plugin; title-meter is in editor.js.
         "third-party-licenses.txt",
     ]
     assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
     assert_public_plugin_permissions(plugin)
     blocks = import_module("test-plugin-blocks")
     zip_entries = blocks.assert_package_holds(project, SLUG, plugin_files)
+    check_dev_starts(runtime, project, evidence)
 
     for directory, golden in (("card", "block.json"), ("note", "note-block.json")):
         expected = json.loads((FIXTURE / "expected" / golden).read_text())

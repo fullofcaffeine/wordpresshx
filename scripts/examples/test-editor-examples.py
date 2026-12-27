@@ -89,7 +89,7 @@ TRANSLATOR = ("wordpresshx_translator", "wordpresshx-translator-test-only")
 # Hand-written: a plugin with editor entries and no block, hook, route or
 # setting has the main file with its header, the loader, the generated adapter
 # and its hook registration, and the editor extensions script with its
-# dependency file; it has no block script.
+# dependency file; it has no block script. Every plugin has the license file.
 PLUGIN_FILES = (
     "includes/Bootstrap.php",
     "includes/PrivateBridge.php",
@@ -97,6 +97,7 @@ PLUGIN_FILES = (
     "includes/register-adapters.php",
     "editor/extensions.asset.php",
     "editor/extensions.js",
+    "third-party-licenses.txt",
 )
 
 # The dependency file @wordpress/scripts writes, published unchanged.

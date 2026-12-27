@@ -138,7 +138,11 @@ expect("compiler README", lanes("compiler/reflaxe.php/README.md"), EVERYTHING)
 expect("hxx README", lanes("packages/hxx/README.md"), EVERYTHING)
 
 # The AGENTS.md of new projects is Markdown whose examples test-agent-instructions.py builds, in haxe (plugins-blocks).
-for path in ("packages/cli/assets/scaffold-agents-plugin.md", "packages/cli/scripts/test-agent-instructions.py"):
+for path in (
+    "packages/cli/assets/scaffold-agents-plugin.md",
+    "packages/cli/assets/agent-guide-plugin/blocks.md",
+    "packages/cli/scripts/test-agent-instructions.py",
+):
     expect(path, lanes(path), {"plugins-blocks"})
 
 # One lane's own scripts. The README quick start runs in the cli lane and in

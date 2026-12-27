@@ -28,7 +28,8 @@ import wordpresshx.cli.CliFailure;
 	resolves here, are absolute. The compile-time API is written below
 	`api/`. A compile that cannot be configured yet, such as the editor
 	compile of a plugin whose editor package has no module, includes
-	`server.hxml` instead, with a comment that says why.
+	`server.hxml` instead, with a comment that says why. Beside them,
+	`guide/` holds the pages for coding agents (AgentGuide).
 
 	The files are machine-local, below `.wphx/runtime/`, which the scaffold's
 	`.gitignore` leaves out of Git. `wphx new` writes them for the new
@@ -74,7 +75,7 @@ class IdeConfiguration {
 	/** Write the editor configuration of `context`'s project. */
 	public static function write(context:ProjectContext):Void {
 		final root = context.bootstrap.root;
-		for (directory in [".wphx/runtime", DIRECTORY, API]) {
+		for (directory in [".wphx/runtime", DIRECTORY, API, DIRECTORY + "/guide", AgentGuide.DIRECTORY]) {
 			requireDirectory(root, directory);
 		}
 		final invocation = PluginMacroRuntime.prepareIde(context, API, PLAN);
@@ -84,6 +85,7 @@ class IdeConfiguration {
 				.concat([CompilerRunner.HXML_PATH])));
 		writeHxml(root, EDITOR, editorLines(context));
 		writeHxml(root, MARKUP, markupLines(context));
+		AgentGuide.write(context);
 	}
 
 	/** `relative` below the project root as a real directory, made when missing; a link or a file there fails as WPHX1008. */
