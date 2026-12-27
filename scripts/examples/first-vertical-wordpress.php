@@ -50,23 +50,7 @@ $_SERVER['SERVER_PORT'] = '80';
 $_SERVER['SERVER_PROTOCOL'] = 'HTTP/1.1';
 
 require_once '/var/www/html/wp-load.php';
-
-/**
- * Stores the user's editor preferences, as after a first visit: no welcome guide, and no patterns to choose for a page.
- *
- * WordPress 7.0 asks the server for the preferences of a user who has none while the editor loads, and its answer
- * replaces what a script has set in the browser before: the guide then comes back and covers the editor.
- */
-function wordpresshx_store_editor_preferences(int $user_id): void
-{
-    global $wpdb;
-    $preferences = array(
-        '_modified' => gmdate('c'),
-        'core' => array('enableChoosePatternModal' => false),
-        'core/edit-post' => array('welcomeGuide' => false),
-    );
-    update_user_meta($user_id, $wpdb->get_blog_prefix() . 'persisted_preferences', $preferences);
-}
+require_once '/opt/wordpresshx/editor-preferences.php';
 
 $command = $argv[1];
 if ('prepare' === $command && 4 === $argc) {
@@ -84,7 +68,6 @@ if ('prepare' === $command && 4 === $argc) {
         fwrite(STDERR, $user_id->get_error_message() . "\n");
         exit(1);
     }
-    wordpresshx_store_editor_preferences(get_user_by('login', 'wordpresshx_admin')->ID);
     echo wp_json_encode(
         array(
             'home' => home_url(),
