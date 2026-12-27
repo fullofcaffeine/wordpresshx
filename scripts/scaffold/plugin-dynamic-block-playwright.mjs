@@ -20,6 +20,7 @@
 // - in the editor, ServerPreview shows what the block renderer REST endpoint
 //   renders for the attributes being edited, with the edited post as the
 //   current post, and renders again when an attribute changes;
+// - no script of the editor loads on a public page;
 // - the card's stylesheet and the plugin's view script load on a public page
 //   that shows a card, under their own handles, and not on one without; the
 //   view script marks each card;
@@ -278,9 +279,14 @@ const viewed = await page.evaluate(() => ({
   border: [...document.querySelectorAll("section.typed-card")].map((card) => getComputedStyle(card).borderTopStyle),
 }));
 assert.deepEqual(viewed, { counted: "1", cards: ["ready"], border: ["dashed"] });
+// No editor script is on a public page: a visitor loads the view script alone, and only for a card.
+const pluginScripts = (html) =>
+  [...html.matchAll(/<script[^>]* src=['"][^'"]*(\/wp-content\/plugins\/typed-cards\/[^'"?]+)/g)].map((tag) => tag[1]);
+assert.deepEqual(pluginScripts(twoBlockPage), ["/wp-content/plugins/typed-cards/view/view.js"]);
 // A page without a card loads neither.
 const plainHtml = await frontEnd(plainPage);
 assert.ok(plainHtml.includes("No card here"));
+assert.deepEqual(pluginScripts(plainHtml), []);
 assert.ok(
   !plainHtml.includes("typed-cards-card-style") && !plainHtml.includes("blocks/card/style.css") && !plainHtml.includes("view/view.js"),
   "a page without a card loaded the card's assets",
