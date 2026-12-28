@@ -1684,8 +1684,12 @@ def install_plugin_check(site: Site, scratch: Path) -> None:
 
 def plugin_errors(site: Site) -> list[str]:
     """Plugin Check 2.2.0 exits zero even on findings. A clean result has a success line instead of JSON."""
+    # Plugin Check switches to its temporary tables before wp_cookie_constants()
+    # reads home. Give this root install its normal cookie path so a cold cache
+    # never queries wp_pc_options before it exists and prints HTML ahead of JSON.
     output = site.run(
         "exec", "--no-TTY", "--user", "www-data", SERVICE, "php", "/opt/wordpresshx/wp-cli.phar", "plugin", "check", SLUG,
+        "--exec=define('COOKIEPATH', '/');",
         "--require=/var/www/html/wp-content/plugins/plugin-check/cli.php", "--ignore-warnings", "--format=strict-json", "--no-color",
     ).strip()
     if output == "Success: Checks complete. No errors found.":
