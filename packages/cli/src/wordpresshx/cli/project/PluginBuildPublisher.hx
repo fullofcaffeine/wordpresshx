@@ -374,7 +374,7 @@ class PluginBuildPublisher {
 					"projectionIds" => artifact.projectionIds,
 					"sourceNodeIds" => [ownerNodeId],
 					"sourceSpans" => [
-						artifact.authorSource == null ? sourceSpan : authorSpan(artifact.authorSource, artifact.bytes)
+						artifact.authorSource == null ? sourceSpan : authorSpan(artifact.authorSource, artifact.bytes, emission.kind)
 					],
 					"validatorIds" => artifact.validatorIds
 				])
@@ -446,13 +446,13 @@ class PluginBuildPublisher {
 		so no generation writes or removes it, and `wphx inspect --why` on the
 		copy names it.
 	**/
-	static function authorSpan(path:String, bytes:Buffer):JsonValue {
+	static function authorSpan(path:String, bytes:Buffer, kind:PluginEmission.DeployableKind):JsonValue {
 		return OwnershipJson.object([
 			"path" => path,
 			"sourceSha256" => OwnershipJson.digest(bytes),
 			"start" => OwnershipJson.object(["offset" => 0, "line" => 1, "column" => 0]),
 			"end" => endPosition(bytes),
-			"symbol" => "Templates.external"
+			"symbol" => kind == Plugin ? "readme.txt" : "Templates.external"
 		]);
 	}
 
@@ -474,6 +474,7 @@ class PluginBuildPublisher {
 			case PublicMarkup: "php/plugin/markup/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case BlockAsset: "block/plugin/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case Notices: "notices/" + file.role;
+			case PluginReadme: "author/plugin/readme";
 			case ThemeNative: "theme/" + file.role;
 			case ThemeMarkup: "php/theme/markup/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
 			case ThemeAsset: "asset/theme/" + wordpresshx.cli.Content.digest(file.relativePath).substr(0, 24);
