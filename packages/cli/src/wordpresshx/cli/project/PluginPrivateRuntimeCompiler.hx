@@ -553,7 +553,10 @@ class PluginPrivateRuntimeCompiler {
 					value: PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/runtime/" + requiredMapValue(classmap, name)))
 				}
 		];
-		return new PhpPrinter().printFile(new PhpFile("private/wordpresshx/classmap.php", null, true, [], [PhpReturn(PhpLongArray(entries))])).source;
+		return new PhpPrinter().printFile(new PhpFile("private/wordpresshx/classmap.php", null, true, [], [
+			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturn(PhpBool(false))]),
+			PhpReturn(PhpLongArray(entries))
+		])).source;
 	}
 
 	static function manifest(plan:PluginPlan, callbackFiles:Map<String, Array<String>>, identity:PluginPrivateRuntimeIdentity, privateClasses:Array<String>,
@@ -711,10 +714,19 @@ class PluginPrivateRuntimeCompiler {
 		comment in its place keeps the file's other lines at their numbers.
 	**/
 	static function withoutPolyfills(file:PluginStockPhpFile):PluginStockPhpFile {
-		return changedFile(file,
-			StringTools.replace(file.source, REQUIRE_POLYFILLS,
-				"// wphx leaves out Haxe's _polyfills.php: PHP's mbstring extension and WordPress have its functions.\n"),
-			file.origins);
+		final source = StringTools.replace(file.source, REQUIRE_POLYFILLS,
+			"// wphx leaves out Haxe's _polyfills.php: PHP's mbstring extension and WordPress have its functions.\n");
+		// Plugin Check treats Boot's exception arguments as HTML output. Keep the
+		// exception values intact and exempt only the complete throw statements
+		// in this stock library file. Inline comments preserve line numbers.
+		final lines = source.split("\n");
+		for (index in 0...lines.length) {
+			final text = StringTools.trim(lines[index]);
+			if (StringTools.startsWith(text, "throw ") && StringTools.endsWith(text, ";")) {
+				lines[index] += " // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Exception arguments are not HTML output.";
+			}
+		}
+		return changedFile(file, lines.join("\n"), file.origins);
 	}
 
 	static function validateDeclaration(file:PluginStockPhpFile, className:String):Void {
@@ -735,7 +747,8 @@ class PluginPrivateRuntimeCompiler {
 		a fatal error, whose message names the file's path on the server and
 		which adds a line to the PHP error log. The line takes the place of
 		the empty one after the namespace, so the file's other lines keep
-		their numbers.
+		their numbers. It has the form that WordPress.org's Plugin Check
+		looks for.
 	**/
 	static function stopWithoutWordPress(file:PluginStockPhpFile, className:String):PluginStockPhpFile {
 		final declaration = "namespace " + className.substr(0, className.lastIndexOf("\\")) + ";\n";
@@ -743,7 +756,7 @@ class PluginPrivateRuntimeCompiler {
 		if (parts.length != 2) {
 			invalid("stock Haxe file has no empty line after its namespace: " + file.relativePath);
 		}
-		return changedFile(file, parts.join(declaration + "if (!\\defined('ABSPATH')) return;\n"), file.origins);
+		return changedFile(file, parts.join(declaration + "if (!defined('ABSPATH')) { return; }\n"), file.origins);
 	}
 
 	/**

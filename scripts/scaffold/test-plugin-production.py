@@ -1235,6 +1235,7 @@ def private_php_matrix(
             "filteredTitle": expected_title,
             "firstPrivateLoaded": True,
             "firstSignature": signature,
+            "leftVariables": [],
             "outputBytes": 0,
             "prefixesDistinct": True,
             "secondPrivateLoaded": True,
@@ -1681,8 +1682,8 @@ def exercise_private_runtime(
         loader = (plugin / "includes/autoload.php").read_text()
         assert loader.startswith(
             "<?php\n\ndeclare(strict_types=1);\n\n"
-            "$runtime_status = require __DIR__ . '/runtime.php';\n"
-            "if ( true !== $runtime_status ) {\n\treturn false;\n}\n"
+            "if ( ! defined( 'ABSPATH' ) ) {\n\treturn false;\n}\n"
+            "if ( true !== ( require __DIR__ . '/runtime.php' ) ) {\n\treturn false;\n}\n"
         ), loader
 
     reject_invalid_private_classmap(first_plugin)
@@ -2796,7 +2797,6 @@ def run(runtime_root: Path) -> dict[str, object]:
             " * Author: WordPressHx project\n"
             " * License: GPL-2.0-or-later\n"
             " * Text Domain: typed-news\n"
-            " * Domain Path: /languages\n"
             " * Update URI: false\n"
             " */\n"
         ), root_source
@@ -2852,7 +2852,6 @@ def run(runtime_root: Path) -> dict[str, object]:
             " * Author: Acme\n"
             " * License: GPL-2.0-or-later\n"
             " * Text Domain: typed-news\n"
-            " * Domain Path: /languages\n"
             " * Update URI: https://updates.example.com/typed-dispatch/\n"
             " */\n"
         ), custom_php

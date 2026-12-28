@@ -1,5 +1,6 @@
 package wordpress.hx.compiler.php.profile;
 
+import wordpress.hx.compiler.php.profile.Wp70PhpProfile.pluginAutoload;
 import reflaxe.php.ir.PhpClass;
 import reflaxe.php.ir.PhpClassKind;
 import reflaxe.php.ir.PhpDeclaration;
@@ -25,7 +26,7 @@ class Wp70LifecycleProfile {
 			throw "Wp70LifecycleProfile requires an exact wp70-release lifecycle plan";
 		}
 		final root = new PhpFile(plan.rootPath, null, false, [], rootStatements(plan));
-		final autoload = new PhpFile(plan.autoloadPath, null, true, [], [includeRelative("/Bootstrap.php"), includeRelative("/Lifecycle.php")]);
+		final autoload = pluginAutoload(plan.autoloadPath, ["Bootstrap.php", "Lifecycle.php"]);
 		final bootstrap = new PhpClass(PhpClassKindClass, id("Bootstrap"), plan.plugin.source, null, [],
 			[new PhpProperty(PhpPrivate, true, id("booted"), PhpBool(false), PhpBoolType)], [
 				new PhpMethod(PhpPublic, true, false, id("boot"), [], plan.plugin.source, PhpVoidType, [
@@ -107,10 +108,6 @@ class Wp70LifecycleProfile {
 			new PhpMethod(PhpPublic, true, false, id("maybeUpgrade"), [], plan.plugin.source, PhpVoidType, upgradeBody),
 			new PhpMethod(PhpPublic, true, false, id("uninstall"), [], plan.plugin.source, PhpVoidType, uninstallBody)
 		];
-	}
-
-	static function includeRelative(path:String):PhpStmt {
-		return PhpRequireOnce(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString(path)));
 	}
 
 	static function classCallable(className:String, method:String):PhpExpr {

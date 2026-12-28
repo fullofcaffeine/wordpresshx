@@ -91,9 +91,13 @@ $signature = static function (string $className): array {
 };
 
 ob_start();
+$variablesBefore = null;
+$variablesBefore = array_keys(get_defined_vars());
 require $firstRoot;
 require $firstRoot;
 require $secondRoot;
+// WordPress loads a plugin among its own global variables: a plugin must leave none there.
+$leftVariables = array_values(array_diff(array_keys(get_defined_vars()), $variablesBefore));
 $unexpectedOutput = (string) ob_get_clean();
 $filteredTitle = apply_private_title_filters('seed', 7);
 
@@ -104,6 +108,7 @@ echo json_encode(array(
     'filteredTitle' => $filteredTitle,
     'firstPrivateLoaded' => class_exists($firstPrivate, false),
     'firstSignature' => $signature($firstBridge),
+    'leftVariables' => $leftVariables,
     'outputBytes' => strlen($unexpectedOutput),
     'prefixesDistinct' => strstr($firstPrivate, '\\typed\\', true) !== strstr($secondPrivate, '\\typed\\', true),
     'secondPrivateLoaded' => class_exists($secondPrivate, false),

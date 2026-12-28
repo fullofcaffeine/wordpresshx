@@ -19,7 +19,10 @@ class PluginHeader {
 	public final author:String;
 	public final license:String;
 	public final textDomain:String;
-	public final domainPath:String;
+
+	/** The plugin's folder with translation files; null for a plugin without one, whose header then does not name it. */
+	public final domainPath:Null<String>;
+
 	public final networkOnly:Bool;
 	public final pluginUri:Null<String>;
 	public final authorUri:Null<String>;
@@ -27,8 +30,7 @@ class PluginHeader {
 	public final updateUri:Null<String>;
 
 	public function new(name:String, description:String, version:String, requiresWordPress:String, requiresPhp:String, author:String, license:String,
-			textDomain:String, domainPath:String = "/languages", networkOnly:Bool = false, ?pluginUri:String, ?authorUri:String, ?licenseUri:String,
-			?updateUri:String) {
+			textDomain:String, ?domainPath:String, networkOnly:Bool = false, ?pluginUri:String, ?authorUri:String, ?licenseUri:String, ?updateUri:String) {
 		this.name = headerValue("Plugin Name", name);
 		this.description = headerValue("Description", description);
 		this.version = headerValue("Version", version);
@@ -37,7 +39,7 @@ class PluginHeader {
 		this.author = headerValue("Author", author);
 		this.license = headerValue("License", license);
 		this.textDomain = slugValue("Text Domain", textDomain);
-		this.domainPath = domainPathValue(domainPath);
+		this.domainPath = domainPath == null ? null : domainPathValue(domainPath);
 		this.networkOnly = networkOnly;
 		this.pluginUri = optionalUri("Plugin URI", pluginUri);
 		this.authorUri = optionalUri("Author URI", authorUri);
@@ -54,9 +56,11 @@ class PluginHeader {
 			entry("Requires PHP", requiresPhp),
 			entry("Author", author),
 			entry("License", license),
-			entry("Text Domain", textDomain),
-			entry("Domain Path", domainPath)
+			entry("Text Domain", textDomain)
 		];
+		if (domainPath != null) {
+			entries.push(entry("Domain Path", domainPath));
+		}
 		if (pluginUri != null) {
 			entries.insert(1, entry("Plugin URI", pluginUri));
 		}

@@ -188,8 +188,7 @@ class PluginPrivatePhpProfile {
 	static function rootSource(plan:PluginPlan, bootstrap:PluginBootstrapPlan, adapterClass:String):String {
 		final statements:Array<PhpStmt> = [
 			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturnVoid]),
-			PhpLocal("autoload_status", PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/" + bootstrap.autoloadPath)), true)),
-			PhpIf(PhpBinop("||", PhpBinop("!==", PhpBool(true), PhpVar("autoload_status")),
+			PhpIf(PhpBinop("||", PhpBinop("!==", PhpBool(true), requireStatus("/" + bootstrap.autoloadPath, true)),
 				PhpNot(PhpFunctionCall("class_exists", [PhpString(bootstrap.absoluteBootstrapClass), PhpBool(false)]))),
 				[PhpReturnVoid])
 		];
@@ -224,7 +223,8 @@ class PluginPrivatePhpProfile {
 
 	/** The loader of a plugin without a private runtime: the class list of its markup, then the public adapter files. */
 	static function markupLoaderSource(markup:PluginMarkupCompilation):String {
-		final statements = PluginMarkupCompiler.classLoader(PluginMarkupCompiler.classFiles(markup)).concat([
+		final guard = PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturnVoid]);
+		final statements = [guard].concat(PluginMarkupCompiler.classLoader(PluginMarkupCompiler.classFiles(markup))).concat([
 			includePublic("/Bootstrap.php"),
 			includePublic("/PrivateBridge.php"),
 			includePublic("/register-adapters.php")
@@ -242,13 +242,15 @@ class PluginPrivatePhpProfile {
 	**/
 	static function mbstringSource(plan:PluginPlan):String {
 		return new WordPressPhpPrinter().print(new PhpFile(PluginPhpTarget.RUNTIME_PATH, null, true, [], [
-			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturn(PhpBool(false))]),
-			PhpIf(PhpBinop("||", PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_convert_case")])),
-				PhpNot(PhpFunctionCall("defined", [PhpString("MB_CASE_UPPER_SIMPLE")]))),
-				[
-					PhpLocal("runtime_requirement", PhpString(mbstringMessage(plan.name, plan.slug)))
-				].concat(refuseToStart(plan))),
-			PhpReturn(PhpBool(true))
+			falseWithoutWordPress(),
+			returnOwnScope([
+				PhpIf(PhpBinop("||", PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_convert_case")])),
+					PhpNot(PhpFunctionCall("defined", [PhpString("MB_CASE_UPPER_SIMPLE")]))),
+					[
+						PhpLocal("runtime_requirement", PhpString(mbstringMessage(plan.name, plan.slug)))
+					].concat(refuseToStart(plan))),
+				PhpReturn(PhpBool(true))
+			])
 		])).source;
 	}
 
@@ -260,8 +262,8 @@ class PluginPrivatePhpProfile {
 	**/
 	static function loaderSource(markup:Null<PluginMarkupCompilation>):String {
 		final statements:Array<PhpStmt> = [
-			PhpLocal("runtime_status", PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/runtime.php")), false)),
-			PhpIf(PhpBinop("!==", PhpBool(true), PhpVar("runtime_status")), [PhpReturn(PhpBool(false))])
+			falseWithoutWordPress(),
+			PhpIf(PhpBinop("!==", PhpBool(true), requireStatus("/runtime.php", false)), [PhpReturn(PhpBool(false))])
 		].concat(markup == null ? [] : PluginMarkupCompiler.classLoader(PluginMarkupCompiler.classFiles(markup))).concat([
 			includePublic("/Bootstrap.php"),
 			includePublic("/PrivateBridge.php"),
@@ -281,9 +283,7 @@ class PluginPrivatePhpProfile {
 		plugin's uninstall callback without loading the rest of the plugin.
 	**/
 	static function runtimeSource(plan:PluginPlan):String {
-		final statements:Array<PhpStmt> = [
-			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturn(PhpBool(false))])
-		].concat(requireRuntimeEnvironment(plan)).concat([
+		final statements = requireRuntimeEnvironment(plan).concat([
 			PhpLocal("class_map", PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/../private/wordpresshx/classmap.php")), false)),
 			PhpIf(PhpNot(PhpFunctionCall("is_array", [PhpVar("class_map")])), [
 				PhpExprStmt(PhpFunctionCall("error_log", [PhpString("WPHX5202 WordPressHx private runtime rejected its class map.")])),
@@ -306,7 +306,27 @@ class PluginPrivatePhpProfile {
 			]),
 			PhpReturn(PhpBool(true))
 		]);
-		return new WordPressPhpPrinter().print(new PhpFile(PluginPhpTarget.RUNTIME_PATH, null, true, [], statements)).source;
+		return new WordPressPhpPrinter().print(new PhpFile(PluginPhpTarget.RUNTIME_PATH, null, true, [], [falseWithoutWordPress(), returnOwnScope(statements)]))
+			.source;
+	}
+
+	/** The end of a loader file for a visitor who requests its URL: WordPress is not loaded. */
+	static function falseWithoutWordPress():PhpStmt {
+		return PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturn(PhpBool(false))]);
+	}
+
+	/** What a file of the plugin returns when PHP loads it: true when the plugin can run. */
+	static function requireStatus(path:String, once:Bool):PhpExpr {
+		return PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString(path)), once);
+	}
+
+	/**
+		Runs the statements in a function and returns its result. WordPress
+		loads a plugin's files among its own global variables, where a
+		variable of the plugin would replace one of another plugin.
+	**/
+	static function returnOwnScope(statements:Array<PhpStmt>):PhpStmt {
+		return PhpReturn(PhpInvoke(PhpParenthesized(PhpClosure([], [], statements, true, PhpBoolType)), []));
 	}
 
 	/**

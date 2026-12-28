@@ -12,6 +12,17 @@ import reflaxe.php.ir.PhpStmt;
 import reflaxe.php.ir.PhpType;
 import reflaxe.php.ir.PhpVisibility;
 
+/** Every public loader must return before its first include outside WordPress. */
+function pluginAutoload(path:String, files:Array<String>):PhpFile {
+	final statements:Array<PhpStmt> = [
+		PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturnVoid])
+	];
+	for (file in files) {
+		statements.push(PhpRequireOnce(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/" + file))));
+	}
+	return new PhpFile(path, null, true, [], statements);
+}
+
 /** Minimal native public PHP emitter for the exact wp70-release profile. **/
 class Wp70PhpProfile {
 	final printer:WordPressPhpPrinter;
@@ -37,9 +48,7 @@ class Wp70PhpProfile {
 		}
 		rootStatements.push(PhpExprStmt(PhpStaticCall(plan.absoluteBootstrapClass, "boot", [])));
 		final root = new PhpFile(plan.rootPath, null, false, [], rootStatements);
-		final autoload = new PhpFile(plan.autoloadPath, null, true, [], [
-			PhpRequireOnce(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/Bootstrap.php")))
-		]);
+		final autoload = pluginAutoload(plan.autoloadPath, ["Bootstrap.php"]);
 
 		final bootstrap = new PhpClass(PhpClassKindClass, id("Bootstrap"), plan.source, null, [],
 			[new PhpProperty(PhpPrivate, true, id("booted"), PhpBool(false), PhpBoolType)], [

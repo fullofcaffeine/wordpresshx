@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+if ( ! defined( 'ABSPATH' ) ) {
+	return;
+}
 spl_autoload_register( static function (string $class_name): void {
 	$class_files = array(
 		'Typed\\News\\Markup\\ReflaxePhpInt32Runtime'  => __DIR__ . '/markup/runtime/ReflaxePhpInt32Runtime.php',

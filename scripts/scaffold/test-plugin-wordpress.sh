@@ -97,7 +97,8 @@ expected_header = {
     "RequiresWP": "7.0",
     "RequiresPHP": "7.4",
     "TextDomain": slug,
-    "DomainPath": "/languages",
+    # The scaffold ships no translation directory, so it omits Domain Path.
+    "DomainPath": "",
 }
 if activation.get("header") != expected_header:
     raise SystemExit(f"generated header discovery differed: {activation!r}")
