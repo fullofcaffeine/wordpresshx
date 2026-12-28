@@ -1989,7 +1989,8 @@ UPDATE_CHECK_ENTRY = {
     "Author": "WordPressHx project",
     "AuthorURI": "",
     "TextDomain": SLUG,
-    "DomainPath": "/languages",
+    # get_plugin_data returns an empty string when the plugin omits Domain Path.
+    "DomainPath": "",
     "Network": False,
     "RequiresWP": "7.0",
     "RequiresPHP": "7.4",
