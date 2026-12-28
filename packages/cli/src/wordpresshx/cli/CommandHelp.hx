@@ -107,7 +107,7 @@ class CommandHelp {
 					uses: ["dev [options]"],
 					about: [
 						"Builds the project, builds it again on each save, and runs a local WordPress site with the plugin, until you press Ctrl-C.",
-						"The site needs Docker. Its content and its admin password stay for the next time. A theme is built, but not switched on yet."
+						"The site needs Docker. Its content and its admin password stay for the next time. A theme is built, but gets no site yet."
 					],
 					options: [
 						{

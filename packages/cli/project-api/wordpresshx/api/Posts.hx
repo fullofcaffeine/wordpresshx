@@ -239,7 +239,8 @@ final class Posts {
 		status is left out, whatever another plugin did to the query. A status is no owner: `Draft` gives everybody's
 		drafts, also the unfinished text of a contributor. The SQL
 		filters of other plugins do not run. The newest posts
-		come first; `order: Asc` gives the oldest. When the loop changes the
+		come first; `order: Asc` gives the oldest. WordPress moves the date of
+		a draft without one of its own at each save. When the loop changes the
 		status or deletes the posts, read page 1 again instead of page 2.
 	**/
 	public static macro function listWithoutPermissionCheck(?postType:Expr, ?options:Expr):Expr {

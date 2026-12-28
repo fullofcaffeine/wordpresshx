@@ -415,7 +415,7 @@ class ScaffoldRenderer {
 				"`wphx build` writes the theme in "
 				+ built
 				+ ", which a site owner uploads in Appearance > Themes > Add New Theme > Upload Theme. "
-				+ "`wphx dev` does not show a theme in its WordPress site yet.\n\n"
+				+ "`wphx dev` starts no WordPress site for a theme yet.\n\n"
 				+ guide
 				+ "## What is where\n\n"
 				+ "- `"
