@@ -1,0 +1,7 @@
+<?php
+/**
+ * WordPress loads wp-includes/compat.php before plugins on PHP 7.4.
+ * wordpress-stubs 7.0.0 omits this function, which Haxe uses in Std.parseInt.
+ * PHPStan scans this declaration only. Never load or ship it with a plugin.
+ */
+function str_starts_with(string $haystack, string $needle): bool {}

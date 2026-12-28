@@ -207,7 +207,7 @@ NOT_UTF8 = "{name} ({slug}) cannot run: it needs UTF-8 as the site encoding (the
 NO_MBSTRING = "{name} ({slug}) cannot run: it needs the PHP mbstring extension."
 OTHER_CHARSET = "ISO-8859-1"
 # The process-wide constants that the private runtime loader defines.
-LOADER_CONSTANTS = ("HAXE_CUSTOM_ERROR_HANDLER", "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256")
+LOADER_CONSTANTS = ("HAXE_CUSTOM_ERROR_HANDLER",)
 
 
 def plugin_autoloaders(report: dict[str, object]) -> list[str]:

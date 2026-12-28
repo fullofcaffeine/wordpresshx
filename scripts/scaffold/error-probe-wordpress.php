@@ -262,7 +262,6 @@ echo wp_json_encode(
         'autoloaders' => array_map('wordpresshx_error_probe_callable', spl_autoload_functions()),
         'defined' => array(
             'HAXE_CUSTOM_ERROR_HANDLER' => defined('HAXE_CUSTOM_ERROR_HANDLER'),
-            'WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256' => defined('WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256'),
         ),
         'encodingAtPluginsLoaded' => $GLOBALS['wordpresshx_error_probe_plugins_loaded_encoding'],
         'levelAtLoad' => $GLOBALS['wordpresshx_error_probe_level'],

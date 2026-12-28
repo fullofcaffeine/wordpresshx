@@ -36,7 +36,6 @@ using wordpresshx.cli.project.PluginPlanTools;
 	reflaxe.php classes, each of which the loader requires on its first use.
 **/
 class PluginPrivatePhpProfile {
-	static inline final POLYFILL_CONSTANT = "WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256";
 	static inline final HAXE_ERROR_HANDLER_CONSTANT = "HAXE_CUSTOM_ERROR_HANDLER";
 
 	public static function emit(plan:PluginPlan, runtime:Null<PluginPrivateRuntime>, blocks:Array<WordPressBlockRegistration>,
@@ -139,7 +138,7 @@ class PluginPrivatePhpProfile {
 						file.path, markupLoader != null && file.path == bootstrap.autoloadPath ? markupLoader : file.source)
 			];
 		}
-		final files = startedFiles(plan, bootstrap, adapter, artifact, markup, runtimeSource(plan, runtime));
+		final files = startedFiles(plan, bootstrap, adapter, artifact, markup, runtimeSource(plan));
 		final uninstall = PluginUninstallAdapter.source(plan, adapter.absoluteAdapterClass);
 		if (uninstall != null) {
 			files.push(new PluginEmittedFile(PublicNative, "uninstall", PluginUninstallAdapter.PATH, uninstall));
@@ -275,72 +274,16 @@ class PluginPrivatePhpProfile {
 	/**
 		`includes/runtime.php`, which both the loader and `uninstall.php`
 		require: it checks that the private runtime can run on this site,
-		then defines the polyfills, keeps WordPress's error handling, and
-		registers the class map, and returns true. It defines and registers
-		nothing, and returns false, when the runtime cannot start, and when a
+		then keeps WordPress's error handling, registers the class map, and
+		returns true. It defines and registers nothing, and returns false, when the runtime cannot start, and when a
 		visitor requests its URL, or the loader's, without WordPress. It
 		registers no hook of the plugin, so `uninstall.php` can call the
 		plugin's uninstall callback without loading the rest of the plugin.
 	**/
-	static function runtimeSource(plan:PluginPlan, runtime:PluginPrivateRuntime):String {
-		final polyfillFunctions:Array<PhpArrayEntry> = [
-			for (name in ["mb_chr", "mb_ord", "mb_scrub", "str_starts_with"])
-				{key: null, value: PhpString(name)}
-		];
-		final rejectOwned:Array<PhpStmt> = [
-			PhpExprStmt(PhpFunctionCall("error_log", [
-				PhpString("WPHX5201 WordPressHx private runtime rejected its global polyfill file.")
-			])),
-			PhpReturn(PhpBool(false))
-		];
-		final rejectMarker:Array<PhpStmt> = [
-			PhpExprStmt(PhpFunctionCall("error_log", [
-				PhpString("WPHX5201 WordPressHx private runtime rejected an incompatible global polyfill marker.")
-			])),
-			PhpReturn(PhpBool(false))
-		];
+	static function runtimeSource(plan:PluginPlan):String {
 		final statements:Array<PhpStmt> = [
 			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString("ABSPATH")])), [PhpReturn(PhpBool(false))])
 		].concat(requireRuntimeEnvironment(plan)).concat([
-			PhpLocal("polyfill_sha256", PhpString(runtime.polyfillSha256)),
-			PhpLocal("owned_polyfill", PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/../private/wordpresshx/runtime/" + requiredPolyfillPath(runtime)))),
-			PhpLocal("owned_polyfill_sha256",
-				PhpTernary(PhpFunctionCall("is_file", [PhpVar("owned_polyfill")]),
-					PhpFunctionCall("hash_file", [PhpString("sha256"), PhpVar("owned_polyfill")]), PhpBool(false))),
-			PhpIf(PhpBinop("!==", PhpVar("owned_polyfill_sha256"), PhpVar("polyfill_sha256")), rejectOwned),
-			PhpIf(PhpFunctionCall("defined", [PhpString(POLYFILL_CONSTANT)]), [
-				PhpLocal("active_polyfill_sha256", PhpFunctionCall("constant", [PhpString(POLYFILL_CONSTANT)])),
-				PhpIf(PhpBinop("!==", PhpVar("active_polyfill_sha256"), PhpVar("polyfill_sha256")), rejectMarker)
-			]),
-			PhpLocal("polyfill_functions", PhpLongArray(polyfillFunctions)),
-			PhpForeach(PhpVar("polyfill_functions"), "polyfill_function", [
-				PhpIf(PhpNot(PhpFunctionCall("function_exists", [PhpVar("polyfill_function")])), [PhpContinue]),
-				PhpLocal("reflection", PhpNew("\\ReflectionFunction", [PhpVar("polyfill_function")])),
-				PhpIf(PhpMethodCall(PhpVar("reflection"), "isInternal", []), [PhpContinue]),
-				PhpLocal("declaring_file", PhpMethodCall(PhpVar("reflection"), "getFileName", [])),
-				PhpIf(PhpBinop("===", PhpFunctionCall("realpath", [
-					PhpBinop(".", PhpFunctionCall("constant", [PhpString("ABSPATH")]), PhpString("wp-includes/compat.php"))
-				]), PhpVar("declaring_file")),
-					[
-						PhpComment("Before PHP 8, WordPress declares str_starts_with() itself, with PHP 8's behavior, before any plugin loads."),
-						PhpContinue
-					]),
-				PhpLocal("declaring_sha256",
-					PhpTernary(PhpBinop("&&", PhpFunctionCall("is_string", [PhpVar("declaring_file")]), PhpFunctionCall("is_file", [PhpVar("declaring_file")])),
-						PhpFunctionCall("hash_file", [PhpString("sha256"), PhpVar("declaring_file")]), PhpBool(false))),
-				PhpIf(PhpBinop("!==", PhpVar("declaring_sha256"), PhpVar("polyfill_sha256")), [
-					PhpExprStmt(PhpFunctionCall("error_log", [
-						PhpBinop(".", PhpString("WPHX5201 WordPressHx private runtime rejected incompatible global function "),
-							PhpBinop(".", PhpVar("polyfill_function"), PhpString(".")))
-					])),
-					PhpReturn(PhpBool(false))
-				])
-			]),
-			PhpIf(PhpNot(PhpFunctionCall("defined", [PhpString(POLYFILL_CONSTANT)])),
-				[
-					PhpExprStmt(PhpFunctionCall("define", [PhpString(POLYFILL_CONSTANT), PhpVar("polyfill_sha256")]))
-				]),
-			PhpRequireOnce(PhpVar("owned_polyfill")),
 			PhpLocal("class_map", PhpRequire(PhpBinop(".", PhpMagicConst("__DIR__"), PhpString("/../private/wordpresshx/classmap.php")), false)),
 			PhpIf(PhpNot(PhpFunctionCall("is_array", [PhpVar("class_map")])), [
 				PhpExprStmt(PhpFunctionCall("error_log", [PhpString("WPHX5202 WordPressHx private runtime rejected its class map.")])),
@@ -383,8 +326,10 @@ class PluginPrivatePhpProfile {
 		- The mbstring functions exist. WordPress 7.0 requires only the json
 		  and hash extensions; without mbstring, the first callback into Haxe
 		  stopped with "Call to undefined function mb_internal_encoding()".
-		  The check tests the function that `Boot` calls first, as
-		  WordPress's `wp_set_internal_encoding()` does.
+		  The check asks for the extension, not only for its functions,
+		  because another plugin's polyfill can leave some of them out. It
+		  also tests the function that `Boot` calls first, as WordPress's
+		  `wp_set_internal_encoding()` does: a host can switch it off.
 		- The site's charset is UTF-8. `wp_set_internal_encoding()` sets the
 		  internal encoding from the `blog_charset` option just after the
 		  plugin files load, and sets UTF-8 when the option is empty or
@@ -396,8 +341,7 @@ class PluginPrivatePhpProfile {
 		  break UTF-8 characters.
 
 		Otherwise the plugin does not start: the runtime file defines no
-		polyfill, constant or class map, the loader registers none of the
-		plugin's hooks, `uninstall.php` skips the uninstall callback, and no
+		constant or class map, the loader registers none of the plugin's hooks, `uninstall.php` skips the uninstall callback, and no
 		Haxe code runs. It stops the plugin's activation with the reason
 		through `wp_die()`, and shows the reason in an error notice on every
 		admin screen (`all_admin_notices`, which site, network and user admin
@@ -413,15 +357,18 @@ class PluginPrivatePhpProfile {
 	static function requireRuntimeEnvironment(plan:PluginPlan):Array<PhpStmt> {
 		final plugin = plan.name + " (" + plan.slug + ")";
 		return [
-			PhpIfElse(PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_internal_encoding")])), [
-				PhpLocal("runtime_requirement", PhpString(mbstringMessage(plan.name, plan.slug)))
-			], [
-				// wp_set_internal_encoding() sets UTF-8 for an empty or missing blog_charset too.
-				PhpLocal("site_charset", PhpFunctionCall("get_option", [PhpString("blog_charset")])),
-				PhpLocal("runtime_requirement",
-					PhpTernary(PhpParenthesized(PhpBinop("||", PhpNot(PhpVar("site_charset")), PhpFunctionCall("is_utf8_charset", [PhpVar("site_charset")]))),
-						PhpString(""), PhpString(plugin + " cannot run: it needs UTF-8 as the site encoding (the blog_charset option).")))
-			]),
+			PhpIfElse(PhpBinop("||", PhpNot(PhpFunctionCall("extension_loaded", [PhpString("mbstring")])),
+				PhpNot(PhpFunctionCall("function_exists", [PhpString("mb_internal_encoding")]))),
+				[
+					PhpLocal("runtime_requirement", PhpString(mbstringMessage(plan.name, plan.slug)))
+				], [
+					// wp_set_internal_encoding() sets UTF-8 for an empty or missing blog_charset too.
+					PhpLocal("site_charset", PhpFunctionCall("get_option", [PhpString("blog_charset")])),
+					PhpLocal("runtime_requirement",
+						PhpTernary(PhpParenthesized(PhpBinop("||", PhpNot(PhpVar("site_charset")),
+							PhpFunctionCall("is_utf8_charset", [PhpVar("site_charset")]))),
+							PhpString(""), PhpString(plugin + " cannot run: it needs UTF-8 as the site encoding (the blog_charset option).")))
+				]),
 			PhpIf(PhpBinop("!==", PhpString(""), PhpVar("runtime_requirement")), [
 				PhpComment("Stock Haxe strings need mbstring, and Boot sets mb_internal_encoding('UTF-8') for the whole request.")
 			].concat(refuseToStart(plan)))
@@ -511,15 +458,6 @@ class PluginPrivatePhpProfile {
 			PhpComment("Leave error_reporting and the error handler to WordPress: stock Haxe would turn every warning and notice into an exception."),
 			PhpExprStmt(PhpFunctionCall("define", [PhpString(HAXE_ERROR_HANDLER_CONSTANT), PhpBool(true)]))
 		]);
-	}
-
-	static function requiredPolyfillPath(runtime:PluginPrivateRuntime):String {
-		for (file in runtime.files) {
-			if (file.lane == PrivateRuntime && StringTools.endsWith(file.relativePath, "/_polyfills.php")) {
-				return file.relativePath.substr("private/wordpresshx/runtime/".length);
-			}
-		}
-		throw new wordpresshx.cli.CliFailure("WPHX5200", "private PHP package lost its admitted polyfill path", 5, "private-php-emission");
 	}
 
 	static function includePublic(path:String):PhpStmt {

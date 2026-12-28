@@ -23,8 +23,7 @@ licence is compatible with the GPL.
    structure, and the code of the REST client (`packages/cli/assets/`). It is
    part of WordPressHx, under GPL-2.0-or-later.
 3. **Parts of Haxe's standard library**, which Haxe compiles into
-   `private/wordpresshx/runtime/`, with its `_polyfills.php`. They are under the
-   MIT licence
+   `private/wordpresshx/runtime/`. They are under the MIT licence
    ([text](evidence/licenses/haxe-4.3.7-LICENSE.txt)).
 4. **Parts of Genes and webpack**, in a plugin with a script for the browser:
    Genes compiles the Haxe code to TypeScript, and webpack adds the code that

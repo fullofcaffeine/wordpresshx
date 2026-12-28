@@ -1,6 +1,6 @@
 # ADR-018: Runtime support packaging
 
-- Status: accepted (amended 2026-12-25: the 160 KiB threshold no longer stops an author's plugin)
+- Status: accepted (amended 2026-12-25: the 160 KiB threshold no longer stops an author's plugin; 2026-12-27: a plugin leaves out Haxe's global functions)
 - Date: 2026-07-18
 - Owners/reviewers: Marcelo Serpa (product owner and Haxe-first direction), Codex (PHP packaging architecture and executable prototype review)
 - Bead: `wordpresshx-adr-018`
@@ -88,7 +88,7 @@ empty. It never emits an empty runtime, placeholder files, or a Composer graph
 just to preserve the directory shape. All paths are owned by the same
 manifest-last transaction as the public plugin files.
 
-Only transitively required generated classes, runtime helpers, polyfills, and
+Only transitively required generated classes, runtime helpers, and
 initialization files are packaged. DCE is useful input, not proof of closure:
 the packager verifies every generated class reference and required file against
 the final inventory. Missing and extra executable PHP both fail the package.
@@ -112,24 +112,24 @@ The complete 256-bit derivation digest, inputs, emitted prefix, Haxe version,
 and stock PHP target identity are recorded. A workspace collision between
 logical identities or emitted case-insensitive PHP names is a planning error.
 The package scanner also rejects an emitted class, function, constant, or file
-outside the declared private prefix, except for an individually inventoried
-stock-Haxe global polyfill whose guarded semantics and hash have passed the PHP
-matrix. New global symbols are not admitted by analogy.
+outside the declared private prefix. A generated plugin declares no global
+function.
 
-The package loader also guards the unavoidable process-wide polyfill ABI before
-it registers the private class map or loads a public adapter. It compares the
-exact `_polyfills.php` hash through the fixed
-`WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256` compatibility marker. A pre-existing
-polyfill function is accepted only when PHP reports it as native/internal or
-when reflection identifies a real declaring file with that exact admitted
-hash. In WordPress it is also accepted when that file is WordPress's own
-`wp-includes/compat.php`: before PHP 8 WordPress declares `str_starts_with()`
-there, with PHP 8's behavior, before any plugin loads. (Until
-`wordpresshx-sdk-091` that function was rejected, so no plugin with a private
-runtime started on PHP 7.4.) A different marker, a user-defined function from a different or missing
-file, or a newly emitted global function rejects private boot with diagnostic
-`WPHX5201`. The marker is compatibility metadata, not a shared runtime: every
-deployable still contains and owns its complete dependency closure.
+Haxe 4.3.7 also writes `php/_polyfills.php`, which declares `mb_chr`, `mb_ord`,
+`mb_scrub` and `str_starts_with` as global functions where PHP lacks them.
+Since 2026-12-27 (`wordpresshx-g8.1.26`) a plugin leaves that file out, and
+`php/Boot.php` does not load it. All four functions exist wherever a plugin
+starts: it needs PHP's mbstring extension, which has the first three since PHP
+7.2, and before PHP 8 WordPress declares `str_starts_with()` in
+`wp-includes/compat.php`, before any plugin loads. The compiler stops when a
+Haxe version adds a function to the file.
+
+Before that change each plugin shipped the file, compared its hash with a
+global constant (`WORDPRESSHX_PRIVATE_POLYFILLS_V1_SHA256`), and did not start
+(`WPHX5201`) when another plugin had declared one of the functions or was built
+with another version of the file. So two plugins built with different Haxe
+versions could have stopped each other. The ADR's own prototype
+(`scripts/runtime-support/`) still tests that older design.
 
 The prefix intentionally excludes application content and package version.
 Changing every private class name after each edit would create noisy diffs,
@@ -203,8 +203,8 @@ anything, that `mb_internal_encoding` exists and that the site encoding is
 UTF-8 by WordPress's own rule: an empty or missing `blog_charset` counts as
 UTF-8, as in `wp_set_internal_encoding()`, and otherwise `is_utf8_charset()`
 must accept it. On such a site with mbstring, `Boot`'s call changes nothing.
-Otherwise the loader returns false: the plugin defines no polyfill, constant
-or class map, registers no hook of its own, and runs no Haxe code. It stops
+Otherwise the loader returns false: the plugin defines no constant or
+class map, registers no hook of its own, and runs no Haxe code. It stops
 its own activation with the reason through `wp_die()` and shows the reason
 in an error notice on every kind of admin screen (`all_admin_notices`) to
 users who can activate plugins. It logs `WPHX5207` with the reason only on
@@ -298,13 +298,13 @@ Every private package records:
 
 - exact project/module/prefix derivation and compiler/runtime identities;
 - every private root, transitive dependency reason, generated file, declared
-  symbol, global polyfill, and content hash;
+  symbol, and content hash;
 - the authoritative class map and initialization order;
 - every public-to-private adapter edge and conversion;
 - executable PHP count and compressed/uncompressed byte totals;
 - isolated cold-boot samples and representative WordPress request evidence;
 - duplicate include and two-plugin/version-skew results;
-- exact global-polyfill compatibility and mismatched-hash rejection; and
+- the absence of global functions; and
 - source-correlation, license/SBOM, syntax, static-analysis, ownership, and
   clean-install receipt IDs.
 
