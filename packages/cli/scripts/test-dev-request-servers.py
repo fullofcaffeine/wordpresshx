@@ -35,6 +35,8 @@ must publish what a cold `wphx build` of the same source publishes:
    `WPHX2105` and exit 130.
 6. A new session, whose request servers take 60 s to start. Ctrl-C reaches the
    process group while its first build waits for one: the same, within 10 s.
+7. A new session. Ctrl-C reaches the process group while WordPress's bundler
+   packs the first build's scripts: the same, within 10 s.
 """
 
 from __future__ import annotations
@@ -244,6 +246,12 @@ class RequestServerChecks:
         self.delay.write_text("60\n")
         wait_until(lambda: self.lease_of(self.session.process.pid), "the first build started a request server")
         self.interrupt("Ctrl-C while a request server starts stops the build", 0, os.killpg, 10, "the start of a compile server was stopped by SIGINT")
+
+        self.delay.unlink()
+        self.session = warm.Session(self.checks.executable, self.checks.dev, self.checks.environment)
+        group = self.session.process.pid
+        wait_until(lambda: any(row[1] == group and "wp-scripts" in row[2] for row in processes()), "the first build started WordPress's bundler")
+        self.interrupt("Ctrl-C while WordPress's bundler runs stops the build", 0, os.killpg, 10, "WordPress's bundler was stopped by SIGINT")
 
     def lease_of(self, pid: int) -> bool:
         """Whether the lease is of this session, and names a request server."""
