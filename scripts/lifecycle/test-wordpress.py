@@ -22,7 +22,9 @@ script then:
    it fires activate_<plugin> as the Plugins screen does after a failed
    activation (error_scrape): without the argument the callback runs with
    networkWide false, and with a wrongly typed one it is skipped with a
-   report that names the action;
+   report that names the action. While the plugin is active, it deletes a
+   second copy of it, from another folder: every value stays, and the
+   uninstall callback does not run;
 2. deletes the plugin as the Delete link does (delete_plugins): its two
    settings options and the journal are gone on the site, the callback ran
    once, and an option of a plugin whose slug extends this one's
@@ -33,9 +35,11 @@ script then:
    WPHX5207 lines below;
 4. turns the site into a subdirectory multisite network of three sites,
    installs the plugin, activates it for the network (networkWide true, once,
-   on the main site only), deactivates it, and deletes it: the settings
-   options of every site are gone, the callback ran on sites 1, 2 and 3 in
-   that order, and the other plugin's option and each site title are kept.
+   on the main site only) and deactivates it. With the plugin active on site
+   2 only, it deletes a second copy: sites 1 and 3 are cleaned, and site 2
+   keeps its values. Then it deletes the plugin: the settings options of
+   every site are gone, the callback ran on sites 1, 2 and 3 in that order,
+   and the other plugin's option and each site title are kept.
 
 Every expected value is written by hand from the probe's source and
 WordPress 7.0 behavior: activate_plugin() fires
@@ -65,6 +69,8 @@ first_vertical = import_module("test-first-vertical")
 
 SLUG = "lifecycle-probe"
 PLUGIN = f"{SLUG}/{SLUG}.php"
+# A second copy of the plugin, as an upload of a ZIP whose folder has another name leaves it.
+COPY = f"{SLUG}-1/{SLUG}.php"
 HELPER = "/opt/wordpresshx/lifecycle-wordpress.php"
 OPTIONS = ("lifecycle_probe_greeting", "lifecycle_probe_loud")
 JOURNAL = "lifecycle_probe_journal"
@@ -185,6 +191,12 @@ class LifecycleSite(first_vertical.Site):
         _, installed = self.php("/opt/wordpresshx/plugin-zip-wordpress.php", "install", f"/tmp/{SLUG}.zip", "ziparchive", user="www-data", prints_html=True)
         require(installed["result"] is True and installed["plugin"] == PLUGIN, f"the probe did not install: {installed!r}")
 
+    def delete_copy(self) -> None:
+        plugins = "/var/www/html/wp-content/plugins"
+        self.run("exec", "--no-TTY", "--user", "www-data", first_vertical.SERVICE, "cp", "-R", f"{plugins}/{SLUG}", f"{plugins}/{SLUG}-1")
+        removed = self.helper("remove", COPY, user="www-data")
+        require(removed == REMOVED, f"deleting a second copy of the probe differed: {removed!r}")
+
     def state(self) -> object:
         return self.helper("state", *WATCHED, "blogname")
 
@@ -210,11 +222,16 @@ def single_site(site: LifecycleSite, package: Path) -> list[str]:
     for name, value in ((OPTIONS[0], "Bonjour"), (OPTIONS[1], "1")):
         site.helper("seed", name, value)
     require(site.helper("activate", PLUGIN, "0") == ACTIVE, "second activation differed")
-    require(site.helper("deactivate", PLUGIN, "0") == INACTIVE, "second deactivation differed")
+    # Deleting an unused copy keeps what the active plugin stored.
     journal = (
         "activate network=false greeting=Hello;deactivate network=false;activate network=false greeting=Hello;"
-        "activate network=false greeting=Bonjour;deactivate network=false;"
+        "activate network=false greeting=Bonjour;"
     )
+    site.delete_copy()
+    state = site.state()
+    require(state == {"sites": {"1": options("Bonjour", "1", journal, TITLES["1"])}, "cleaned": None}, f"after deleting a copy: {state!r}")
+    require(site.helper("deactivate", PLUGIN, "0") == INACTIVE, "second deactivation differed")
+    journal += "deactivate network=false;"
     state = site.state()
     require(state == {"sites": {"1": options("Bonjour", "1", journal, TITLES["1"])}, "cleaned": None}, f"before deletion: {state!r}")
 
@@ -222,7 +239,11 @@ def single_site(site: LifecycleSite, package: Path) -> list[str]:
     require(removed == REMOVED, f"deleting the probe differed: {removed!r}")
     state = site.state()
     require(state == {"sites": {"1": options(None, None, None, TITLES["1"])}, "cleaned": "site 1;"}, f"after deletion: {state!r}")
-    return ["activation-and-deactivation-once-each-with-settings", "delete-removes-settings-and-journal-keeps-others"]
+    return [
+        "activation-and-deactivation-once-each-with-settings",
+        "deleting-an-unused-copy-keeps-the-data",
+        "delete-removes-settings-and-journal-keeps-others",
+    ]
 
 
 def runtime_cannot_start(site: LifecycleSite, package: Path) -> str:
@@ -267,6 +288,24 @@ def network(site: LifecycleSite, package: Path) -> list[str]:
     }
     require(state == expected, f"network before deletion: {state!r}")
 
+    # Active on site 2 only, the plugin keeps that site's values when an unused copy is deleted.
+    require(site.helper("activate", PLUGIN, "0", "2") == ACTIVE, "activation on site 2 differed")
+    site.delete_copy()
+    state = site.state()
+    expected = {
+        "sites": {
+            "1": options(None, None, None, TITLES["1"]),
+            "2": options("Hej", "1", "activate network=false greeting=Hej;", TITLES["2"]),
+            "3": options(None, None, None, TITLES["3"]),
+        },
+        "cleaned": "site 1;site 3;",
+    }
+    require(state == expected, f"network after deleting a copy: {state!r}")
+    require(site.helper("deactivate", PLUGIN, "0", "2") == INACTIVE, "deactivation on site 2 differed")
+    site.helper("forget", CLEANED)
+    for name, value in ((OPTIONS[0], "Hej"), (OPTIONS[1], "1")):
+        require(site.helper("seed", name, value) == {"seeded": [1, 2, 3]}, f"seeding {name} again failed")
+
     removed = site.helper("remove", PLUGIN, user="www-data")
     require(removed == REMOVED, f"deleting the probe from the network differed: {removed!r}")
     state = site.state()
@@ -275,7 +314,11 @@ def network(site: LifecycleSite, package: Path) -> list[str]:
         "cleaned": "site 1;site 2;site 3;",
     }
     require(state == expected, f"network after deletion: {state!r}")
-    return ["network-activation-once-on-main-site", "delete-cleans-every-site-in-order-keeps-others"]
+    return [
+        "network-activation-once-on-main-site",
+        "deleting-an-unused-copy-keeps-the-site-that-uses-the-plugin",
+        "delete-cleans-every-site-in-order-keeps-others",
+    ]
 
 
 def run(cli: Path) -> dict[str, object]:

@@ -6,13 +6,28 @@ declare(strict_types=1);
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	return;
 }
+/* Another copy of the plugin, in another folder, uses the same data. Where one is active, the data stays. */
+$plugin_folder = explode( '/', plugin_basename( __DIR__ ) )[0];
+$other_copies = array_filter( array_keys( get_plugins() ), static function (string $plugin_file) use ($plugin_folder): bool {
+	return 'probe-plugin.php' === basename( $plugin_file ) && dirname( $plugin_file ) !== $plugin_folder;
+} );
+foreach ( $other_copies as $other_copy ) {
+	if ( is_plugin_active( $other_copy ) ) {
+		return;
+	}
+}
 $runtime_status = require __DIR__ . '/includes/runtime.php';
 if ( true === $runtime_status ) {
 	require_once __DIR__ . '/includes/PrivateBridge.php';
 } else {
 	error_log( 'WPHX5207 Probe Plugin (probe-plugin) did not run its uninstall callback probe.Setup.cleanup: its Haxe runtime cannot start on this site. Its settings options are deleted all the same.' );
 }
-$uninstall_site = static function () use ($runtime_status): void {
+$uninstall_site = static function () use ($other_copies, $runtime_status): void {
+	foreach ( $other_copies as $other_copy ) {
+		if ( is_plugin_active( $other_copy ) ) {
+			return;
+		}
+	}
 	if ( true === $runtime_status ) {
 		\Acme\Probe\PrivateBridge::cleanup();
 	}
@@ -59,7 +74,22 @@ declare(strict_types=1);
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	return;
 }
-$uninstall_site = static function (): void {
+/* Another copy of the plugin, in another folder, uses the same data. Where one is active, the data stays. */
+$plugin_folder = explode( '/', plugin_basename( __DIR__ ) )[0];
+$other_copies = array_filter( array_keys( get_plugins() ), static function (string $plugin_file) use ($plugin_folder): bool {
+	return 'probe-plugin.php' === basename( $plugin_file ) && dirname( $plugin_file ) !== $plugin_folder;
+} );
+foreach ( $other_copies as $other_copy ) {
+	if ( is_plugin_active( $other_copy ) ) {
+		return;
+	}
+}
+$uninstall_site = static function () use ($other_copies): void {
+	foreach ( $other_copies as $other_copy ) {
+		if ( is_plugin_active( $other_copy ) ) {
+			return;
+		}
+	}
 	delete_option( 'probe_plugin_footer' );
 	delete_option( 'probe_plugin_show_time' );
 };
@@ -103,13 +133,28 @@ declare(strict_types=1);
 if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	return;
 }
+/* Another copy of the plugin, in another folder, uses the same data. Where one is active, the data stays. */
+$plugin_folder = explode( '/', plugin_basename( __DIR__ ) )[0];
+$other_copies = array_filter( array_keys( get_plugins() ), static function (string $plugin_file) use ($plugin_folder): bool {
+	return 'probe-plugin.php' === basename( $plugin_file ) && dirname( $plugin_file ) !== $plugin_folder;
+} );
+foreach ( $other_copies as $other_copy ) {
+	if ( is_plugin_active( $other_copy ) ) {
+		return;
+	}
+}
 $runtime_status = require __DIR__ . '/includes/runtime.php';
 if ( true === $runtime_status ) {
 	require_once __DIR__ . '/includes/PrivateBridge.php';
 } else {
 	error_log( 'WPHX5207 Probe Plugin (probe-plugin) did not run its uninstall callback probe.Setup.cleanup: its Haxe runtime cannot start on this site.' );
 }
-$uninstall_site = static function () use ($runtime_status): void {
+$uninstall_site = static function () use ($other_copies, $runtime_status): void {
+	foreach ( $other_copies as $other_copy ) {
+		if ( is_plugin_active( $other_copy ) ) {
+			return;
+		}
+	}
 	if ( true === $runtime_status ) {
 		\Acme\Probe\PrivateBridge::cleanup();
 	}
