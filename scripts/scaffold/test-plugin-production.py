@@ -1565,12 +1565,14 @@ def exercise_private_runtime(
     runtime.command(first, "build")
     runtime.command(second, "build")
     assert output_snapshot(first) == output_snapshot(second)
+    public_php_files = 6
+    private_php_files = 15  # Fourteen classes and their class map, without Haxe's global polyfills (ADR-018).
     assert_php_quality_report(
         runtime,
         first,
         first / "build/wordpress/typed-news",
-        public_php_files=6,
-        private_php_files=15,
+        public_php_files=public_php_files,
+        private_php_files=private_php_files,
         classmap_entries=14,
     )
     first_replay = output_snapshot(first)
@@ -1596,8 +1598,8 @@ def exercise_private_runtime(
         runtime,
         third,
         third / "build/wordpress/typed-print",
-        public_php_files=6,
-        private_php_files=15,
+        public_php_files=public_php_files,
+        private_php_files=private_php_files,
         classmap_entries=14,
     )
 
@@ -1615,9 +1617,7 @@ def exercise_private_runtime(
     assert first_emission["markup"] is None
     assert first_emission["stockHaxePhpFiles"] == 14
     assert first_runtime["classmapEntries"] == 14
-    # The 14 classes and the class map. Haxe's 15th file, _polyfills.php, would
-    # declare global functions, so the plugin leaves it out (ADR-018).
-    assert first_runtime["privatePhpFileCount"] == 15
+    assert first_runtime["privatePhpFileCount"] == private_php_files
     assert not list(first.glob("build/wordpress/**/_polyfills.php"))
     assert first_runtime["privatePhpBytes"] < 163_840
     assert first_runtime["stockFrontPackaged"] is False
@@ -1627,16 +1627,18 @@ def exercise_private_runtime(
         assert value["derivationSha256"] == digest
     assert first_runtime["prefix"] != third_runtime["prefix"]
 
-    expected_private_files = 24
+    metadata = {"private/wordpresshx/runtime-manifest.v2.json", "third-party-licenses.txt"}
     for project, plugin, emission in (
         (first, first_plugin, first_emission),
         (third, third_plugin, third_emission),
     ):
         files = sorted(path for path in plugin.rglob("*") if path.is_file())
-        assert len(files) == expected_private_files
-        assert len(emission["files"]) == expected_private_files
+        paths = [path.relative_to(plugin).as_posix() for path in files]
+        assert len(files) == public_php_files + private_php_files + len(metadata), paths
+        assert {path for path in paths if not path.endswith(".php")} == metadata
+        assert sorted(item["path"] for item in emission["files"]) == sorted(paths)
         assert not any(
-            path.name in {"stock-front.php", "composer.json", "composer.lock"}
+            path.name in {"_polyfills.php", "stock-front.php", "composer.json", "composer.lock"}
             or "vendor" in path.parts
             or path.name == "Entry.php"
             for path in files
