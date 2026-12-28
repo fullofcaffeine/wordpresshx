@@ -135,7 +135,7 @@ and inside a conditional), and a conversion in a view template's
 `Template.block`.
 
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
-each batch of compiles.
+each batch of compiles. The batches run at the same time, one for each processor.
 """
 
 from __future__ import annotations
@@ -147,12 +147,16 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parents[1]
 REPOSITORY = PACKAGE.parents[1]
+sys.path.insert(0, str(REPOSITORY / "scripts/lib"))
+from parallel_checks import run_checks  # noqa: E402
+
 GUTENBERG = REPOSITORY / "packages/gutenberg"
 FIXTURE = PACKAGE / "test/editor-entry"
 SOURCE = FIXTURE / "src"
@@ -2255,22 +2259,58 @@ def check_negative(haxe: str, port: int, api: Path, scratch: Path, entry_point: 
 # a loaded machine; each compile has its own output defines, so each is a new cache context (wordpresshx-2gc). Each batch
 # gets its own server.
 COMPILES_PER_SERVER = 15
+# One server starts at a time: the next one looks for a free port only when this one has its own.
+SERVER_START = threading.Lock()
 
 
 @contextlib.contextmanager
 def compile_server(haxe: str) -> Iterator[int]:
     """A Haxe compile server in packages/gutenberg, ready for --connect, and stopped afterwards."""
-    port = free_port()
-    server = subprocess.Popen([haxe, "--wait", str(port)], cwd=GUTENBERG, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server: subprocess.Popen[bytes] | None = None
     try:
-        for _ in range(100):
-            if subprocess.run([haxe, "--connect", str(port), "-version"], cwd=GUTENBERG, capture_output=True).returncode == 0:
-                break
-            time.sleep(0.1)
+        with SERVER_START:
+            port = free_port()
+            server = subprocess.Popen([haxe, "--wait", str(port)], cwd=GUTENBERG, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(100):
+                if subprocess.run([haxe, "--connect", str(port), "-version"], cwd=GUTENBERG, capture_output=True).returncode == 0:
+                    break
+                time.sleep(0.1)
         yield port
     finally:
-        server.terminate()
-        server.wait(timeout=30)
+        if server is not None:
+            server.terminate()
+            server.wait(timeout=30)
+
+
+def check_compiling(haxe: str, api: Path, scratch: Path) -> dict[str, object]:
+    """The entry points that must compile, with what each compile writes."""
+    with compile_server(haxe) as port:
+        positive = check_positive(haxe, port, api, scratch)
+        positive["nested"] = check_nested(haxe, port, api, scratch)
+        for entry_point, expected_relations in COMPILING_CASES.items():
+            result = compile_entry(haxe, port, entry_point, api, scratch / entry_point)
+            if result.returncode != 0:
+                raise SystemExit(f"{entry_point} must compile:\n{result.stderr}")
+            for directory, relations in expected_relations.items():
+                path = scratch / entry_point / "metadata/blocks" / directory / "block.json"
+                metadata = json.loads(path.read_text(encoding="utf-8"))
+                found = {
+                    key: metadata[key]
+                    for key in ("parent", "ancestor", "allowedBlocks", "supports", "styles", "variations", "transforms")
+                    if key in metadata
+                }
+                if found != relations:
+                    raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")
+            check_registrations(entry_point, scratch / entry_point)
+    return positive
+
+
+def check_negatives(haxe: str, api: Path, scratch: Path, entry_points: list[str]) -> dict[str, object]:
+    """Entry points that must each fail with their one error."""
+    with compile_server(haxe) as port:
+        for entry_point in entry_points:
+            check_negative(haxe, port, api, scratch, entry_point)
+    return {}
 
 
 def main() -> None:
@@ -2283,36 +2323,19 @@ def main() -> None:
         subprocess.run(["cp", "-R", str(PACKAGE / "project-api"), str(api)], check=True)
         write_generated(api)
         started = time.monotonic()
-        with compile_server(haxe) as port:
-            positive = check_positive(haxe, port, api, scratch)
-            positive["nested"] = check_nested(haxe, port, api, scratch)
-            for entry_point, expected_relations in COMPILING_CASES.items():
-                result = compile_entry(haxe, port, entry_point, api, scratch / entry_point)
-                if result.returncode != 0:
-                    raise SystemExit(f"{entry_point} must compile:\n{result.stderr}")
-                for directory, relations in expected_relations.items():
-                    path = scratch / entry_point / "metadata/blocks" / directory / "block.json"
-                    metadata = json.loads(path.read_text(encoding="utf-8"))
-                    found = {
-                        key: metadata[key]
-                        for key in ("parent", "ancestor", "allowedBlocks", "supports", "styles", "variations", "transforms")
-                        if key in metadata
-                    }
-                    if found != relations:
-                        raise SystemExit(f"{entry_point}: block.json of shop/{directory} has {found}, expected {relations}")
-                check_registrations(entry_point, scratch / entry_point)
         cases = [*NEGATIVE_CASES, *GENERATED_NEGATIVES, *GENERATED_VIEW_NEGATIVES]
-        for first in range(0, len(cases), COMPILES_PER_SERVER):
-            with compile_server(haxe) as port:
-                for entry_point in cases[first : first + COMPILES_PER_SERVER]:
-                    check_negative(haxe, port, api, scratch, entry_point)
+        batches = [cases[first : first + COMPILES_PER_SERVER] for first in range(0, len(cases), COMPILES_PER_SERVER)]
+        positive, *_ = run_checks(
+            [lambda: check_compiling(haxe, api, scratch)]
+            + [lambda batch=batch: check_negatives(haxe, api, scratch, batch) for batch in batches]
+        )
         seconds = round(time.monotonic() - started, 1)
     print(
         json.dumps(
             {
                 "check": "wordpresshx-editor-entry-v1",
                 "positive": positive,
-                "negativeCases": len(NEGATIVE_CASES) + len(GENERATED_NEGATIVES) + len(GENERATED_VIEW_NEGATIVES),
+                "negativeCases": len(cases),
                 "seconds": seconds,
                 "outcome": "passed",
             },
