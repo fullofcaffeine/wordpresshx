@@ -1,6 +1,7 @@
 package server_hxx;
 
 import wordpress.hx.hxx.BlockContent;
+import wordpress.hx.hxx.Markup;
 import wordpress.hx.hxx.PostContent;
 import wordpress.hx.hxx.TemplateTagHtml;
 import wordpress.hx.hxx.ServerMarkup;
@@ -11,7 +12,7 @@ import wordpress.hx.output.ValidatedUrl;
 /**
 	A post as a theme template reads it: text, a URL and HTML that WordPress
 	rendered, as fields of one record. `ValidatedUrl` and `BlockContent` are
-	abstracts over String without members, which reflaxe.php reads as String
+	abstracts over String, which reflaxe.php reads as String
 	fields of the record and server HXX escapes by their own types.
  */
 typedef LinkedPost = {
@@ -61,9 +62,13 @@ class TodoCard {
 		</section>;
 	}
 
-	/** A block's inner content, which WordPress rendered, written as it is beside escaped text. */
+	/** Leave out the heading and wrapper when WordPress rendered no inner content. */
 	public static function wrapper(title:String, content:BlockContent):ServerMarkup {
-		return <div class="todo-wrapper"><h3>{title}</h3>{content}</div>;
+		if (content.isEmpty()) {
+			return Markup.empty();
+		} else {
+			return <div class="todo-wrapper"><h3>{title}</h3>{content}</div>;
+		}
 	}
 
 	/** The fields of one record: a URL field in `href` and a block content field as it is, beside a text field. */

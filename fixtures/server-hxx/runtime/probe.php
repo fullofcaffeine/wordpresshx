@@ -116,6 +116,9 @@ echo wp_json_encode(
             )
         ),
         'rowsEmpty' => $list::rows('Today', array()),
+        'wrapperEmpty' => $card::wrapper('Hidden', ''),
+        'wrapperZero' => $card::wrapper('Count', '0'),
+        'wrapperContent' => $card::wrapper($hostile_text, '<p>Kept</p>'),
         // A record's fields: the URL field through esc_url, the text field
         // through esc_html, and the block content field as it is.
         'linkedHostile' => $card::linked(

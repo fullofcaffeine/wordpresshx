@@ -28,8 +28,8 @@ package wordpress.hx.hxx;
 	it, and server HXX refuses it in an attribute. At run time it is the PHP
 	string WordPress passed.
 
-	It declares no members: reflaxe.php reads an abstract over `String` as a
-	plain string only while it declares none, as for `ServerMarkup`.
+	Use `content.isEmpty()` to omit a wrapper when there is nothing to
+	render. The inline query leaves the markup in its original type.
 
 	As for `ServerMarkup`, that holds for programs reflaxe.php compiles: it
 	rejects every member Haxe marks `:has_untyped`, refuses a value
@@ -43,4 +43,9 @@ package wordpress.hx.hxx;
 	function called from foreign PHP with its own `$content` trusts that
 	caller.
 **/
-abstract BlockContent(String) {}
+abstract BlockContent(String) {
+	/** True only for the empty string. Whitespace and the text `0` are content. **/
+	public inline function isEmpty():Bool {
+		return this == "";
+	}
+}

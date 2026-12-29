@@ -2,9 +2,8 @@ package differential;
 
 /**
 	An entry as a template reads it: text, a checked URL, and HTML that a
-	library rendered. `link` and `content` are member-less abstracts over
-	String (lib/), as a downstream library's checked-URL and trusted-HTML
-	types are, so reflaxe.php reads them as String fields of the record.
+	library rendered. `link` has no members and `content` has an inline
+	query. Both fields are strings in the PHP record.
 **/
 typedef Entry = {
 	final title:String;
@@ -22,7 +21,7 @@ typedef Entry = {
 }
 
 /**
-	Reads records whose fields are member-less abstracts over String, alone
+	Reads records whose fields are abstracts over String, alone
 	and in lists, the way a theme template reads the posts of the Loop: each
 	value is written into text, compared, and measured.
 
@@ -31,7 +30,19 @@ typedef Entry = {
 	order Haxe does.
 **/
 class Main {
+	static function render(content:Html):String {
+		return content.isEmpty() ? "empty" : "filled";
+	}
+
+	static function preview(entry:Entry):String {
+		return entry.content.size() == 0 ? entry.title : render(entry.content);
+	}
+
 	public static function main():Void {
+		Sys.println(render(Brand.html("")));
+		Sys.println(render(Brand.html("0")));
+		Sys.println(preview({title: "fallback", link: Brand.link("/"), content: Brand.html("")}));
+		Sys.println(preview({title: "fallback", link: Brand.link("/"), content: Brand.html(" ")}));
 		Sys.println(Pages.entry({
 			title: "First & last",
 			link: Brand.link("https://example.test/first/"),

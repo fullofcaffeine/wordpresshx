@@ -67,6 +67,10 @@ class Hx_10_server_hxx_8_TodoCard {
 	}
 
 	public static function wrapper(string $title, string $content): string {
-		return '<div class="todo-wrapper"><h3>' . \esc_html( $title ) . '</h3>' . $content . '</div>';
+		if ( '' === $content ) {
+			return '';
+		} else {
+			return '<div class="todo-wrapper"><h3>' . \esc_html( $title ) . '</h3>' . $content . '</div>';
+		}
 	}
 }

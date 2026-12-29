@@ -33,9 +33,6 @@ package wordpress.hx.hxx;
 	any `String` into it with an unchecked conversion, so `WordPress.plugin`
 	refuses it in a loader's result (`WPHX7501`).
 
-	It declares no members: reflaxe.php reads an abstract over `String` as a
-	plain string only while it declares none, as for `ServerMarkup`.
-
 	As for `ServerMarkup`, that holds for programs reflaxe.php compiles: it
 	rejects every member Haxe marks `:has_untyped`, refuses a value
 	whose real type is not the one that its place asks for, also behind an

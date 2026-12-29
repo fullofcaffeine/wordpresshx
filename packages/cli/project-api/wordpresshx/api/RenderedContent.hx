@@ -29,8 +29,5 @@ package wordpresshx.api;
 
 	- A route answers it as JSON text, unfiltered, as core REST answers
 	  `content.rendered`.
-
-	It declares no members: reflaxe.php reads an abstract over `String` as a
-	plain string only while it declares none.
 **/
 abstract RenderedContent(String) {}

@@ -1,0 +1,15 @@
+package semantics;
+
+/** An inline query allows a read, never a conversion to or from String. **/
+abstract InlineText(String) {
+	public inline function isEmpty():Bool {
+		return this == "";
+	}
+}
+
+/** The library itself is not emitted. The compiler must still reject this method. **/
+abstract Unchecked(String) {
+	public inline function isEmpty():Bool {
+		return untyped this;
+	}
+}

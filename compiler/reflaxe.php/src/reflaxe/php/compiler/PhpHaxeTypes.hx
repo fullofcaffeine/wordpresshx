@@ -83,8 +83,8 @@ enum PhpRecordType {
 
 	A typedef is followed to the type it names, so `typedef Count = Int` is an
 	Int. A plain abstract is followed to its underlying type: one that is not a
-	core type and declares nothing that runs code, so it has no methods, enum
-	values, operator overloads (with or without a body), `@:from` or `@:to`
+	core type and has no members except inline instance methods on String.
+	It has no enum values, operator overloads (with or without a body), `@:from` or `@:to`
 	functions, array access, or field resolution. Each value of a plain abstract
 	is the underlying value at run time, and its `from` and `to` conversions are
 	checks the typer makes without adding code. Every other abstract keeps its
@@ -751,6 +751,7 @@ class PhpHaxeTypes {
 							+ " has type "
 							+ TypeTools.toString(field.type)
 							+ ", and a record field must be String, Int, Bool, an abstract without members over one of those types,"
+							+ " a library abstract over String with only inline instance methods and no conversion functions,"
 							+ " or an enum abstract over String or Int whose values are its constants";
 					}
 				}
@@ -821,11 +822,11 @@ class PhpHaxeTypes {
 	}
 
 	/**
-		An abstract that adds no code of its own. Operators and array access are
-		checked apart from the implementation class: an `@:op` declared without a
-		body forwards to the underlying operator and does not appear among its
-		fields. `@:from` and `@:to` functions always have a body, so they are
-		statics of the implementation class and need no separate check.
+		A library can give its String values inline methods without adding a
+		PHP class. Haxe checks the methods and the lowerer checks the expressions
+		at each use. Check `:has_untyped` here too, since the library itself
+		is outside the source root. Operators and array access need separate
+		checks because a bodyless operator has no implementation field.
 	**/
 	static function isPlainAbstract(abstractType:AbstractType):Bool {
 		if (abstractType.meta.has(":coreType") || abstractType.binops.length != 0 || abstractType.unops.length != 0 || abstractType.array.length != 0
@@ -836,7 +837,57 @@ class PhpHaxeTypes {
 			return true;
 		}
 		final implementation = abstractType.impl.get();
-		return implementation.statics.get().length == 0 && implementation.fields.get().length == 0;
+		if (implementation.fields.get().length != 0) {
+			return false;
+		}
+		final members = implementation.statics.get();
+		if (members.length == 0) {
+			return true;
+		}
+		if (abstractType.meta.has(":enum") || !isStringOrTypedefOfString(abstractType.type)) {
+			return false;
+		}
+		return Lambda.foreach(members, isInlineInstanceMethod);
+	}
+
+	/** Haxe moves instance methods to statics with a leading `this`. Constructors and static helpers lack that argument. **/
+	static function isInlineInstanceMethod(field:ClassField):Bool {
+		if (!field.kind.match(FMethod(MethInline))
+			|| field.meta.has(":has_untyped")
+			|| field.meta.has(":from")
+			|| field.meta.has(":to")) {
+			return false;
+		}
+		return switch (field.type) {
+			case TFun(args, _): args.length > 0 && args[0].name == "this";
+			case _: false;
+		}
+	}
+
+	/**
+		Haxe 4.3.7 reads `this` in an inline abstract method as a conversion
+		to the underlying String. Only look through it for equality and length,
+		where the result cannot be a String. Keep checking the receiver itself.
+		The ordinary type checks still apply when the conversion supplies a
+		return value, stored value or argument, or when it creates a brand.
+	**/
+	public static function stringReadOperand(operation:TypedExpr, value:TypedExpr):TypedExpr {
+		final receiver = switch (value.expr) {
+			case TCast(inner, null) if (isStringOrTypedefOfString(value.t)): inner;
+			case _: return value;
+		}
+		switch (operation.expr) {
+			case TBinop(OpEq | OpNotEq, _, _) | TField(_, FInstance(_, _, _.get() => {name: "length"})):
+			case _:
+				return value;
+		}
+		return switch (TypeTools.follow(receiver.t)) {
+			case TAbstract(_.get() => owner, _) if (owner.impl != null
+				&& owner.impl.get().statics.get().length > 0
+				&& classify(receiver.t) == HaxeString):
+				receiver;
+			case _: value;
+		}
 	}
 
 	static function isTopLevel(type:BaseType, module:String, name:String):Bool {
