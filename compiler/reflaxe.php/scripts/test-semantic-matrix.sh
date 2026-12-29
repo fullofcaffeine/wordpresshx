@@ -355,7 +355,7 @@ assert_compile_negative "int-array-join" "Main.hx:6: characters 15-31 : reflaxe.
 assert_compile_negative "nullable-conditional-branch" "Main.hx:7: characters 37-44 : reflaxe.php supports only String literals, String locals"
 assert_compile_negative "float-string-parameter" "Main.hx:10: characters 44-49 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, Array<Int>, record, and Array<record> parameters, and ratio is Float"
 # Records (test/differential/records) are read-only: each field is final,
-# required, plainly named, and String, Int, or Bool, also when the record
+# required, plainly named, and of a supported scalar type, also when the record
 # extends another structure. A field problem is reported at the field's
 # declaration whether the call or the declaration is checked first
 # (record-optional-field and record-nullable-field declare the function
@@ -366,6 +366,7 @@ assert_compile_negative "record-unsupported-field-type" "Main.hx:5: characters 2
 assert_compile_negative "record-nested-field" "Main.hx:9: characters 2-22 : reflaxe.php cannot take card as a record parameter: field author has type semantics.Author"
 assert_compile_negative "record-optional-field" "Main.hx:5: characters 13-31 : reflaxe.php cannot take card as a record parameter: field note is optional"
 assert_compile_negative "record-nullable-field" "Main.hx:5: characters 2-26 : reflaxe.php cannot take card as a record parameter: field note is Null<String>"
+assert_compile_negative "record-nullable-abstract-field" "Main.hx:7: characters 2-24 : reflaxe.php cannot take card as a record parameter: field link is Null<semantics.Link>, and a record field cannot hold null"
 assert_compile_negative "record-native-field" "Main.hx:4: characters 22-41 : reflaxe.php cannot take card as a record parameter: field title is renamed with @:native"
 assert_compile_negative "record-extended-mutable-field" "Main.hx:4: characters 2-19 : reflaxe.php cannot take card as a record parameter: field title is not final"
 # A record value is an object literal or a record parameter with exactly the
@@ -403,7 +404,7 @@ assert_compile_negative "record-class-outside-source-root" "LibCard.hx:4: lines 
 # abstract (PhpHaxeTypes.isPlainAbstract): a record field and a parameter both
 # refuse it, by that one rule. Admitting inline-only members
 # (wordpresshx-e3c.5) must change both of these together.
-assert_compile_negative "library-abstract-member-record-field" "Main.hx:5: characters 2-21 : reflaxe.php cannot take entry as a record parameter: field content has type semantics.Html, and a record field must be String, Int, or Bool"
+assert_compile_negative "library-abstract-member-record-field" "Main.hx:5: characters 2-21 : reflaxe.php cannot take entry as a record parameter: field content has type semantics.Html, and a record field must be String, Int, Bool, an abstract without members over one of those types, or an enum abstract over String or Int whose values are its constants"
 assert_compile_negative "library-abstract-member-parameter" "Main.hx:11: characters 33-40 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, Array<Int>, record, and Array<record> parameters, and content is semantics.Html"
 assert_compile_negative "record-class-native-class" "Main.hx:3: lines 3-5 : reflaxe.php cannot take card as a record parameter: class Card is renamed with @:native"
 assert_compile_negative "record-class-superclass" "Main.hx:5: lines 5-7 : reflaxe.php cannot take card as a record parameter: class Card extends or implements another type"

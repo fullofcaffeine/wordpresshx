@@ -19,7 +19,18 @@ abstract Name(String) from String to String {}
 /** A generic plain abstract is followed with its type argument applied. **/
 abstract Boxed<T>(T) from T to T {}
 
+/** A record can use a plain abstract for each of its three scalar field types. **/
+typedef Result = {
+	final name:Name;
+	final score:Score;
+	final visible:Boxed<Bool>;
+}
+
 class Main {
+	static function describe(result:Result):String {
+		return result.visible ? result.name + " " + Std.string(result.score) : "hidden";
+	}
+
 	static function raise(score:Score):Score {
 		final raised:Score = score + 10;
 		return raised;
@@ -46,6 +57,10 @@ class Main {
 
 	public static function main():Void {
 		final start:Score = 5;
+		final name:Name = "First";
+		final visible:Boxed<Bool> = true;
+		Sys.println(describe({name: name, score: start, visible: visible}));
+
 		final raised = raise(start);
 		if (raised == 15) {
 			Sys.println("raise(5) == 15");

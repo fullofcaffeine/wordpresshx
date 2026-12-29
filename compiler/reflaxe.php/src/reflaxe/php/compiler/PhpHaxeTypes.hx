@@ -740,7 +740,7 @@ class PhpHaxeTypes {
 				if (recordFieldType(field.type) != null) {
 					null;
 				} else if (classify(field.type) == HaxeNullableString) {
-					"field " + name + " is Null<String>, and a record field cannot hold null";
+					"field " + name + " is " + TypeTools.toString(field.type) + ", and a record field cannot hold null";
 				} else {
 					switch (enumAbstract(field.type)) {
 						case OpenEnumAbstract(reason):
@@ -750,7 +750,8 @@ class PhpHaxeTypes {
 							+ name
 							+ " has type "
 							+ TypeTools.toString(field.type)
-							+ ", and a record field must be String, Int, or Bool, or an enum abstract over String or Int whose values are its constants";
+							+ ", and a record field must be String, Int, Bool, an abstract without members over one of those types,"
+							+ " or an enum abstract over String or Int whose values are its constants";
 					}
 				}
 			case FVar(AccNormal, _):
