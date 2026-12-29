@@ -126,19 +126,26 @@ assert_staged_compile_negative() {
 	local fixture="$1"
 	local expected_diagnostic="$2"
 	local route="${3:-}"
-	local staged_root="${temporary_root}/staged-${fixture}/src"
+	local fixture_dir="${package_root}/test/semantic-matrix/negative/${fixture}"
+	local staged_dir="${temporary_root}/staged-${fixture}"
+	local staged_root="${staged_dir}/src"
 	local negative_output="${temporary_root}/negative-${fixture}"
 	local negative_diagnostic
 	local negative_status
 	mkdir -p "${staged_root}"
-	cp -R "${package_root}/test/semantic-matrix/negative/${fixture}/src/." "${staged_root}/"
+	cp -R "${fixture_dir}/src/." "${staged_root}/"
+	local library=()
+	if [[ -d "${fixture_dir}/lib" ]]; then
+		cp -R "${fixture_dir}/lib" "${staged_dir}/"
+		library=(-cp "${staged_dir}/lib")
+	fi
 	while IFS= read -r staged_file; do
 		mv -f "${staged_file}" "${staged_file%.in}"
-	done < <(find "${staged_root}" -type f -name '*.hx.in')
+	done < <(find "${staged_dir}" -type f -name '*.hx.in')
 	if [[ -n "${route}" ]]; then
 		ROUTE="${route}" perl -pi -e 's/^ROUTE$/$ENV{ROUTE}/' "${staged_root}/semantics/Main.hx"
 	fi
-	if ! (cd "${package_root}" && haxe -cp "${staged_root}" --run semantics.Main) >/dev/null 2>"${temporary_root}/stock-${fixture}.stderr" \
+	if ! (cd "${package_root}" && haxe "${library[@]+"${library[@]}"}" -cp "${staged_root}" --run semantics.Main) >/dev/null 2>"${temporary_root}/stock-${fixture}.stderr" \
 		|| [[ -s "${temporary_root}/stock-${fixture}.stderr" ]]; then
 		cat "${temporary_root}/stock-${fixture}.stderr" >&2
 		echo "staged semantic negative fixture is not valid under stock Haxe: ${fixture}" >&2
@@ -147,7 +154,7 @@ assert_staged_compile_negative() {
 	set +e
 	negative_diagnostic="$(
 		cd "${package_root}"
-		haxe -cp src -cp "${staged_root}" -lib reflaxe:4.0.0-beta -main semantics.Main \
+		haxe -cp src "${library[@]+"${library[@]}"}" -cp "${staged_root}" -lib reflaxe:4.0.0-beta -main semantics.Main \
 			-D "reflaxe_php_output=${negative_output}" \
 			-D reflaxe_php_profile=php74-modern-v1 \
 			-D "reflaxe_php_source_root=${staged_root}" \
@@ -400,11 +407,9 @@ assert_compile_negative "record-class-computed-initializer" "Main.hx:4: characte
 assert_staged_compile_negative "record-class-enum-other-value" "Main.hx:9: characters 31-42 : reflaxe.php cannot take card as a record parameter: field status is initialized with an expression that is not a constant of its type"
 # It has no PHP class, so @:native would rename nothing.
 assert_compile_negative "record-class-outside-source-root" "LibCard.hx:4: lines 4-6 : reflaxe.php cannot take card as a record parameter: class LibCard is declared outside the source root"
-# A library abstract over String with one inline member is not a plain
-# abstract (PhpHaxeTypes.isPlainAbstract): a record field and a parameter both
-# refuse it, by that one rule. Admitting inline-only members
-# (wordpresshx-e3c.5) must change both of these together.
-assert_compile_negative "library-abstract-member-record-field" "Main.hx:5: characters 2-21 : reflaxe.php cannot take entry as a record parameter: field content has type semantics.Html, and a record field must be String, Int, Bool, an abstract without members over one of those types, or an enum abstract over String or Int whose values are its constants"
+# An out-of-line method and an inline conversion still prevent a library
+# abstract from crossing the same boundaries as an inline query.
+assert_compile_negative "library-abstract-member-record-field" "Main.hx:5: characters 2-21 : reflaxe.php cannot take entry as a record parameter: field content has type semantics.Html, and a record field must be String, Int, Bool, an abstract without members over one of those types, a library abstract over String with only inline instance methods and no conversion functions, or an enum abstract over String or Int whose values are its constants"
 assert_compile_negative "library-abstract-member-parameter" "Main.hx:11: characters 33-40 : reflaxe.php supports only String, Null<String>, Int, Bool, Array<String>, Array<Int>, record, and Array<record> parameters, and content is semantics.Html"
 assert_compile_negative "record-class-native-class" "Main.hx:3: lines 3-5 : reflaxe.php cannot take card as a record parameter: class Card is renamed with @:native"
 assert_compile_negative "record-class-superclass" "Main.hx:5: lines 5-7 : reflaxe.php cannot take card as a record parameter: class Card extends or implements another type"
@@ -482,6 +487,11 @@ assert_type_kept() {
 		"	public static function page(text:String, ready:Bool, count:Int$3"
 }
 other_type="does not take String for semantics.CheckedText: casts, and functions that Haxe inlines"
+# A query cannot make a brand, expose it as text or hide an unchecked member.
+assert_type_kept "100-109" "does not take String for semantics.InlineText:" '):String { final label:InlineText = cast text; return label.isEmpty() ? "a" : "b"; }'
+assert_type_kept "82-106" "does not take String for semantics.InlineText:" '):String { return (cast text : InlineText).isEmpty() ? "a" : "b"; }'
+assert_type_kept "139-149" "does not take semantics.InlineText for String:" '):String return ""; static function reveal(label:InlineText):String return cast label;'
+assert_type_kept "106-111" "supports only String, Null<String>, Int, Bool, Array<String>, Array<Int>, record, and Array<record> parameters, and label is semantics.Unchecked" '):String return ""; static function query(label:InlineText.Unchecked):Bool return false;'
 no_type="cannot tell what this value is, because its type is semantics.TextOrChecked,"
 any_value="cannot tell what this value is, because its type is Dynamic,"
 # A cast in a record class's literal: the first, in any place that holds one, over a call or a choice, and in a literal that keeps a value in a local.

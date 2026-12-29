@@ -321,18 +321,19 @@ The current admitted surface is deliberately bounded:
   `test/differential/string-abstract-record-fields` builds such values
   with a macro in its `lib/`, reads them alone, in a list of records and in
   a record class, passes one on to a method that takes it, compares them,
-  and keeps a golden of the PHPDoc shapes, where each one is a `string`. An
-  abstract that declares any member, even an `inline` method, is not a
-  plain abstract, so a record field and a parameter both refuse it where
-  they use it, by the same rule (`PhpHaxeTypes.isPlainAbstract`); the
-  semantic-matrix negatives `library-abstract-member-record-field` and
-  `library-abstract-member-parameter` keep both refusals, for an abstract
-  declared on a library class path. (An abstract declared in the source
-  root is refused earlier, at its member method,
-  `abstract-member-method`.) Admitting inline-only members is
-  `wordpresshx-e3c.5`, and must change both refusals together. A structure that extends
-  another, `{> Base, final rank:Int;}` or `Base & {final rank:Int;}`, is a
-  record when all of its merged fields are. In PHP a record is an
+  and keeps a golden of the PHPDoc shapes, where each one is a `string`. A
+  library abstract over `String` can declare inline instance methods.
+  For example, `public inline function isEmpty():Bool return this == "";`
+  tests the value without exposing a conversion. The same rule applies to
+  parameters and record fields. The fixture checks both equality and
+  length, including the text `"0"`. The compiler checks the expressions
+  that Haxe inlines at each call. A non-inline method or a conversion
+  function still disqualifies the abstract. The semantic matrix covers
+  both cases and rejects methods marked `:has_untyped`. Application-owned
+  abstract member methods remain outside this profile.
+  A structure that extends another, `{> Base, final rank:Int;}` or
+  `Base & {final rank:Int;}`, is a record when all of its merged fields
+  qualify. In PHP a record is an
   associative array keyed by field name: the parameter is declared
   `array`, and the method's PHPDoc gives it an array shape, `@param
   array{dish: string, minutes: int, vegetarian: bool} $card`, which
@@ -370,7 +371,11 @@ The current admitted surface is deliberately bounded:
   that converts to or from `Dynamic` gives no conversion by that: what is inside
   it must fit, too. Where nothing
   says what a value is, it is refused. The casts that Haxe adds itself, for an
-  optional field of a record class, are accepted.
+  optional field of a record class, are accepted. For an inline String
+  query, Haxe represents the receiver as a conversion to `String`. The
+  compiler looks through that conversion only for `==`, `!=` and
+  `.length`. It checks the receiver and never supplies that conversion as
+  a String argument, stored value or return value.
   A library's macro makes a value of its own abstract with a typed expression of
   the form
   `{expr: TMeta({name: ":phpGivenType", params: [], pos: pos}, value), pos: pos, t: abstractType}`.
@@ -458,9 +463,10 @@ The current admitted surface is deliberately bounded:
   it as a cold build does;
 - every admitted type also when it is reached through a typedef
   (`typedef Count = Int`, including typedefs of typedefs) or a plain abstract.
-  A plain abstract is one that is not a core type and declares nothing that
-  runs code: no methods, enum values, operator overloads (with or without a
-  body), `@:from`/`@:to` functions, array access, or field resolution. Its
+  A plain abstract has no members, apart from the inline String methods
+  described above. Core types, enum values, operator overloads (with or
+  without a body), `@:from` and `@:to` functions, array access and field
+  resolution exclude an abstract from this rule. Its
   values are its underlying values at run time, so `abstract Score(Int) from
   Int to Int {}` lowers exactly like `Int`. Types are matched by module and
   type path. Abstracts that do declare such members, including `haxe.Int32`,

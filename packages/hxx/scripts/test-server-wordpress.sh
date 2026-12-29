@@ -288,6 +288,9 @@ expected = {
         "</ol></section>"
     ),
     "rowsEmpty": '<section class="todo-rows"><h2>Today (0)</h2><p class="empty">Nothing yet</p></section>',
+    "wrapperEmpty": "",
+    "wrapperZero": '<div class="todo-wrapper"><h3>Count</h3>0</div>',
+    "wrapperContent": f'<div class="todo-wrapper"><h3>{HOSTILE_TEXT}</h3><p>Kept</p></div>',
     # A record's fields, read where the record is: the ValidatedUrl field
     # through esc_url (a javascript: URL becomes empty), the String field
     # through esc_html, and the BlockContent field written as it is.

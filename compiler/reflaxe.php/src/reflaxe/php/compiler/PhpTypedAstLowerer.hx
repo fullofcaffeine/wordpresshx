@@ -3152,10 +3152,10 @@ class PhpTypedAstLowerer {
 				lowerIntCondition(expression);
 			case TBinop(OpEq, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				PhpSemanticCapabilities.requireAdmitted(StringEquality);
-				equality("===", lowerStringValue(left), lowerStringValue(right));
+				stringEquality(expression, "===", left, right);
 			case TBinop(OpNotEq, left, right) if (isExactStringValue(left) && isExactStringValue(right)):
 				PhpSemanticCapabilities.requireAdmitted(StringInequality);
-				equality("!==", lowerStringValue(left), lowerStringValue(right));
+				stringEquality(expression, "!==", left, right);
 			case TIf(condition, thenBranch, elseBranch) if (elseBranch != null):
 				lowerConditional(condition, thenBranch, elseBranch, lowerBoolValue);
 			case TSwitch(_, _, _) | TBlock(_): lowerSwitchValue(expression, lowerBoolValue);
@@ -3218,6 +3218,12 @@ class PhpTypedAstLowerer {
 		Context.error("reflaxe.php equality requires exact Bool operands, exact Int operands for !=, or a Null<String> value compared with null",
 			expression.pos);
 		return PhpBool(false);
+	}
+
+	function stringEquality(expression:TypedExpr, op:String, left:TypedExpr, right:TypedExpr):PhpExpr {
+		final first = lowerStringValue(PhpHaxeTypes.stringReadOperand(expression, left));
+		final second = lowerStringValue(PhpHaxeTypes.stringReadOperand(expression, right));
+		return equality(op, first, second);
 	}
 
 	/**
@@ -3364,7 +3370,7 @@ class PhpTypedAstLowerer {
 				if (memberStringRuntimeUse == null) {
 					memberStringRuntimeUse = expression.pos;
 				}
-				PhpStaticCall(runtimeClass(PhpRuntimeLibrary.STRING_CLASS), "length", [lowerStringValue(receiver)]);
+				PhpStaticCall(runtimeClass(PhpRuntimeLibrary.STRING_CLASS), "length", [lowerStringValue(PhpHaxeTypes.stringReadOperand(expression, receiver))]);
 			case TField(receiver, FInstance(classRef, _, fieldRef)) if (isArrayClass(classRef.get()) && fieldRef.get().name == "length"):
 				lowerListLength(expression, receiver);
 			case TField(receiver, FAnon(fieldRef)) if (isIntType(expression.t)):
@@ -4162,7 +4168,7 @@ class PhpTypedAstLowerer {
 				};
 				PhpSemanticCapabilities.requireAdmitted(equal ? StringEquality : StringInequality);
 				{
-					expression: equality(equal ? "===" : "!==", lowerStringValue(left), lowerStringValue(right)),
+					expression: stringEquality(expression, equal ? "===" : "!==", left, right),
 					mappingKind: equal ? "if-string-equality" : "if-string-inequality"
 				};
 			case TBinop(OpEq | OpNotEq, left, right) if (isEnumComparison(left, right)):

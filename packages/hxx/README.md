@@ -63,6 +63,10 @@ public static function page(string $pageClass, string $title, string $detailsUrl
 | `action` of a `<form>` | `FormAction<T>`, the target of a typed form (below) | `method="post"`, the URL of `admin-post.php`, and the hidden action name and nonce |
 | text or a quoted attribute value written in the markup | literal | escaped at compile time |
 
+In a dynamic block, `content.isEmpty()` checks whether WordPress passed
+an empty `BlockContent`. Use it to omit a wrapper when there is nothing to
+render. Whitespace and the text `"0"` both count as content.
+
 A value in `{...}` always goes through its WordPress function at run time,
 even a constant, so `{"Fish &amp; Chips"}` renders like the same string in a
 variable (`esc_html` does not encode an existing reference twice).
@@ -283,7 +287,7 @@ text. reflaxe.php also requires every parameter of a static `ServerMarkup`
 function to be a `String`-represented type, `Int`, `Bool`,
 `Array<String>`, `Array<Int>`, a read-only record, a `typedef` of `final` `String`,
 `Int`, and `Bool` fields (and closed enum abstracts, and abstracts over
-`String` without members such as `ValidatedUrl` and `BlockContent`, each
+`String` such as `ValidatedUrl` and `BlockContent`, each
 written by its own type: `{post.link}` in `href` through `esc_url`,
 `{post.content}` as it is) read as
 `{card.title}`, or a list of such records (and of an instance method, a

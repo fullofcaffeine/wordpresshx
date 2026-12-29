@@ -9,10 +9,9 @@ import wordpress.hx.output._internal.OutputBrand;
 /**
 	Ready-made `ServerMarkup` values.
 
-	These live in a class of their own: reflaxe.php reads `ServerMarkup` as a
-	plain string only while that abstract declares no members, and
-	`ServerHxx` loads the HXX parser in every compile that names it, which
-	the target-less typing compile does not have.
+	These factories live in their own class so `ServerMarkup` needs no
+	static methods and a typing build can use them without loading the
+	HXX parser through `ServerHxx`.
 **/
 class Markup {
 	/**

@@ -176,7 +176,7 @@ class PhpTypeConversions {
 				refuse(code.t, code.pos);
 			case _:
 		}
-		TypedExprTools.iter(code, child -> visit(child, result));
+		TypedExprTools.iter(code, child -> visit(PhpHaxeTypes.stringReadOperand(code, child), result));
 	}
 
 	/**

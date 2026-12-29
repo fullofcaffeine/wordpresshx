@@ -1,0 +1,1 @@
+Check that dropping inlined library methods leaves the same record values and query results.

@@ -1,13 +1,11 @@
 package semantics;
 
-/**
-	On a library class path, outside the source root: an abstract over String
-	with one inline member, such as an `isEmpty()`.
-	A member makes it no plain abstract (PhpHaxeTypes.isPlainAbstract), so a
-	record field and a parameter both refuse it, by the same rule; allowing
-	inline-only members must admit it in both places.
-**/
+/** An inline conversion runs code, even though the other method is a simple query. **/
 abstract Html(String) {
+	@:to public inline function asText():String {
+		return "[" + this + "]";
+	}
+
 	public inline function isEmpty():Bool {
 		return this.length == 0;
 	}
