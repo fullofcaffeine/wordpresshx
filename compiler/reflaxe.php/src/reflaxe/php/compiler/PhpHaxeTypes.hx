@@ -750,7 +750,7 @@ class PhpHaxeTypes {
 							+ name
 							+ " has type "
 							+ TypeTools.toString(field.type)
-							+ ", and a record field must be String, Int, Bool, an abstract over String without members,"
+							+ ", and a record field must be String, Int, Bool, an abstract without members over one of those types,"
 							+ " or an enum abstract over String or Int whose values are its constants";
 					}
 				}
