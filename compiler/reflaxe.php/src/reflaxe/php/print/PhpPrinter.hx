@@ -303,13 +303,32 @@ class PhpPrinter {
 		return cursor;
 	}
 
+	/** Skip inline closures in a header. Their statements can print exactly like the ones in the body. **/
+	function afterHeaderExpression(expr:PhpExpr, depth:Int, container:String, cursor:Int = 0):Int {
+		final text = printExpr(expr, depth);
+		final start = container.indexOf(text, cursor);
+		if (start < 0) {
+			throw "Could not locate rendered PHP header expression for exact correlation";
+		}
+		return start + text.length;
+	}
+
 	function collectNestedStatementMappings(statement:PhpStmt, depth:Int, container:String, containerStartByte:Int, mappings:Array<PhpRenderedMapping>,
 			structuralDepth:Int):Void {
 		var cursor = 0;
 		switch (statement) {
-			case PhpIf(_, body) | PhpFor(_, _, _, body) | PhpWhile(_, body) | PhpDoWhile(body, _) | PhpForeach(_, _, body) | PhpForeachKeyValue(_, _, _, body):
+			case PhpIf(expr, body) | PhpWhile(expr, body) | PhpForeach(expr, _, body) | PhpForeachKeyValue(expr, _, _, body):
+				cursor = afterHeaderExpression(expr, depth, container);
 				collectStatementMappings(body, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
-			case PhpIfElse(_, body, elseBody):
+			case PhpFor(init, condition, update, body):
+				cursor = afterHeaderExpression(init, depth, container);
+				cursor = afterHeaderExpression(condition, depth, container, cursor);
+				cursor = afterHeaderExpression(update, depth, container, cursor);
+				collectStatementMappings(body, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
+			case PhpDoWhile(body, _):
+				collectStatementMappings(body, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
+			case PhpIfElse(condition, body, elseBody):
+				cursor = afterHeaderExpression(condition, depth, container);
 				cursor = collectStatementMappings(body, depth + 1, container, containerStartByte, cursor, mappings, structuralDepth);
 				if (isElseIf(elseBody)) {
 					collectElseIfMapping(elseBody[0], depth, container, containerStartByte, cursor, mappings, structuralDepth);

@@ -52,6 +52,7 @@ class PrinterTest {
 		testClassShapes();
 		testFileDeclarationsAndSourceRanges();
 		testExactSourceCorrelation();
+		testBodySourceCorrelation();
 		testFailClosedNamesAndOperators();
 		testCompilerArtifactPlanning();
 		testGeneratedOutputOwnership();
@@ -309,6 +310,36 @@ class PrinterTest {
 		}
 		File.saveContent("build/source-correlation-fixture.php", rendered.source);
 		File.saveContent("build/source-correlation-fixture.php.haxe-map.json", map);
+	}
+
+	static function testBodySourceCorrelation():Void {
+		final text = "return 1;";
+		final source = new PhpSourceFile("source:body", "project", "test/Body.hx", PhpHaxeSource, text);
+		final body = [PhpMapped(PhpReturn(PhpInt(1)), exactNeedle(source, text), "body:return", true)];
+		final values = PhpFunctionCall("array_map", [PhpStaticClosure(["n"], [PhpReturn(PhpInt(1))]), PhpVar("ns")]);
+		final condition = PhpBinop("===", PhpFunctionCall("implode", [PhpString("é"), values]), PhpString("1"));
+
+		// The closure and the body print the same return. Only the body owns this range.
+		function check(label:String, statement:PhpStmt, bodyFirst:Bool = false):Void {
+			final rendered = printer.printFile(new PhpFile("build/body.php", null, true, [], [statement]));
+			final parts = rendered.source.split(text);
+			assertEquals("3", Std.string(parts.length), label + " two identical returns");
+			final before = bodyFirst ? parts[0] : parts[0] + text + parts[1];
+			final start = Bytes.ofString(before).length;
+			assertEquals("1", Std.string(rendered.mappingCount), label + " mapping count");
+			final mapping = rendered.mappingAt(0);
+			assertEquals(Std.string(start), Std.string(mapping.generatedStartByte), label + " body start");
+			assertEquals(Std.string(start + text.length), Std.string(mapping.generatedEndByte), label + " body end");
+		}
+
+		check("if", PhpIf(condition, body));
+		check("elseif", PhpIf(PhpVar("a"), [PhpIfElse(PhpVar("b"), [], [PhpIfElse(condition, body, [])])]));
+		check("empty if", PhpIfElse(condition, [], body));
+		check("while", PhpWhile(condition, body));
+		check("do while", PhpDoWhile(body, condition), true);
+		check("for", PhpFor(PhpInt(0), PhpVar("ok"), values, body));
+		check("foreach", PhpForeach(values, "value", body));
+		check("keyed foreach", PhpForeachKeyValue(values, "key", "value", body));
 	}
 
 	static function testFailClosedNamesAndOperators():Void {
