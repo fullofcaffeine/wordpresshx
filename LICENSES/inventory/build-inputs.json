@@ -48133,11 +48133,11 @@
       ]
     },
     {
-      "id": "npm:node-forge@1.4.4#ba1b7d19bd048b77",
+      "id": "npm:node-forge@1.6.0#46889246de288ed2",
       "ecosystem": "npm",
       "name": "node-forge",
-      "version": "1.4.4",
-      "resolution": "integrity:sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==",
+      "version": "1.6.0",
+      "resolution": "integrity:sha512-MB+160A8MGJsG0/G+C7SGrCWEsgVwEjEREP5IVhzAQjXZjOkxAffAI3PkS7ZzWgwR3goxvSmh+AC7udl/1T0dA==",
       "declaredLicenses": [
         "(BSD-3-Clause OR GPL-2.0)"
       ],
