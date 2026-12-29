@@ -8,6 +8,10 @@ has been authorized.
 
 ## Unreleased
 
+- A trace now points to the statement in a branch or loop body even when
+  a comprehension in the condition or iterable generates the same PHP
+  statement. Only the source map and its associated metadata change.
+
 - Repeated builds on a Haxe compile server use only the types lowered for
   the current request. With the December 27 Reflaxe update, earlier
   versions of a class could otherwise stop a rebuild after an edit.
