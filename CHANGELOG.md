@@ -6,6 +6,10 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Fixed
 
+- The Gutenberg build tools and the Recipe Cards PHP benchmark now install
+  `node-forge` 1.6.0 to address two high-severity advisories. The next
+  `wphx` build picks up the updated lock file.
+
 - A build after `rm -rf dist`, or after one built file was deleted, writes the
   files again. Before, every later `wphx build` and `wphx clean` stopped, and
   the fix that they printed did not work. For a built file that was changed by

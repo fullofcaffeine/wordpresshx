@@ -3,7 +3,7 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "WordPressHx lock-derived build inputs",
-  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/780635c0d422a8d6da08fd1be45722276b8693b4e5d8c452ed8945188390f7de",
+  "documentNamespace": "https://wordpress-hx.dev/spdx/build-inputs/c51be702e7853df11db9fa9e5cf20e3792848a20a9f579e02ef56f0ae9d156ab",
   "creationInfo": {
     "created": "1970-01-01T00:00:00Z",
     "creators": [
@@ -27879,20 +27879,20 @@
       ]
     },
     {
-      "SPDXID": "SPDXRef-Package-badef412e703699fd42d",
+      "SPDXID": "SPDXRef-Package-e2bd5e51a77519d3ddc2",
       "name": "node-forge",
-      "versionInfo": "1.4.4",
+      "versionInfo": "1.6.0",
       "downloadLocation": "NOASSERTION",
       "filesAnalyzed": false,
       "licenseConcluded": "NOASSERTION",
       "licenseDeclared": "NOASSERTION",
       "copyrightText": "NOASSERTION",
-      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:node-forge@1.4.4#ba1b7d19bd048b77",
+      "comment": "Lock-derived build/test/source input only; declared metadata is preserved in the companion inventory and is not promoted to an SPDX conclusion here. This is not a final artifact license conclusion. Inventory component: npm:node-forge@1.6.0#46889246de288ed2",
       "externalRefs": [
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:generic/node-forge@1.4.4?ecosystem=npm"
+          "referenceLocator": "pkg:generic/node-forge@1.6.0?ecosystem=npm"
         }
       ]
     },
@@ -45451,7 +45451,7 @@
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
       "relationshipType": "DESCRIBES",
-      "relatedSpdxElement": "SPDXRef-Package-badef412e703699fd42d"
+      "relatedSpdxElement": "SPDXRef-Package-e2bd5e51a77519d3ddc2"
     },
     {
       "spdxElementId": "SPDXRef-DOCUMENT",
