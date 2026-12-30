@@ -229,14 +229,15 @@ def validate_plan(plan: dict[str, object]) -> None:
         assert keys in (FILE_KEYS, FILE_KEYS | {"beforeSha256"})
         assert item["action"] in {"create", "update-marker"}
         assert item["ownership"] in {"authored", "cli-owned"}
-        assert item["mode"] == 0o644
         assert isinstance(item["sizeBytes"], int) and item["sizeBytes"] >= 0
         assert len(item["sha256"]) == 64
         assert not item["path"].startswith("/")
         assert ".." not in item["path"].split("/")
         if item["action"] == "update-marker":
+            assert 0 <= item["mode"] <= 0o777
             assert len(item["beforeSha256"]) == 64
         else:
+            assert item["mode"] == 0o644
             assert "beforeSha256" not in item
 
 
@@ -394,12 +395,14 @@ def run(runtime_root: Path) -> dict[str, object]:
         unrelated.write_bytes(b"hand-owned notes\n")
         marker_source = "vendor/\n" + BEGIN + "\nold-owned-line\n" + END + "\nkeep.log\n"
         (init_root / ".gitignore").write_text(marker_source)
+        (init_root / ".gitignore").chmod(0o600)
         init_before = snapshot(init_root)
         init_dry = runtime.scaffold(
             ["init", "plugin", "--project", runtime.container(init_root), "--dry-run"]
         )
         marker_action = next(item for item in init_dry["files"] if item["path"] == ".gitignore")
         assert marker_action["action"] == "update-marker"
+        assert marker_action["mode"] == 0o600
         assert marker_action["beforeSha256"] == hashlib.sha256(marker_source.encode()).hexdigest()
         assert snapshot(init_root) == init_before
         runtime.no_write += 1
@@ -553,6 +556,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         rollback_root = rollback_parent / "rollback-site"
         rollback_root.mkdir(parents=True)
         (rollback_root / ".gitignore").write_text(BEGIN + "\nold\n" + END + "\n")
+        (rollback_root / ".gitignore").chmod(0o600)
         locked_directory = rollback_root / ".wphx"
         locked_directory.mkdir()
         locked_directory.chmod(0o555)

@@ -49,8 +49,8 @@ class ScaffoldPublisher {
 					if (entryStats(absolute) != null) {
 						collision(file.relativePath);
 					}
-				case UpdateMarker(beforeSha256):
-					validateExistingFile(absolute, file.relativePath, beforeSha256);
+				case UpdateMarker(beforeSha256, _):
+					validateExistingFile(absolute, file.relativePath, beforeSha256, file.mode);
 			}
 		}
 	}
@@ -143,8 +143,8 @@ class ScaffoldPublisher {
 				commits.push(Created(file));
 				Fs.unlinkSync(staged);
 				Fs.chmodSync(destination, file.mode);
-			case UpdateMarker(beforeSha256):
-				validateExistingFile(destination, file.relativePath, beforeSha256);
+			case UpdateMarker(beforeSha256, _):
+				validateExistingFile(destination, file.relativePath, beforeSha256, file.mode);
 				final backup = Path.resolve(stageRoot, ".backup", file.relativePath);
 				ensureStageDirectory(stageRoot, Path.dirname(backup));
 				Fs.renameSync(destination, backup);
@@ -250,7 +250,7 @@ class ScaffoldPublisher {
 		}
 	}
 
-	static function validateExistingFile(absolute:String, relativePath:String, beforeSha256:String):Void {
+	static function validateExistingFile(absolute:String, relativePath:String, beforeSha256:String, permissions:Int):Void {
 		final stats = entryStats(absolute);
 		if (stats == null) {
 			throw new CliFailure("WPHX3009", "hand-owned marker file disappeared before publication", 5, "scaffold-preflight", relativePath);
@@ -259,7 +259,7 @@ class ScaffoldPublisher {
 			throw new CliFailure("WPHX3006", "hand-owned marker path must remain a regular non-link file", 5, "scaffold-preflight", relativePath);
 		}
 		final source = utf8(Fs.readFileSync(absolute), relativePath);
-		if (Content.digest(source) != beforeSha256) {
+		if ((stats.mode & ScaffoldFile.PERMISSION_MASK) != permissions || Content.digest(source) != beforeSha256) {
 			throw new CliFailure("WPHX3009", "hand-owned marker file changed after planning", 5, "scaffold-preflight", relativePath,
 				["Review the current file and rerun the command to produce a new plan."]);
 		}

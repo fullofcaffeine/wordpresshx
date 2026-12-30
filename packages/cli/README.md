@@ -338,7 +338,8 @@ Use `wphx new plugin <name>` or `wphx new theme <name>` to make a new folder.
 
 A collision with a file such as `README.md` or `package.json` stops the
 command before it writes. It keeps your VS Code settings. In an existing
-`.gitignore`, it replaces only the lines between one pair of these markers.
+`.gitignore`, it keeps the file permissions and replaces only the lines between one pair
+of these markers.
 Add the pair on separate lines with LF endings before you preview the change.
 
 ```text
@@ -348,6 +349,8 @@ Add the pair on separate lines with LF endings before you preview the change.
 
 Older versions let `wphx init [name]` and `wphx new site <name>` create a
 site project whose ZIP held nothing to install. Existing projects still load.
+If an old command used `plugin` or `theme` as the project name, that word
+now chooses the kind. To name a plugin `plugin`, use `wphx init plugin plugin`.
 Choose a plugin or theme explicitly until a complete site can be built.
 
 ## Project commands

@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -114,6 +115,14 @@ def check_init(wphx: Wphx) -> None:
         assert f"Made the {kind} project {name} in this folder" in made and f"dist/{name}.zip" in made, made
         entry = root / "src" / name.replace("-", "/") / "Site.hx"
         assert f"WordPress.{kind}(" in entry.read_text() and (root / "AGENTS.md").is_file()
+    selected = wphx.folder / "Reader's Press"
+    selected.mkdir()
+    made = wphx.run("init", "theme", "reader-press", "--project", selected.name)
+    if os.name == "nt":
+        assert "  Set-Location -LiteralPath 'Reader''s Press'" in made, made
+    else:
+        enter = next(line for line in made.splitlines() if line.startswith("  cd "))
+        assert shlex.split(enter) == ["cd", selected.name], made
     empty = wphx.folder / "unused"
     empty.mkdir()
     for args in (["init"], ["init", "old-name"], ["init", "theme", "one", "two"], ["init", "site"], ["new", "site", "my-site"]):

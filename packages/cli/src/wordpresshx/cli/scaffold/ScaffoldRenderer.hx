@@ -135,7 +135,7 @@ class ScaffoldRenderer {
 		if (Buffer.compareBuffers(bytes, Buffer.from(source, "utf8")) != 0) {
 			throw new CliFailure("WPHX3005", "existing .gitignore is not valid UTF-8", 5, "scaffold-preflight", relative);
 		}
-		return new ScaffoldFile(relative, ScaffoldMarker.replace(source), Authored, UpdateMarker(Content.digest(source)));
+		return new ScaffoldFile(relative, ScaffoldMarker.replace(source), Authored, UpdateMarker(Content.digest(source), stats.mode));
 	}
 
 	static function projectConfig(projectId:String, entryPoint:String, profile:String):JsonValue {

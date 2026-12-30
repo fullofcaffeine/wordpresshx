@@ -8,9 +8,11 @@ All notable project changes will be recorded here once versioning policy is acce
 
 - Run `wphx init plugin [name]` or `wphx init theme [name]` in an existing
   folder to build an installable plugin or classic theme. Without a name the
-  folder supplies it. The old `init [name]` syntax and `new site` created
-  projects with empty ZIPs. Both now stop before writing files. Scripts that
-  read scaffold plans should expect `init-plugin` or `init-theme`.
+  folder supplies it. Bare `init` and `new site` now stop before writing
+  files. If an old script passed `plugin` or `theme` as the name to `init`,
+  that word now selects the kind. Pass the name separately. Scripts that
+  read scaffold plans should expect `init-plugin` or `init-theme` and the
+  existing permissions in a managed `.gitignore` update.
 
 - The Gutenberg build tools and the Recipe Cards PHP benchmark now install
   `node-forge` 1.6.0 to address two high-severity advisories. The next

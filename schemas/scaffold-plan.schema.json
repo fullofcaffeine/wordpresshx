@@ -155,7 +155,9 @@
           ]
         },
         "mode": {
-          "const": 420
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 511
         },
         "sha256": {
           "$ref": "#/$defs/sha256"
@@ -190,6 +192,11 @@
               "required": [
                 "beforeSha256"
               ]
+            },
+            "properties": {
+              "mode": {
+                "const": 420
+              }
             }
           }
         }

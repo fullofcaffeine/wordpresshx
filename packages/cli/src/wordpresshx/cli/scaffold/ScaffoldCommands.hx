@@ -58,7 +58,7 @@ class ScaffoldCommands {
 		} else {
 			final created = plan.files.length - changed.length;
 			final added = changed.length == 0 ? "" : ", and lines added to " + changed.map(file -> file.relativePath).join(", ");
-			final enter = relative == "" ? [] : ["  cd " + relative];
+			final enter = relative == "" ? [] : ["  " + changeDirectory(relative)];
 				[
 					'Made the ${plan.kindLabel()} project ${plan.projectId} in $folder: $created new files$added.',
 					"",
@@ -66,6 +66,18 @@ class ScaffoldCommands {
 				].concat(enter).concat(nextSteps(plan));
 		}
 		NodeGlobals.process().stdout.write(lines.join("\n") + "\n");
+	}
+
+	/** The selected folder can include spaces and punctuation even though a project slug cannot. */
+	static function changeDirectory(relative:String):String {
+		if (~/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.match(relative)) {
+			return "cd " + relative;
+		}
+		if (NodeGlobals.process().platform == "win32") {
+			return "Set-Location -LiteralPath '" + StringTools.replace(relative, "'", "''") + "'";
+		}
+		final path = StringTools.startsWith(relative, "-") ? "./" + relative : relative;
+		return "cd " + haxe.SysTools.quoteUnixArg(path);
 	}
 
 	static function nextSteps(plan:ScaffoldPlan):Array<String> {
