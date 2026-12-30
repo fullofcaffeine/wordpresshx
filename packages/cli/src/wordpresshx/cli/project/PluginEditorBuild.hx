@@ -735,6 +735,7 @@ class PluginEditorBuild {
 		}
 		if (compilation.views.length > 0) {
 			final bundle = bundleScript(VIEW);
+			final translateShared = sharedTranslations(bundle);
 			for (part in compilation.views) {
 				final built = bundle.chunks.get(part.entry);
 				for (handle in assetHandles(built.asset)) {
@@ -750,7 +751,7 @@ class PluginEditorBuild {
 					}
 				}
 				final handle = viewHandle(context, part);
-				final published = publishedAsset(built.asset, handle);
+				final published = publishedAsset(built.asset, handle, translateShared && part.entry == "shared");
 				validatePublishedAsset(published, admitted, handle);
 				files.push(new PluginEmittedFile(BlockAsset, "block-view-script", part.script, built.script));
 				files.push(new PluginEmittedFile(BlockAsset, "block-view-asset", part.asset, published));
@@ -902,16 +903,38 @@ class PluginEditorBuild {
 		return "wphx-" + PluginPlanReader.configuredProjectId(context) + "-editor";
 	}
 
-	/** The dependency file `@wordpress/scripts` wrote, with the script's handle added. */
-	static function publishedAsset(asset:String, handle:String):String {
-		final version = assetVersion(asset);
+	/**
+		WordPress looks up translations by the script's own path. Webpack can
+		put the text in shared.js but leaves the window external for wp-i18n
+		in each entry. Treat translations as shared once two entries use them,
+		the same threshold as the shared chunk. Keep the entries' own catalogs.
+	**/
+	static function sharedTranslations(bundle:EditorBundle):Bool {
+		if (!bundle.chunks.exists("shared")) {
+			return false;
+		}
+		var translated = 0;
+		for (chunk in bundle.chunks) {
+			if (assetHandles(chunk.asset).contains("wp-i18n")) {
+				translated++;
+			}
+		}
+		return translated >= 2;
+	}
+
+	/** Publish only validated dependencies, the original content version and the planned handle. */
+	static function publishedAsset(asset:String, handle:String, translate:Bool = false):String {
+		final dependencies = assetHandles(asset);
+		if (translate && !dependencies.contains("wp-i18n")) {
+			dependencies.push("wp-i18n");
+		}
 		return "<?php return array('dependencies' => array("
-			+ ASSET.matched(1)
-			+ "), 'version' => '"
-			+ version
-			+ "', 'handle' => '"
-			+ handle
-			+ "');\n";
+			+ [for (dependency in dependencies) "'" + dependency + "'"].join(", ")
+				+ "), 'version' => '"
+				+ assetVersion(asset)
+				+ "', 'handle' => '"
+				+ handle
+				+ "');\n";
 	}
 
 	/** The published dependency file: the format above, with the plugin's handle and only admitted dependencies. */

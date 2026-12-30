@@ -28,7 +28,9 @@ test checks:
   `view/view.js` with its `view/view.asset.php` (no dependencies, the handle
   wphx-typed-cards-view), which runs the card's `viewScript` function and
   holds no editor code, while the editor script does not hold that function;
-- a second view in the final ZIP, with one entry per block and a shared runtime;
+- a second view in the final ZIP, with one entry per block and a shared
+  translated message. The runtime plus card entry must be smaller than
+  loading both callbacks in the single script;
 - the render adapter, which passes the checked attributes as one record,
   and the method that enqueues the editor extensions script, the hook
   registrations, the loader, and the markup class against the goldens
@@ -783,14 +785,35 @@ def check_view_entries(project: Path) -> dict[str, str]:
             path = plugin / "view" / part
             handle = f"wphx-{SLUG}-view--{part}"
             dependencies, versions[part] = import_module("test-plugin-blocks").parse_asset(path.with_suffix(".asset.php"), handle)
-            assert dependencies == [], (part, dependencies)
+            assert dependencies == ["wp-i18n"], (part, dependencies)
             source = path.with_suffix(".js").read_text()
+            assert ("Reading notes" in source) == (part == "shared"), part
             assert {value for value in markers.values() if value in source} == (set() if part == "shared" else {marker})
             assert (project / "dist/typed-cards-source-maps/view" / (part + ".js.map")).is_file()
     return versions
 
 
-def build_with_loader(runtime: Runtime, project: Path) -> int:
+def combined_view_size(runtime: Runtime, project: Path) -> int:
+    """Measure the two callbacks in the existing one-entry layout, on this toolchain."""
+    editor = project / "src/typed/cards/editor"
+    for name in ("CardFront.hx", "NoteFront.hx"):
+        front = editor / name
+        source = front.read_text()
+        assert source.count(VIEW_FUNCTION) == 1
+        front.write_text(source.replace(VIEW_FUNCTION, VIEW_FUNCTION + "\t\tViewLabel.mark();\n"))
+    card = editor / "CardFront.hx"
+    original = card.read_text()
+    card.write_text(original.replace(VIEW_FUNCTION, VIEW_FUNCTION + "\t\tNoteFront.start();\n"))
+    try:
+        runtime.command(project, "build")
+        script = project / "build/wordpress" / SLUG / "view/view.js"
+        assert all(marker in script.read_text() for marker in ("data-typed-cards-view", "data-typed-notes-view", "Reading notes"))
+        return script.stat().st_size
+    finally:
+        card.write_text(original)
+
+
+def build_with_loader(runtime: Runtime, project: Path) -> tuple[int, dict[str, int]]:
     """Keep the markup-only build's goldens, then package a loader for the real WordPress Query Loop."""
     package = project / "src/typed/cards"
     site = package / "Site.hx"
@@ -842,14 +865,18 @@ def build_with_loader(runtime: Runtime, project: Path) -> int:
         assert output_snapshot(project) == before, f"a changed {reason} changed the published output"
         runtime.no_write += 1
 
-    # The first build above proves the stable single-view layout. Install a second
-    # view in the package WordPress will actually run, alongside the loader.
+    # Compare the same two callbacks together and split, with the shared runtime
+    # counted in full for a page that has only the card. Tiny views can cost more.
+    combined = combined_view_size(runtime, project)
     site.write_text(original.replace("edit: NoteViews.edit,", "viewScript: typed.cards.editor.NoteFront.start,\n\t\t\t\tedit: NoteViews.edit,"))
     runtime.command(project, "build")
     plugin = project / "build/wordpress" / SLUG
     assert_public_plugin_permissions(plugin)
     files = [path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()]
-    return import_module("test-plugin-blocks").assert_package_holds(project, SLUG, files)
+    count = import_module("test-plugin-blocks").assert_package_holds(project, SLUG, files)
+    card = sum((plugin / "view" / name).stat().st_size for name in ("shared.js", "block-card.js"))
+    assert card < combined, (card, combined)
+    return count, {"combined": combined, "cardPage": card}
 
 
 def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
@@ -992,7 +1019,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     assert asset_build["payload"]["reason"] == (
         "@wordpress/scripts bundled editor/editor.js and editor/extensions.js and view/view.js with their asset files"
     ), asset_build
-    loader_entries = build_with_loader(runtime, project)
+    loader_entries, view_bytes = build_with_loader(runtime, project)
     negatives["second view imports editor code"] = expect_view_refusal(runtime, project, "NoteFront.hx")
     return {
         "plugin": plugin,
@@ -1002,5 +1029,5 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "version": version,
         "dependencies": dependencies,
         "viewVersions": check_view_entries(project),
-        "summary": {"negativeCases": negatives, "editorDependencies": dependencies, "zipEntries": zip_entries, "loaderZipEntries": loader_entries},
+        "summary": {"negativeCases": negatives, "editorDependencies": dependencies, "zipEntries": zip_entries, "loaderZipEntries": loader_entries, "viewBytes": view_bytes},
     }

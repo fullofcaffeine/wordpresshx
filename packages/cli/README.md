@@ -5014,8 +5014,10 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   (`wphx-<slug>-view--shared` and `wphx-<slug>-view--block-card`).
   WordPress defers both scripts and loads the shared runtime once. Keep each
   block's private code in its own module. Modules imported by several entries
-  travel in the shared file. Splitting tiny views can add more runtime bytes
-  than it saves.
+  travel in the shared file. When two or more entries depend on `wp-i18n`,
+  the shared file declares that dependency too, so WordPress can load its
+  translation catalog. This can load `wp-i18n` even for another view in the
+  plugin. Splitting tiny views can add more runtime bytes than it saves.
 
   A view that depends on a block editor handle (`wp-block-editor`,
   `wp-blocks`, `wp-components`, `wp-core-data`, `wp-editor`, `wp-plugins` or

@@ -169,6 +169,14 @@ cp -f "${repository_root}/scripts/scaffold/plugin-dynamic-block-playwright.mjs" 
 dynamic_block=""
 if [[ -n "${dynamic_index}" ]]; then
   dynamic_block="${block_names[dynamic_index]}"
+  # Provide a translation only for the shared script, at the location WordPress
+  # uses for plugin language packs. An entry's own catalog cannot supply it.
+  catalog="$(python3 -c 'import hashlib; print("typed-cards-de_DE-" + hashlib.md5(b"view/shared.js").hexdigest() + ".json")')"
+  cat >"${tooling_root}/${catalog}" <<'JSON'
+{"domain":"messages","locale_data":{"messages":{"":{"domain":"messages","lang":"de_DE"},"Reading notes":["Lesenotizen"]}}}
+JSON
+  "${compose[@]}" exec --no-TTY "${wordpress_service}" mkdir -p /var/www/html/wp-content/languages/plugins >&2
+  "${compose[@]}" cp "${tooling_root}/${catalog}" "${wordpress_service}:/var/www/html/wp-content/languages/plugins/${catalog}" >&2
 fi
 playwright_status=0
 # One container runs the static check, then the dynamic one when there is a dynamic block.
@@ -304,7 +312,7 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         },
         "scripts": {
             handles[part]: {
-                "deps": [],
+                "deps": ["wp-i18n"],
                 "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/view/{part}.js",
                 "strategy": "defer",
                 "ver": version_of_part,

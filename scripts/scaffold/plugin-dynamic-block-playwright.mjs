@@ -302,23 +302,29 @@ const viewed = await page.evaluate(() => ({
   border: [...document.querySelectorAll("section.typed-card")].map((card) => getComputedStyle(card).borderTopStyle),
 }));
 assert.deepEqual(viewed, { counted: "1", words: "2", cards: ["ready"], border: ["dashed"] });
+function germanPage(link) {
+  const url = new URL(link);
+  url.searchParams.set("wphx_view_de", "1");
+  return url.toString();
+}
 const viewMarkers = () =>
   page.evaluate(() => [
     document.documentElement.getAttribute("data-typed-cards-view"),
     document.documentElement.getAttribute("data-typed-notes-view"),
+    document.documentElement.getAttribute("data-view-label"),
   ]);
-checkViews(await frontEnd(cardOnly), ["shared", "block-card"]);
-assert.deepEqual(await viewMarkers(), ["1", null]);
+checkViews(await frontEnd(germanPage(cardOnly)), ["shared", "block-card"]);
+assert.deepEqual(await viewMarkers(), ["1", null, "Lesenotizen"]);
 const cardBytes = await viewBytes();
-const noteHtml = await frontEnd(noteOnly);
+const noteHtml = await frontEnd(germanPage(noteOnly));
 checkViews(noteHtml, ["shared", "block-note"]);
-assert.deepEqual(await viewMarkers(), [null, "2"]);
+assert.deepEqual(await viewMarkers(), [null, "2", "Lesenotizen"]);
 const noteBytes = await viewBytes();
 assert.ok(cardBytes > 0 && cardBytes < bothBytes && noteBytes > 0 && noteBytes < bothBytes, JSON.stringify({ bothBytes, cardBytes, noteBytes }));
 const plainHtml = await frontEnd(plainPage);
 assert.ok(plainHtml.includes("No card here"));
 checkViews(plainHtml, []);
-assert.deepEqual(await viewMarkers(), [null, null]);
+assert.deepEqual(await viewMarkers(), [null, null, null]);
 for (const html of [plainHtml, noteHtml]) {
   assert.ok(!html.includes("typed-cards-card-style") && !html.includes("blocks/card/style.css"), "a page without a card loaded its style");
 }
