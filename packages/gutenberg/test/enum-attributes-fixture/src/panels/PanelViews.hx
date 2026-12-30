@@ -6,9 +6,11 @@ import wordpress.hx.gutenberg.block.EditProps;
 import wordpress.hx.gutenberg.block.SaveProps;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 
+using haxe.EnumTools.EnumValueTools;
+
 /**
 	Reads and writes of enum attributes in ordinary Haxe: `==`, `!=`,
-	`switch`, `match`, `indexOf`, a loop, a helper that takes the whole
+	`switch`, `match`, `getIndex`, `indexOf`, a loop, a helper that takes the whole
 	attributes object, and both forms of `EditAttributes.set`.
 **/
 final class PanelViews {
@@ -32,7 +34,7 @@ final class PanelViews {
 
 	public static function migrate(old:OldPanel):Panel {
 		return {
-			tone: old.mood == Mood.Loud ? Danger : Info,
+			tone: old.mood.getIndex() == Mood.Loud.getIndex() ? Danger : Info,
 			marks: [
 				for (mood in old.moods)
 					switch mood {
@@ -53,7 +55,7 @@ final class PanelViews {
 			case Warning: "warning";
 			case Danger: "danger";
 		};
-		final urgent = panel.tone == Tone.Danger ? "urgent" : "ordinary";
+		final urgent = panel.tone.getIndex() == Tone.Danger.getIndex() ? "urgent" : "ordinary";
 		final marked = panel.tone.match(Warning | Danger) ? "marked" : "plain";
 		var stars = 0;
 		for (mark in panel.marks) {

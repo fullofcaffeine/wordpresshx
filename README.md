@@ -161,7 +161,7 @@ It takes about two minutes, plus the first Docker download. `wphx new plugin my-
 | | |
 | --- | --- |
 | **Plugins** | Typed hooks (contracts for 1,494 core hooks, made from core's documentation), REST routes, settings pages, admin pages with forms, notices |
-| **Blocks** | Static and dynamic blocks, [per-block view scripts](packages/cli/README.md#dynamic-blocks), blocks inside blocks, styles, variations, sidebars, data stores |
+| **Blocks** | Static and dynamic blocks, [typed enum attributes for static blocks](packages/gutenberg/README.md#closed-sets-and-enum-attributes), [per-block view scripts](packages/cli/README.md#dynamic-blocks), blocks inside blocks, styles, variations, sidebars, data stores |
 | **Content** | Custom post types, post meta and taxonomies from classes; typed reads and writes of posts |
 | **Themes** | [Classic themes](docs/themes.md): templates, menus, custom logo, featured images |
 | **Tools** | Translations, activation and uninstall, a local site that rebuilds on save (`wphx dev`, plugins only), tests without WordPress (`wphx test`) |

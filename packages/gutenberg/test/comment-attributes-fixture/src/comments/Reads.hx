@@ -9,6 +9,8 @@ import wordpress.hx.gutenberg.block.SaveProps;
 import wordpress.hx.gutenberg.block.StaticBlock;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 
+using haxe.EnumTools.EnumValueTools;
+
 /** What `decode` reads, an enum value as its `@:wpValue` string. */
 typedef Decoded = {
 	final title:String;
@@ -42,7 +44,7 @@ final class Reads {
 			offset: comments.offset,
 			ratio: comments.ratio,
 			open: comments.open,
-			tone: wire(comments.tone),
+			tone: comments.tone.getIndex() == Tone.Warning.getIndex() ? "warning" : "info",
 			mood: switch comments.mood {
 				case Calm: "calm";
 				case Loud: "loud";

@@ -726,10 +726,39 @@ class SaveEffects {
 					// The method of a structure: of whichever value the structure is.
 					member(receiver, field.get().name, scope, expression.pos);
 				}
+			case FDynamic("_hx_index") if (enumIndex(expression, receiver, scope)):
 			case FDynamic(name):
 				report(UnknownField(name), scope, expression.pos);
 			case FEnum(_, _):
 		}
+	}
+
+	/**
+		Haxe 4.3.7 inlines `getIndex()` as an Int read of `_hx_index`, the
+		discriminant Genes emits for Haxe enums. A nontrivial receiver can
+		first be stored in an `EnumValue` temporary. Recover its concrete type
+		only from a single known assignment. The walk still checks the receiver
+		and initializer for effects. Externs have no guaranteed representation.
+	**/
+	static function enumIndex(expression:TypedExpr, receiver:TypedExpr, scope:Scope):Bool {
+		switch Context.follow(expression.t) {
+			case TAbstract(_.get() => {pack: [], name: "Int"}, []):
+			case _:
+				return false;
+		}
+		final value = switch [Context.follow(receiver.t), receiver.expr] {
+			case [TAbstract(_.get() => {pack: [], name: "EnumValue"}, []), TLocal(v)]:
+				final assigned = scope.values.get(v.id);
+				if (assigned == null || assigned.length != 1) {
+					return false;
+				}
+				assigned[0];
+			case _: receiver;
+		};
+		return switch Context.follow(unwrap(value).t) {
+			case TEnum(owner, _): !owner.get().isExtern;
+			case _: false;
+		};
 	}
 
 	static function call(expression:TypedExpr, callee:TypedExpr, arguments:Array<TypedExpr>, scope:Scope):Void {

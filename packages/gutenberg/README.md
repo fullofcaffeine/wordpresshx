@@ -460,8 +460,8 @@ Dynamic blocks take closed sets too, but no arrays of them.
 
 An attribute may also be a Haxe `enum`. WordPress stores an enum attribute as its `@:wpValue` string, in the editor and
 in the block comment. Haxe code never sees that string: it reads and writes
-constructors, with `==`, `!=`, `switch` and `match`, and the compiler converts
-between the two from the one mapping that the enum declares.
+constructors with `==`, `!=`, `switch`, `match` and `getIndex()`. The compiler
+converts between the two using the mapping on the enum.
 
 ```haxe
 enum CalloutTone {
@@ -475,6 +475,13 @@ EditAttributes.set(props, {tone: Warning});
 // save: compares constructors, though WordPress passes "warning"
 final urgent = props.attributes.tone == CalloutTone.Warning;
 ```
+
+With `using haxe.EnumTools.EnumValueTools;`, a save view, `migrate` or
+`isEligible` can also read `tone.getIndex()` on a concrete Haxe enum.
+It gives the constructor's position counting from zero. WordPress still
+stores the declared `@:wpValue` string. Reordering constructors can change
+markup that depends on their numbers, so use a `switch` when a class or
+label belongs to a particular constructor.
 
 | Where | What the compiler converts |
 | --- | --- |
@@ -698,6 +705,10 @@ That code may:
   `concat` and `split` return, and what a project function returns when it
   always returns one of these; a function that the call passes such an
   object may write it too;
+- read a constructor index when the compiler can identify the Haxe enum,
+  including a value it stored once in an `EnumValue` local during inlining.
+  An extern enum or an `EnumValue` parameter gives too little information.
+  The check still examines the code that picks the constructor.
 - call the project's Haxe functions that keep to the same rules;
 - call these functions of Haxe 4.3.7: the methods of `String`; the methods of
   `Array`, where the ones that change the array (`push`, `pop`, `shift`,
