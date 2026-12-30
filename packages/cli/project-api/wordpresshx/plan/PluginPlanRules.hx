@@ -59,6 +59,18 @@ final class PluginPlanRules {
 		return whole(SLUG, value);
 	}
 
+	/** WordPress checks the capital P both in PHP namespaces and in the public text derived from a slug. */
+	public static function titleWords(slug:String):Array<String> {
+		return [
+			for (part in slug.split("-"))
+				part == "wordpress" ? "WordPress" : part.charAt(0).toUpperCase() + part.substr(1)
+		];
+	}
+
+	public static function defaultDisplayName(slug:String):String {
+		return titleWords(slug).join(" ");
+	}
+
 	/** A slug that the plugin owns: its own slug, or its slug followed by `-` and more words. */
 	public static function ownedSlug(value:String, pluginSlug:String):Bool {
 		return validSlug(value) && (value == pluginSlug || StringTools.startsWith(value, pluginSlug + "-"));

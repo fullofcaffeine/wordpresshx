@@ -1391,10 +1391,10 @@ def check_mbstring(site: Site, cli: list[str], scratch: Path) -> dict[str, objec
     """A theme whose markup calls toUpperCase runs with mbstring. Without it, a page answers with the reason, an
     administrator reads it, and the theme stays active with its menus. Its slug is a handle of WordPress's own styles,
     and its style.css loads all the same (wordpresshx-ixso)."""
-    folder = scratch / "loud-theme"
-    folder.mkdir()
-    run([*cli, "new", "theme", LOUD, "--project", str(folder), "--json"])
-    project = folder / LOUD
+    # Exercise an explicit slug in an existing folder before installing this ZIP in WordPress.
+    project = scratch / "loud-theme"
+    project.mkdir()
+    run([*cli, "init", "theme", LOUD, "--project", str(project), "--json"])
     footer = project / "src/media/markup/SiteFooter.hx"
     source = footer.read_text(encoding="utf-8")
     require(source.count("<p>{site.name}</p>") == 1, "the scaffolded footer changed")

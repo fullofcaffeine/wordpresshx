@@ -34,7 +34,7 @@ class ScaffoldCommands {
 			return;
 		}
 		try {
-			IdeConfiguration.write(ProjectLoader.resolve(ProjectLoader.discover(plan.targetRoot)));
+			IdeConfiguration.write(ProjectLoader.resolve(ProjectLoader.discover(plan.targetRoot)), true);
 		} catch (failure:CliFailure) {
 			// The scaffold is published; the first build reports the same problem, and writes the configuration once it is fixed.
 			NodeGlobals.process()
@@ -50,15 +50,15 @@ class ScaffoldCommands {
 		final folder = relative == "" ? "this folder" : relative + "/";
 		final changed = plan.files.filter(file -> file.action != Create);
 		final lines = if (dryRun) {
-			final command = plan.mode == NewProject ? "new " + plan.kindLabel() : "init";
-				['Nothing was written. `wphx $command` would write in $folder:', ""].concat([
+			final command = (plan.mode == NewProject ? "new " : "init ") + plan.kindLabel();
+			['Nothing was written. `wphx $command` would write in $folder:', ""].concat([
 				for (file in plan.files)
 					"  " + (file.action == Create ? "" : "(changed) ") + file.relativePath
 			]);
 		} else {
 			final created = plan.files.length - changed.length;
 			final added = changed.length == 0 ? "" : ", and lines added to " + changed.map(file -> file.relativePath).join(", ");
-			final enter = relative == "" ? [] : ["  cd " + relative];
+			final enter = relative == "" ? [] : ["  " + changeDirectory(relative)];
 				[
 					'Made the ${plan.kindLabel()} project ${plan.projectId} in $folder: $created new files$added.',
 					"",
@@ -66,6 +66,18 @@ class ScaffoldCommands {
 				].concat(enter).concat(nextSteps(plan));
 		}
 		NodeGlobals.process().stdout.write(lines.join("\n") + "\n");
+	}
+
+	/** The selected folder can include spaces and punctuation even though a project slug cannot. */
+	static function changeDirectory(relative:String):String {
+		if (~/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.match(relative)) {
+			return "cd " + relative;
+		}
+		if (NodeGlobals.process().platform == "win32") {
+			return "Set-Location -LiteralPath '" + StringTools.replace(relative, "'", "''") + "'";
+		}
+		final path = StringTools.startsWith(relative, "-") ? "./" + relative : relative;
+		return "cd " + haxe.SysTools.quoteUnixArg(path);
 	}
 
 	static function nextSteps(plan:ScaffoldPlan):Array<String> {
@@ -79,11 +91,6 @@ class ScaffoldCommands {
 					"The plugin" + start
 				];
 			case Theme: ["  wphx build    writes the theme and its ZIP, " + zip, "", "The theme" + start];
-			case Site: [
-					"  wphx check    checks the Haxe",
-					"",
-					"A site project does not build anything for WordPress yet. For a plugin or a theme, use `wphx new plugin` or `wphx new theme`."
-				];
 		};
 	}
 }

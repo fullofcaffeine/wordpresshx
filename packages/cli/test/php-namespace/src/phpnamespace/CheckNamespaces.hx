@@ -16,8 +16,8 @@ import wordpresshx.plan.PhpTargetRules;
 	(PHP 8.0) and `readonly` (PHP 8.1) are keywords that PHP 7.4 and 8.4
 	accept in a namespace, but reflaxe.php refuses them, so they are
 	treated as reserved. A slug word that is reserved gets `_` after it,
-	as `Class_` in the PHP-Parser library. Every other slug keeps the
-	namespace it had before that rule. The check that `validNamespace`
+	as `Class_` in the PHP-Parser library. The WordPress coding standard
+	requires a capital P in a WordPress namespace segment. The check that `validNamespace`
 	accepts each derived namespace is an invariant of the code, not an
 	oracle of PHP.
 
@@ -28,7 +28,10 @@ import wordpresshx.plan.PhpTargetRules;
 **/
 final class CheckNamespaces {
 	static final DEFAULTS:Array<{slug:String, namespace:String}> = [
-		// Slugs whose namespace PHP accepts keep it.
+		// The WordPress PHP standard checks the spelling of namespace parts as well as public text.
+		{slug: "wordpress-hx-demo", namespace: "WordPress\\Hx\\Demo"},
+		{slug: "my-wordpress", namespace: "My\\WordPress"},
+		{slug: "wordpresshx-demo", namespace: "Wordpresshx\\Demo"},
 		{slug: "recipe-cards", namespace: "Recipe\\Cards"},
 		{slug: "hook-tracer", namespace: "Hook\\Tracer"},
 		{slug: "quiet-press", namespace: "Quiet\\Press"},
@@ -78,6 +81,8 @@ final class CheckNamespaces {
 		whose slug ends with `theme`, in any letter case (wordpresshx-fg9p).
 	**/
 	static final THEME_DEFAULTS:Array<{slug:String, namespace:String}> = [
+		{slug: "wordpress-hx-demo", namespace: "WordPress\\Hx\\Demo_Theme"},
+		{slug: "my-wordpress", namespace: "My\\WordPress_Theme"},
 		{slug: "quiet-press", namespace: "Quiet\\Press_Theme"},
 		{slug: "acme", namespace: "Acme_Theme"},
 		{slug: "quiet-theme", namespace: "Quiet\\Theme_Theme"},

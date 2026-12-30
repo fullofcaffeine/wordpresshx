@@ -185,11 +185,12 @@ Site.hx + module declarations + HXX
           unmodified WordPress runtime
 ```
 
-The intended commands are:
+Start with a plugin or a theme. The complete site starter is deferred until
+it can package a working site.
 
 ```text
-wphx new site acme --profile wp70-release
 wphx new plugin acme-plugin --profile wp70-release
+cd acme-plugin
 wphx dev
 wphx check
 wphx test

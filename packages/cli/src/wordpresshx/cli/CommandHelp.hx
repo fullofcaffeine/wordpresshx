@@ -56,14 +56,9 @@ class CommandHelp {
 						{use: "new plugin <name>", text: "Make a folder with a new plugin"},
 						{use: "new theme <name>", text: "Make a folder with a new classic theme"}
 					],
-					uses: [
-						"new plugin <name> [options]",
-						"new theme <name> [options]",
-						"new site <name> [options]"
-					],
+					uses: ["new plugin <name> [options]", "new theme <name> [options]"],
 					about: [
-						"Makes a folder <name> with a project that already builds. A name has lowercase words with hyphens, such as recipe-cards.",
-						"A site project does not build anything for WordPress yet."
+						"Makes a folder <name> with a project that already builds. A name has lowercase words with hyphens, such as recipe-cards."
 					],
 					options: [
 						{
@@ -76,11 +71,14 @@ class CommandHelp {
 				},
 				{
 					name: "init",
-					overview: [],
-					uses: ["init [name] [options]"],
+					overview: [
+						{use: "init plugin [name]", text: "Start a plugin in this folder"},
+						{use: "init theme [name]", text: "Start a classic theme in this folder"}
+					],
+					uses: ["init plugin [name] [options]", "init theme [name] [options]"],
 					about: [
-						"Adds the files of a site project to the folder that you are in. A site project does not build anything for WordPress yet:",
-						"for a plugin or a theme, use `wphx new`."
+						"Uses the folder name unless you give a name such as recipe-cards. Use --dry-run to preview the files.",
+						"Keeps existing VS Code settings and updates only the managed block in an existing .gitignore. Other file conflicts stop the command."
 					],
 					options: [
 						{

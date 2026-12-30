@@ -233,7 +233,7 @@ final class PhpTargetRules {
 		`Echo_\Press`.
 	**/
 	public static function defaultNamespace(slug:String):String {
-		return namespaceOf(slug.split("-"));
+		return namespaceOf(PluginPlanRules.titleWords(slug));
 	}
 
 	/**
@@ -246,7 +246,9 @@ final class PhpTargetRules {
 		`quiet-press-theme` would get `Quiet\Press\Theme`.
 	**/
 	public static function defaultThemeNamespace(slug:String):String {
-		return namespaceOf((slug + "_Theme").split("-"));
+		final words = PluginPlanRules.titleWords(slug);
+		words[words.length - 1] += "_Theme";
+		return namespaceOf(words);
 	}
 
 	/**

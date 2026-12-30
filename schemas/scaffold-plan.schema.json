@@ -22,15 +22,14 @@
     },
     "operation": {
       "enum": [
-        "new-site",
         "new-plugin",
         "new-theme",
-        "init-site"
+        "init-plugin",
+        "init-theme"
       ]
     },
     "kind": {
       "enum": [
-        "site",
         "plugin",
         "theme"
       ]
@@ -72,45 +71,10 @@
       "if": {
         "properties": {
           "operation": {
-            "const": "new-site"
-          }
-        },
-        "required": [
-          "operation"
-        ]
-      },
-      "then": {
-        "properties": {
-          "kind": {
-            "const": "site"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "operation": {
-            "const": "init-site"
-          }
-        },
-        "required": [
-          "operation"
-        ]
-      },
-      "then": {
-        "properties": {
-          "kind": {
-            "const": "site"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "operation": {
-            "const": "new-plugin"
+            "enum": [
+              "new-plugin",
+              "init-plugin"
+            ]
           }
         },
         "required": [
@@ -129,7 +93,10 @@
       "if": {
         "properties": {
           "operation": {
-            "const": "new-theme"
+            "enum": [
+              "new-theme",
+              "init-theme"
+            ]
           }
         },
         "required": [
@@ -188,7 +155,9 @@
           ]
         },
         "mode": {
-          "const": 420
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 511
         },
         "sha256": {
           "$ref": "#/$defs/sha256"
@@ -223,6 +192,11 @@
               "required": [
                 "beforeSha256"
               ]
+            },
+            "properties": {
+              "mode": {
+                "const": 420
+              }
             }
           }
         }

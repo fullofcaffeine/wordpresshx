@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check what wphx says about its own commands: the help, a mistyped command line, the output of `wphx new`, and `wphx lock`.
+"""Check what wphx says about its own commands: the help, a mistyped command line, the output of `wphx new` and `wphx init`, and `wphx lock`.
 
 Run it after `npm --prefix packages/cli run build`:
 
@@ -16,17 +16,17 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent
 COMMANDS = ("setup", "new", "init", "dev", "check", "test", "build", "doctor", "trace", "lock", "inspect", "clean", "generated-output")
 # A complete command line for each command, so that an error is about the option under test and nothing else.
-WHOLE = {"new": ["plugin", "shop"], "trace": ["error.txt"], "generated-output": ["enable", "--root", "wordpress"]}
-# Parts of a page that are not in `wphx --help`: `init` only makes a site project, which builds nothing yet.
-NOT_LISTED = {"init"}
+WHOLE = {"init": ["plugin"], "new": ["plugin", "shop"], "trace": ["error.txt"], "generated-output": ["enable", "--root", "wordpress"]}
 
 
 class Wphx:
@@ -52,7 +52,7 @@ def check_help(wphx: Wphx) -> None:
     assert overview == wphx.run("help") == wphx.run("-h")
     assert wphx.run("--version").strip() == json.loads((PACKAGE / "package.json").read_text())["version"]
     listed = set(re.findall(r"^  ([a-z-]+)", overview, re.MULTILINE))
-    assert listed == set(COMMANDS) - NOT_LISTED, listed
+    assert listed == set(COMMANDS), listed
     for command in COMMANDS:
         page = wphx.run(command, "--help")
         assert page.startswith(f"Usage: wphx {command}"), page
@@ -103,6 +103,93 @@ def check_new(wphx: Wphx) -> None:
                 assert path in ("build/", "dist/") or (root / path).exists(), f"{project}/README.md names {path}, which is not there"
 
 
+def check_init(wphx: Wphx) -> None:
+    """A kind is required. Each existing folder gets the selected WordPress entry point in place."""
+    for kind, name in (("plugin", "local-shop"), ("theme", "local-press")):
+        root = wphx.folder / (name if kind == "plugin" else "My Press")
+        root.mkdir()
+        arguments = ["init", kind] if kind == "plugin" else ["init", kind, name]
+        plan = json.loads(wphx.run(*arguments, "--dry-run", "--json", folder=root))
+        assert (plan["operation"], plan["kind"], plan["projectId"]) == (f"init-{kind}", kind, name), plan
+        assert not list(root.iterdir())
+        made = wphx.run(*arguments, folder=root)
+        assert f"Made the {kind} project {name} in this folder" in made and f"dist/{name}.zip" in made, made
+        entry = root / "src" / name.replace("-", "/") / "Site.hx"
+        assert f"WordPress.{kind}(" in entry.read_text() and (root / "AGENTS.md").is_file()
+    selected = wphx.folder / "Reader's Press"
+    selected.mkdir()
+    made = wphx.run("init", "theme", "reader-press", "--project", selected.name)
+    if os.name == "nt":
+        assert "  Set-Location -LiteralPath 'Reader''s Press'" in made, made
+    else:
+        enter = next(line for line in made.splitlines() if line.startswith("  cd "))
+        assert shlex.split(enter) == ["cd", selected.name], made
+    empty = wphx.folder / "unused"
+    empty.mkdir()
+    for args in (["init"], ["init", "old-name"], ["init", "theme", "one", "two"], ["init", "site"], ["new", "site", "my-site"]):
+        error = wphx.run(*args, folder=empty, status=2)
+        assert "plugin" in error and "theme" in error, error
+        assert not list(empty.iterdir()), args
+
+
+def check_init_boundaries(wphx: Wphx) -> None:
+    """Do not prune pre-existing editor files, even when the development tools are installed."""
+    for kind in ("plugin", "theme"):
+        folder = wphx.folder / f"owned-{kind}"
+        note = folder / ".wphx/runtime/ide/api/notes.txt"
+        note.parent.mkdir(parents=True)
+        note.write_bytes(b"mine\n")
+        before = set(folder.rglob("*"))
+        for options in (["--dry-run"], []):
+            error = wphx.run("init", kind, *options, folder=folder, status=2)
+            assert ".wphx/runtime/ide" in error, error
+            assert set(folder.rglob("*")) == before and note.read_bytes() == b"mine\n"
+
+
+def check_sdk_prefix(wphx: Wphx) -> None:
+    """Keep the WordPress slug while avoiding the package trees protected by the SDK."""
+    for kind, slug, package in (
+        ("plugin", "wordpresshx-demo", "wordpresshx_site/demo"),
+        ("theme", "wordpresshx-blog", "wordpresshx_site/blog"),
+        ("theme", "haxe-blog", "haxe_site/blog"),
+        ("theme", "wordpress-hx-demo", "wordpress_site/hx/demo"),
+    ):
+        inferred = slug in ("wordpresshx-demo", "haxe-blog")
+        folder = wphx.folder / (slug if inferred else f"explicit-{slug}")
+        settings = folder / ".vscode/settings.json"
+        settings.parent.mkdir(parents=True)
+        original = b'{"editor.tabSize": 4}\n'
+        settings.write_bytes(original)
+        name = [] if inferred else [slug]
+        wphx.run("init", kind, *name, folder=folder)
+        assert (folder / "src" / package / "Site.hx").is_file()
+        assert settings.read_bytes() == original
+        readme = (folder / "README.md").read_text()
+        block = re.search(r"```json\n(.*?)\n```", readme, re.DOTALL)
+        assert block, readme
+        example = json.loads(block.group(1))
+        configurations = example["haxe.configurations"]
+        assert configurations[-1]["files"] == ["**/*.hx"]
+        lanes = ["editor", "markup"] if kind == "plugin" else ["markup"]
+        assert [item["files"] for item in configurations[:-1]] == [[f"src/{package}/{lane}/**/*.hx"] for lane in lanes]
+        wphx.run("build", folder=folder)
+        assert settings.read_bytes() == original
+        for item in configurations:
+            assert (folder / item["args"][0]).is_file()
+        with zipfile.ZipFile(folder / "dist" / f"{slug}.zip") as archive:
+            filename = f"{slug}.php" if kind == "plugin" else "style.css"
+            entry = archive.read(f"{slug}/{filename}")
+            assert entry, archive.namelist()
+            if slug == "wordpress-hx-demo":
+                assert readme.startswith("# WordPress Hx Demo\n")
+                assert b"Theme Name: WordPress Hx Demo" in entry
+                assert b"Text Domain: wordpress-hx-demo" in entry
+
+    for slug, entry in (("wordpress-hxx", "wordpress.hxx.Site"), ("haxelib-blog", "haxelib.blog.Site")):
+        plan = json.loads(wphx.run("init", "theme", slug, "--dry-run", "--json"))
+        assert plan["entryPoint"] == entry, plan
+
+
 def check_names(wphx: Wphx) -> None:
     """The name of a new project is taken, or is no name, or a file is in the way: the message names it, and nothing changes."""
     taken = wphx.run("new", "plugin", "quiet-shop", status=2)
@@ -110,10 +197,10 @@ def check_names(wphx: Wphx) -> None:
     assert "this cannot be the name of a project: Quiet_Shop" in wphx.run("new", "plugin", "Quiet_Shop", status=2)
     folder = wphx.folder / "My Shop"
     folder.mkdir()
-    unnamed = wphx.run("init", folder=folder, status=2)
-    assert "this folder's name cannot be the name of a project: My Shop" in unnamed and "Give the project a name: `wphx init recipe-cards`." in unnamed, unnamed
+    unnamed = wphx.run("init", "plugin", folder=folder, status=2)
+    assert "this folder's name cannot be the name of a project: My Shop" in unnamed and "Give the project a name: `wphx init plugin recipe-cards`." in unnamed, unnamed
     (folder / "README.md").write_text("mine\n")
-    in_the_way = wphx.run("init", "my-shop", folder=folder, status=2)
+    in_the_way = wphx.run("init", "theme", "my-shop", folder=folder, status=2)
     assert "there is already a file README.md, which `wphx init` would write" in in_the_way and "fix: Move the file, or use another folder" in in_the_way, in_the_way
     assert [(path.name, path.read_text()) for path in folder.iterdir()] == [("README.md", "mine\n")]
 
@@ -230,13 +317,16 @@ def main() -> int:
         check_help(wphx)
         check_mistakes(wphx)
         check_new(wphx)
+        check_init(wphx)
+        check_init_boundaries(wphx)
+        check_sdk_prefix(wphx)
         check_names(wphx)
         check_reference(wphx)
         check_windows(wphx)
         check_closed_output(wphx)
         check_configuration_error(wphx)
         check_lock(wphx)
-    print("the help, the errors about a command line, the output of wphx new and wphx lock are right")
+    print("the help, the errors about a command line, the output of wphx new, wphx init and wphx lock are right")
     return 0
 
 

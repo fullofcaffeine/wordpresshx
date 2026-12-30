@@ -318,6 +318,49 @@ published generation](#how-the-site-gets-each-published-generation)). A
 WordPress that you point at `build/wordpress/<slug>/` yourself has no such
 protection.
 
+## Start in an existing folder
+
+Use `wphx init plugin` or `wphx init theme` in the folder where the project
+belongs. For example, in an existing `recipe-cards` directory, preview the
+files and then create and build the plugin.
+
+```sh
+wphx init plugin --dry-run
+wphx init plugin
+wphx build
+```
+
+The ZIP is `dist/recipe-cards.zip`. To choose a name different from the
+folder, give it after the kind. For example, `wphx init theme quiet-press`
+creates a classic theme here and `wphx build` writes `dist/quiet-press.zip`.
+Use `--project <folder>` to select an existing folder from elsewhere.
+Use `wphx new plugin <name>` or `wphx new theme <name>` to make a new folder.
+
+A collision with a file such as `README.md` or `package.json` stops the
+command before it writes. An existing `.wphx/runtime/ide` also stops both
+the preview and initialization because the editor updates that directory
+automatically. The command keeps your VS Code settings. In an existing
+`.gitignore`, it keeps the file permissions and replaces only the lines between one pair
+of these markers.
+Add the pair on separate lines with LF endings before you preview the change.
+
+```text
+# BEGIN wordpress-hx managed ignores
+# END wordpress-hx managed ignores
+```
+
+The CLI avoids package names owned by Haxe and the SDK, including `haxe`,
+`wordpress.hx` and `wordpresshx`. For a name such as
+`wordpresshx-demo`, the entry point is `wordpresshx_site.demo.Site` and the
+ZIP still uses `wordpresshx-demo`. If your folder already has VS Code settings,
+the generated README shows which Haxe settings to merge into them.
+
+Older versions let `wphx init [name]` and `wphx new site <name>` create a
+site project whose ZIP held nothing to install. Existing projects still load.
+If an old command used `plugin` or `theme` as the project name, that word
+now chooses the kind. To name a plugin `plugin`, use `wphx init plugin plugin`.
+Choose a plugin or theme explicitly until a complete site can be built.
+
 ## Project commands
 
 Run commands from a directory at or below a generated `wordpress-hx.json`, or
@@ -1566,7 +1609,7 @@ checked by hand on 2026-12-09, with scratch projects; no test covers them.
 
 ### Instructions for coding agents: `AGENTS.md`
 
-`wphx new plugin` and `wphx new theme` write an `AGENTS.md` into the project,
+`wphx new` and `wphx init` write an `AGENTS.md` into the project,
 which many coding agents read when they start. It is for an agent, or a
 person, who knows PHP and TypeScript but little Haxe, and it replaces this
 README for ordinary work. An agent reads the file in every session, so a
@@ -1589,8 +1632,7 @@ Together, the texts hold:
 - what WordPressHx cannot do yet, so that the agent stops instead of
   inventing an API.
 
-A theme's file has the theme API only. `wphx new site` and `wphx init` write
-none, because a site has no API to teach yet.
+A theme's file has the theme API only.
 
 You own `AGENTS.md`. Add your project's rules to it; no `wphx` command changes
 it, so a later wphx does not update it either. The pages belong to wphx:

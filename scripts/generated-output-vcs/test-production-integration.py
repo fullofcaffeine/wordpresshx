@@ -576,7 +576,7 @@ def nested_root_gate(runtime: Runtime, parent: Path) -> None:
     scaffold_parent = parent / "nested-parent"
     scaffold_parent.mkdir()
     runtime.document(
-        ["new", "site", "nested-output", "--project", str(scaffold_parent)],
+        ["new", "plugin", "nested-output", "--project", str(scaffold_parent)],
         cwd=parent,
     )
     project = scaffold_parent / "nested-output"
@@ -673,6 +673,7 @@ def run_gate(runtime_root: Path) -> dict[str, object]:
         project = parent / "git-deploy"
         initialize(project)
 
+        (project / ".gitignore").chmod(0o600)
         ignore_before = (project / ".gitignore").read_text()
         assert "/build/*\n" in ignore_before
         assert BEGIN not in ignore_before and END not in ignore_before
@@ -733,6 +734,7 @@ def run_gate(runtime_root: Path) -> dict[str, object]:
             cwd=project,
         )
         validate_result(enabled, "enable", "enabled")
+        assert stat.S_IMODE((project / ".gitignore").stat().st_mode) == 0o600
         assert enabled["checkoutUnchanged"] is False
         policy = validate_policy(project)
         workflow_path = validate_workflow(project, policy, ".")

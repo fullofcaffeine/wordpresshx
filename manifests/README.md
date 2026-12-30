@@ -148,8 +148,8 @@ What each record covers:
   last-good, reload-order, and shutdown semantics. The separate
   `project-cli-implementation.json` records SDK-043's real bounded Haxe/Genes
   command, exact input resolver, read-only modes, and ownership publication.
-- `scaffold-implementation.json` records SDK-045.1's Haxe-first `wphx new site`
-  and `wphx init` foundation: one-slug derivation, exact typed dry-runs,
+- `scaffold-implementation.json` records the original SDK-045.1 site starter.
+  The current plugin and theme commands use its slug derivation, typed dry runs,
   same-filesystem staging, collision/link refusal, marker-bounded hand-owned
   edits, and exact rollback. Native site/plugin/block producers and public
   package installation remain explicit non-claims.

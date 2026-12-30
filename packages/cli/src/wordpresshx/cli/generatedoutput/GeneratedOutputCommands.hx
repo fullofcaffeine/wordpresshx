@@ -51,6 +51,7 @@ class GeneratedOutputCommands {
 		}
 
 		final beforeIgnore = readText(project.context.bootstrap.root, ".gitignore");
+		final ignoreMode = Fs.lstatSync(Path.join(project.context.bootstrap.root, ".gitignore")).mode;
 		final afterIgnore = GeneratedOutputIgnore.enable(beforeIgnore, roots);
 		if (request.dryRun) {
 			final proof = buildPlanInClone(git, roots);
@@ -65,7 +66,7 @@ class GeneratedOutputCommands {
 		final tree = GeneratedOutputTree.scan(project.context.bootstrap.root, roots);
 		final files = [
 			new ScaffoldFile(git.projectRepositoryPath(GeneratedOutputPolicy.PATH), policy.document(), CliOwned, Create),
-			new ScaffoldFile(git.projectRepositoryPath(".gitignore"), afterIgnore, Authored, UpdateMarker(Content.digest(beforeIgnore))),
+			new ScaffoldFile(git.projectRepositoryPath(".gitignore"), afterIgnore, Authored, UpdateMarker(Content.digest(beforeIgnore), ignoreMode)),
 			new ScaffoldFile(workflow.path, workflow.content, CliOwned, Create)
 		];
 		ScaffoldPublisher.publishFiles(git.repositoryRoot, files);

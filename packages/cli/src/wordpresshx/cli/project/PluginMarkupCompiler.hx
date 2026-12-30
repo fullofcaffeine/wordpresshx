@@ -104,6 +104,16 @@ class PluginMarkupCompiler {
 		"python"
 	];
 
+	/** Keep generated projects outside the same package trees that the markup compiler protects. */
+	public static function reservesPackage(packagePath:String):Bool {
+		for (reserved in RESERVED_PACKAGES) {
+			if (packagePath == reserved || StringTools.startsWith(packagePath, reserved + "/")) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/**
 		The top-level modules of the Haxe 4.3.7 standard library, in lower case:
 		a case-insensitive file system resolves any spelling of the file name.

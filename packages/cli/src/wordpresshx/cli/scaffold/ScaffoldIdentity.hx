@@ -1,6 +1,8 @@
 package wordpresshx.cli.scaffold;
 
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.project.PluginMacroRuntime;
+import wordpresshx.cli.project.PluginMarkupCompiler;
 
 class ScaffoldIdentity {
 	/** The one WordPress version that this wphx knows: WordPress 7.0. */
@@ -66,9 +68,12 @@ class ScaffoldIdentity {
 	}
 
 	/** The name of a project that `wphx init` sets up without a name: that of its folder. */
-	public static function folderProjectId(folder:String):String {
+	public static function folderProjectId(folder:String, kind:ScaffoldRequest.ScaffoldKind):String {
 		return isProjectId(folder) ? folder : throw new CliFailure("WPHX3003", "this folder's name cannot be the name of a project: " + folder, 2,
-			"scaffold-plan", null, ["Give the project a name: `wphx init recipe-cards`.", NAME_RULE]);
+			"scaffold-plan", null, [
+				"Give the project a name: " + (kind == Plugin ? "`wphx init plugin recipe-cards`." : "`wphx init theme quiet-press`."),
+				NAME_RULE
+			]);
 	}
 
 	static function isProjectId(value:String):Bool {
@@ -77,7 +82,7 @@ class ScaffoldIdentity {
 
 	public static function profile(value:String):String {
 		if (value != PROFILE) {
-			throw new CliFailure("WPHX3004", "site scaffolding currently supports only the exact wp70-release profile", 2, "scaffold-plan", null, [
+			throw new CliFailure("WPHX3004", "scaffolding currently supports only the exact wp70-release profile", 2, "scaffold-plan", null, [
 				"Use --profile wp70-release; other profiles need their own complete consumer evidence."
 			]);
 		}
@@ -85,18 +90,16 @@ class ScaffoldIdentity {
 	}
 
 	public static function packageName(projectId:String):String {
-		return [for (segment in projectId.split("-")) packageSegment(segment)].join(".");
+		final parts = [for (segment in projectId.split("-")) packageSegment(segment)];
+		// Escape only a reserved prefix. Keep the slug and the public WordPress names unchanged.
+		if (parts[0] == PluginMacroRuntime.API_PACKAGE || PluginMarkupCompiler.reservesPackage(parts.join("/"))) {
+			parts[0] += "_site";
+		}
+		return parts.join(".");
 	}
 
 	public static function entryPoint(projectId:String):String {
 		return packageName(projectId) + ".Site";
-	}
-
-	public static function displayName(projectId:String):String {
-		return [
-			for (segment in projectId.split("-"))
-				segment.charAt(0).toUpperCase() + segment.substr(1)
-		].join(" ");
 	}
 
 	static function packageSegment(value:String):String {

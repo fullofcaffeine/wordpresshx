@@ -59,11 +59,10 @@ semantic-plan authority. The lock binds exact profile, SDK/CLI, compiler,
 runtime, package-manager, build-tool, manifest, and lockfile identities.
 
 [`scaffold-plan.schema.json`](scaffold-plan.schema.json) is the SDK-045 typed
-mutation preview for `wphx new site` and `wphx init`. It enumerates every exact
-path, action, ownership class, mode, content digest, and byte size before any
-publication. The plan deliberately records unavailable native target producers
-and public package installation rather than turning a bootstrap scaffold into a
-deployable-site support claim.
+mutation preview for `wphx new` and `wphx init`. Both accept a plugin or a
+classic theme. The operation combines the command and kind, for example
+`init-theme`. The plan lists paths, actions, ownership, modes, content digests
+and byte sizes before any files change.
 
 [`generated-output-vcs-project.schema.json`](generated-output-vcs-project.schema.json)
 closes the optional per-output-root Git deployment policy. It fixes Haxe and
