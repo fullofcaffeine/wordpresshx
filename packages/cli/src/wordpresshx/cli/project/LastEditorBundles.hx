@@ -13,10 +13,15 @@ import wordpresshx.cli.project.ProjectPackages.PackageEntry;
 
 /** What one `@wordpress/scripts` build wrote: the script, its source map, which leads to the TSX files, its dependency file, and the report on its npm packages. */
 typedef EditorBundle = {
+	final chunks:Map<String, EditorChunk>;
+	final packages:Array<PackageEntry>;
+}
+
+/** A script and the two files emitted with it, cached together with the rest of the same build. */
+typedef EditorChunk = {
 	final script:String;
 	final map:String;
 	final asset:String;
-	final packages:Array<PackageEntry>;
 }
 
 /**

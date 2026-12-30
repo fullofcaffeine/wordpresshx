@@ -102,7 +102,7 @@ class PluginProjectBuild {
 			final built = PluginEditorBuild.bundle(context, editor);
 			final bundled = (editor.blockScript ? [PluginEditorBuild.EDITOR_SCRIPT] : [])
 				.concat(editor.extensionsScript ? [PluginEditorBuild.EXTENSIONS_SCRIPT] : [])
-				.concat(editor.viewScript ? [PluginEditorBuild.VIEW_SCRIPT] : [])
+				.concat([for (view in editor.views) view.script])
 				.filter(script -> built.reused.indexOf(script) < 0);
 			final outcomes:Array<String> = [];
 			if (bundled.length > 0) {

@@ -22,13 +22,13 @@ set -euo pipefail
 # request of the editor checks. The dynamic block's render function also gets
 # its block context (given, missing, mistyped, and inside a Query Loop) and
 # its inner blocks' markup, compared with a hand-written render.php; its
-# stylesheet and the plugin's view script are registered under their own
-# handles and load on the public page that shows it; and the editor shows its
+# stylesheet and each block's view entry load only on pages displaying the
+# block, with the shared runtime loaded once; and the editor shows its
 # server markup and follows an attribute changed there.
 #
 # usage: test-plugin-blocks-wordpress.sh <dependencies-json>
 #          (<generated-plugin-dir> <slug> <block-name> <version>)...
-#          [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json> <view-version>]
+#          [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json> <view-versions-json>]
 
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 compose_file="${repository_root}/docker/wordpress/compose.yml"
@@ -37,14 +37,14 @@ node_modules="${repository_root}/packages/gutenberg/build-tooling/node_modules"
 expected_dependencies="${1:-}"
 project_name="wordpresshx-plugin-blocks-$$"
 shift || true
-usage="usage: $0 <dependencies-json> (<generated-plugin-dir> <slug> <block-name> <version>)... [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json> <view-version>]"
+usage="usage: $0 <dependencies-json> (<generated-plugin-dir> <slug> <block-name> <version>)... [--dynamic <generated-plugin-dir> <slug> <block-name> <version> <dependencies-json> <view-versions-json>]"
 plugin_dirs=()
 slugs=()
 block_names=()
 versions=()
 dynamic_index=""
 dynamic_dependencies="null"
-dynamic_view_version=""
+dynamic_view_versions=""
 check_plugin() {
   local plugin_dir="$1" slug="$2" block_name="$3" version="$4"
   if [[ ! -d "${plugin_dir}" ]] || [[ -L "${plugin_dir}" ]] || [[ ! -f "${plugin_dir}/${slug}.php" ]]; then
@@ -62,14 +62,14 @@ check_plugin() {
 }
 while (( $# > 0 )); do
   if [[ "$1" == "--dynamic" ]]; then
-    if (( $# != 7 )) || [[ -n "${dynamic_index}" ]] || (( ${#plugin_dirs[@]} == 0 )) || [[ ! "$7" =~ ^[0-9a-f]{20}$ ]]; then
+    if (( $# != 7 )) || [[ -n "${dynamic_index}" ]] || (( ${#plugin_dirs[@]} == 0 )); then
       echo "${usage}" >&2
       exit 2
     fi
     dynamic_index="${#plugin_dirs[@]}"
     check_plugin "$2" "$3" "$4" "$5"
     dynamic_dependencies="$6"
-    dynamic_view_version="$7"
+    dynamic_view_versions="$7"
     shift 7
     continue
   fi
@@ -200,13 +200,13 @@ if [[ -z "${dynamic_index}" ]]; then
 fi
 
 python3 - "${expected_dependencies}" "${install_json}" "${records}" "${tooling_root}/editor-evidence.json" \
-  "${dynamic_dependencies}" "${tooling_root}/dynamic-editor-evidence.json" "${dynamic_view_version}" <<'PY'
+  "${dynamic_dependencies}" "${tooling_root}/dynamic-editor-evidence.json" "${dynamic_view_versions}" <<'PY'
 import json
 import re
 import sys
 from html.parser import HTMLParser
 
-dependencies_source, install_source, records_path, editor_path, dynamic_dependencies_source, dynamic_editor_path, view_version = sys.argv[1:]
+dependencies_source, install_source, records_path, editor_path, dynamic_dependencies_source, dynamic_editor_path, view_versions_source = sys.argv[1:]
 
 
 class RootTag(HTMLParser):
@@ -282,30 +282,34 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     }
     if document.get("pluginBlocks") != expected_plugin_blocks:
         raise SystemExit(f"WordPress registered other blocks for {slug}: {document.get('pluginBlocks')!r}")
-    # block.json's style and viewScript, each under its own handle: WordPress names the stylesheet
-    # after the block and the field (generate_block_asset_handle), and the view script after the
-    # handle its view.asset.php names, which every block with a viewScript shares. The note has neither.
+    # The two blocks share only the runtime. Each declares its own entry after it.
+    versions_by_view = json.loads(view_versions_source)
+    if set(versions_by_view) != {"shared", "block-card", "block-note"} or not all(
+        re.fullmatch("[0-9a-f]{20}", value) for value in versions_by_view.values()
+    ):
+        raise SystemExit(f"Invalid view script versions: {versions_by_view!r}")
     style_handle = f"{slug}-card-style"
-    view_handle = f"wphx-{slug}-view"
+    handles = {part: f"wphx-{slug}-view--{part}" for part in versions_by_view}
     expected_assets = {
-        block_name: {"styleHandles": [style_handle], "viewScriptHandles": [view_handle]},
-        f"{slug}/note": {"styleHandles": [], "viewScriptHandles": []},
+        block_name: {"styleHandles": [style_handle], "viewScriptHandles": [handles["shared"], handles["block-card"]]},
+        f"{slug}/note": {"styleHandles": [], "viewScriptHandles": [handles["shared"], handles["block-note"]]},
     }
     if document.get("assets") != expected_assets:
         raise SystemExit(f"WordPress registered other front-end assets for {slug}: {document.get('assets')!r}")
-    # The stylesheet has no version (block.json has none and SCRIPT_DEBUG is off); the view script
-    # has its asset file's version and no dependencies, and WordPress defers a block's view script.
+    # The stylesheet has no version. WordPress defers each of the three scripts
+    # and takes its version and dependencies from the adjacent asset file.
     expected_registrations = {
         "styles": {
             style_handle: {"deps": [], "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/blocks/card/style.css", "ver": False}
         },
         "scripts": {
-            view_handle: {
+            handles[part]: {
                 "deps": [],
-                "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/view/view.js",
+                "src": f"http://wordpress-mariadb/wp-content/plugins/{slug}/view/{part}.js",
                 "strategy": "defer",
-                "ver": view_version,
+                "ver": version_of_part,
             }
+            for part, version_of_part in versions_by_view.items()
         },
     }
     if document.get("assetRegistrations") != expected_registrations:
@@ -451,7 +455,7 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         "renderCallback": "PrivateBridge::renderCard",
         "renders": sorted(expected_renders) + ["hostileSupports", "queryLoop", "supports"],
         "wrapper": {"oracleCases": 7, "styledClasses": classes, "anchorId": anchor, "hostileRoot": breakout},
-        "assets": {"style": style_handle, "viewScript": view_handle},
+        "assets": {"style": style_handle, "viewScripts": handles},
     }
 
 

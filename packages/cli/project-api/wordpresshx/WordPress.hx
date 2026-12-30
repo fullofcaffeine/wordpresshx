@@ -447,7 +447,7 @@ final class Blocks {
 		  its path from the project root, such as `"assets/card.css"`, which
 		  WordPress loads in the editor and on the front end;
 		- `viewScript`: a public static `() -> Void` function of the editor
-		  package, which the plugin's view script runs on the front end.
+		  package, which runs on a public page displaying this block.
 
 		The other fields are the block's `block.json` metadata.
 
@@ -2583,7 +2583,7 @@ final class WordPress {
 		}
 		final registrations = isExtensionsCompile() ? editorEntries : editorBlocks;
 		// The editor configuration has no plan, and gives the block script's compile also to a plugin without blocks.
-		if (registrations.length == 0 && !Context.defined(IDE_DEFINE)) {
+		if ((isViewCompile() ? viewPlan.length : registrations.length) == 0 && !Context.defined(IDE_DEFINE)) {
 			PluginErrors.PlanDiffers.fail("The plugin plan lists "
 				+ (isExtensionsCompile() ? "editor entries" : isViewCompile() ? "view scripts" : "blocks")
 				+ ", but `WordPress.plugin` in `"
@@ -3125,8 +3125,8 @@ final class WordPress {
 	/** A block's stylesheet in the plugin, beside its `block.json`. */
 	static inline final BLOCK_STYLE = "style.css";
 
-	/** The plugin's view script, from the plugin root, which the `block.json` of every block with a `viewScript` names. */
-	static inline final VIEW_SCRIPT = "view/view.js";
+	/** The editor and front-end compiles both use the checked server plan's decision. */
+	static inline final SPLIT_VIEWS = "wordpress-hx-split-views";
 
 	/** A block declaration to show in a fix. */
 	static inline final BLOCK_EXAMPLE = "Blocks.staticBlock(Note, {title: \"Note\", category: Text, edit: NoteViews.edit, save: NoteViews.save})";
@@ -3306,7 +3306,12 @@ final class WordPress {
 		var render:Null<PluginRenderCall> = null;
 		if (isViewCompile()) {
 			if (viewExpr != null) {
-				editorBlocks.push(Context.storeTypedExpr(Context.typeExpr(macro @:pos(viewExpr.pos) ($viewExpr : () -> Void)())));
+				final call = Context.storeTypedExpr(Context.typeExpr(macro @:pos(viewExpr.pos) ($viewExpr : () -> Void)()));
+				if (Context.defined(SPLIT_VIEWS)) {
+					viewEntry(call, viewPlan.length, viewExpr.pos);
+				} else {
+					editorBlocks.push(call);
+				}
 				viewPlan.push(name + " " + viewScript);
 			}
 		} else if (isEditorCompile()) {
@@ -3353,10 +3358,27 @@ final class WordPress {
 	}
 
 	/**
-		Whether this editor compile builds the plugin's view script
-		(`-D wordpress-hx-block-views`): it calls the `viewScript` function of
-		each block that has one, in declaration order, and registers no block.
+		One module per block lets webpack follow just that block's imports.
+		The CLI checks and bundles each generated module as an entry. Its
+		initializer runs once even when the page has several instances of its
+		block. Keep it since the combined main no longer calls these functions.
 	**/
+	static function viewEntry(call:Expr, index:Int, position:Position):Void {
+		final name = "BlockView" + index;
+		final entry = macro class BlockView {
+			static function __init__():Void {
+				$call;
+			}
+		};
+		entry.meta = [{name: ":keep", pos: position}];
+		entry.pack = ["wordpresshx"];
+		entry.name = name;
+		entry.pos = position;
+		Context.defineType(entry);
+		Context.getType("wordpresshx." + name);
+	}
+
+	/** The front-end compile types only the blocks' view scripts. */
 	static function isViewCompile():Bool {
 		return Context.defined("wordpress-hx-block-views");
 	}
@@ -4383,8 +4405,7 @@ final class WordPress {
 		What the server reads is replaced with the `block.json` fields that
 		name it for WordPress: `context` with `usesContext`, the names of the
 		context class's fields; `style` with the block's own `style.css`; and
-		`viewScript` with the plugin's view script, which every block with one
-		shares (`view/view.js`, beside the block script `editor/editor.js`).
+		`viewScript` with the block's view entry and any shared runtime.
 	**/
 	static function editorRegistration(isDynamic:Bool, name:String, attributesExpr:Expr, nameExpr:Null<Expr>, fields:Map<String, Expr>, optionsExpr:Expr,
 			context:Null<PluginBlockContext>):Expr {
@@ -4435,7 +4456,13 @@ final class WordPress {
 				case "style":
 					options.push({field: "style", expr: macro @:pos(entry.expr.pos) $v{"file:./" + BLOCK_STYLE}});
 				case "viewScript":
-					options.push({field: "viewScript", expr: macro @:pos(entry.expr.pos) $v{"file:../../" + VIEW_SCRIPT}});
+					final slug = name.substr(name.indexOf("/") + 1);
+					final refs = if (Context.defined(SPLIT_VIEWS)) {
+						macro @:pos(entry.expr.pos) ["file:../../view/shared.js", $v{"file:../../view/block-" + slug + ".js"}];
+					} else {
+						macro @:pos(entry.expr.pos) "file:../../view/view.js";
+					}
+					options.push({field: "viewScript", expr: refs});
 				case "deprecations":
 					options.push({field: entry.field, expr: deprecationsForBuilder(entry.expr)});
 				case _:

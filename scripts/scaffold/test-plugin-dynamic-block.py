@@ -28,6 +28,7 @@ test checks:
   `view/view.js` with its `view/view.asset.php` (no dependencies, the handle
   wphx-typed-cards-view), which runs the card's `viewScript` function and
   holds no editor code, while the editor script does not hold that function;
+- a second view in the final ZIP, with one entry per block and a shared runtime;
 - the render adapter, which passes the checked attributes as one record,
   and the method that enqueues the editor extensions script, the hook
   registrations, the loader, and the markup class against the goldens
@@ -475,9 +476,9 @@ def expect_undeclared_context_read(runtime: Runtime, project: Path) -> str:
     return message.splitlines()[0]
 
 
-def expect_view_refusal(runtime: Runtime, project: Path) -> str:
+def expect_view_refusal(runtime: Runtime, project: Path, source: str = "CardFront.hx") -> str:
     """A view script function that uses a block editor package would bring it to public pages: WPHX3504."""
-    front = project / "src/typed/cards/editor/CardFront.hx"
+    front = project / "src/typed/cards/editor" / source
     good = front.read_text()
     assert good.count(VIEW_FUNCTION) == 1
     # PlainText, a component of @wordpress/block-editor, as a value: the view script imports that package.
@@ -770,6 +771,25 @@ def check_dev_starts(runtime: Runtime, built: Path, evidence: Path) -> None:
         session.stop()
 
 
+def check_view_entries(project: Path) -> dict[str, str]:
+    """Use the packaged block references and check that neither entry carries the other's behavior."""
+    plugin = project / "build/wordpress" / SLUG
+    versions = {}
+    markers = {"card": "data-typed-cards-view", "note": "data-typed-notes-view"}
+    for name, marker in markers.items():
+        block = json.loads((plugin / "blocks" / name / "block.json").read_text())
+        assert block["viewScript"] == ["file:../../view/shared.js", f"file:../../view/block-{name}.js"], block
+        for part in ("shared", f"block-{name}"):
+            path = plugin / "view" / part
+            handle = f"wphx-{SLUG}-view--{part}"
+            dependencies, versions[part] = import_module("test-plugin-blocks").parse_asset(path.with_suffix(".asset.php"), handle)
+            assert dependencies == [], (part, dependencies)
+            source = path.with_suffix(".js").read_text()
+            assert {value for value in markers.values() if value in source} == (set() if part == "shared" else {marker})
+            assert (project / "dist/typed-cards-source-maps/view" / (part + ".js.map")).is_file()
+    return versions
+
+
 def build_with_loader(runtime: Runtime, project: Path) -> int:
     """Keep the markup-only build's goldens, then package a loader for the real WordPress Query Loop."""
     package = project / "src/typed/cards"
@@ -822,6 +842,9 @@ def build_with_loader(runtime: Runtime, project: Path) -> int:
         assert output_snapshot(project) == before, f"a changed {reason} changed the published output"
         runtime.no_write += 1
 
+    # The first build above proves the stable single-view layout. Install a second
+    # view in the package WordPress will actually run, alongside the loader.
+    site.write_text(original.replace("edit: NoteViews.edit,", "viewScript: typed.cards.editor.NoteFront.start,\n\t\t\t\tedit: NoteViews.edit,"))
     runtime.command(project, "build")
     plugin = project / "build/wordpress" / SLUG
     assert_public_plugin_permissions(plugin)
@@ -902,7 +925,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     # The stylesheet is the project's file, byte for byte.
     assert (plugin / "blocks/card/style.css").read_bytes() == (FIXTURE / "assets/card.css").read_bytes()
     expected_view = json.loads((FIXTURE / "expected/view-asset.json").read_text())
-    view_dependencies, view_version = blocks.parse_asset(plugin / "view/view.asset.php", "wphx-typed-cards-view")
+    view_dependencies, _ = blocks.parse_asset(plugin / "view/view.asset.php", "wphx-typed-cards-view")
     assert view_dependencies == expected_view["dependencies"], view_dependencies
     view_script = (plugin / "view/view.js").read_text()
     assert "data-typed-cards-view" in view_script and 'getElementsByClassName("typed-card")' in view_script, view_script
@@ -970,6 +993,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "@wordpress/scripts bundled editor/editor.js and editor/extensions.js and view/view.js with their asset files"
     ), asset_build
     loader_entries = build_with_loader(runtime, project)
+    negatives["second view imports editor code"] = expect_view_refusal(runtime, project, "NoteFront.hx")
     return {
         "plugin": plugin,
         "slug": SLUG,
@@ -977,6 +1001,6 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "noteBlock": NOTE_BLOCK,
         "version": version,
         "dependencies": dependencies,
-        "viewVersion": view_version,
+        "viewVersions": check_view_entries(project),
         "summary": {"negativeCases": negatives, "editorDependencies": dependencies, "zipEntries": zip_entries, "loaderZipEntries": loader_entries},
     }

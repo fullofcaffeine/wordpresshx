@@ -21,9 +21,8 @@
 //   renders for the attributes being edited, with the edited post as the
 //   current post, and renders again when an attribute changes;
 // - no script of the editor loads on a public page;
-// - the card's stylesheet and the plugin's view script load on a public page
-//   that shows a card, under their own handles, and not on one without; the
-//   view script marks each card;
+// - a public page gets just the views of its blocks and the shared runtime
+//   once. The card script marks its cards and the note script counts words.
 // - the_content's later filters (wptexturize and others) leave text made of
 //   character references, letters, digits, and spaces unchanged;
 // - a dynamic block saves its inner blocks (InnerBlocks.Content) inside its
@@ -232,15 +231,23 @@ assert.deepEqual(
   savedNote,
   new Set(["wp-block-typed-cards-note", "typed-note", "has-vivid-red-background-color", "has-background"]),
 );
-// A published post without a card, created while the editor's REST client is at hand.
-const plainPage = await page.evaluate(async () => {
-  const post = await window.wp.apiFetch({
-    path: "/wp/v2/posts",
-    method: "POST",
-    data: { title: "No card", status: "publish", content: "<!-- wp:paragraph -->\n<p>No card here</p>\n<!-- /wp:paragraph -->" },
-  });
-  return post.link;
-});
+// Publish the editor's saved markup on two separate pages too. Neither view may
+// run on the other page, even if it would find no matching elements there.
+const [cardOnly, noteOnly, plainPage] = await page.evaluate(async ([card, note]) => {
+  const publish = async (title, content) => {
+    const post = await window.wp.apiFetch({
+      path: "/wp/v2/posts",
+      method: "POST",
+      data: { title, status: "publish", content },
+    });
+    return post.link;
+  };
+  return [
+    await publish("Just the card", card),
+    await publish("Just the note", note),
+    await publish("No card", "<!-- wp:paragraph -->\n<p>No card here</p>\n<!-- /wp:paragraph -->"),
+  ];
+}, [savedCard[0], twoBlocks.content.slice(savedCard[0].length)]);
 const twoBlockPage = await frontEnd(twoBlocks.link);
 // The server-rendered card's root: its own class first, then core's wrapper classes.
 const renderedCard = twoBlockPage.match(
@@ -252,7 +259,7 @@ const renderedCard = twoBlockPage.match(
 assert.ok(renderedCard, `the public page lacks the server-rendered card: ${JSON.stringify(cards(twoBlockPage))}`);
 assert.deepEqual(new Set(renderedCard[1].split(" ")), new Set(["typed-card", "wp-block-typed-cards-card", "extra-one", "alignwide"]));
 assert.deepEqual(classesOf(twoBlockPage, /<aside class="([^"]*)"><p class="typed-note__message">Serve warm<\/p><\/aside>/), savedNote);
-// The card's stylesheet and the plugin's view script, each under its own handle, load on the page
+// The card's stylesheet and both view scripts, each under its own handle, load on the page
 // that shows the card: WordPress enqueues a block's assets when it renders the block. WordPress 7.0
 // prints a small block stylesheet inline (wp_maybe_inline_styles, up to 40000 bytes in all), under
 // the handle with "-inline-css" and with the stylesheet's address as its sourceURL.
@@ -262,31 +269,59 @@ assert.ok(styleElement[1].includes('.typed-card[data-view="ready"] {'), `the inl
 const styleLink = styleElement[1].match(/\/\*# sourceURL=(\S+) \*\//);
 assert.ok(styleLink, `the inline stylesheet names no source: ${styleElement[1]}`);
 assert.match(styleLink[1], /\/wp-content\/plugins\/typed-cards\/blocks\/card\/style\.css(?:\?ver=[^ ]*)?$/);
-const viewScriptTag = twoBlockPage.match(/<script[^>]* src=['"]([^'"]+\/view\/view\.js[^'"]*)['"][^>]*>/);
-assert.ok(viewScriptTag, "the page with a card lacks the view script");
-assert.match(viewScriptTag[0], /id=['"]wphx-typed-cards-view-js['"]/);
-assert.match(viewScriptTag[0], /defer/);
-assert.match(viewScriptTag[1], /\/wp-content\/plugins\/typed-cards\/view\/view\.js\?ver=[0-9a-f]{20}$/);
+function checkViews(html, names) {
+  const scripts = [...html.matchAll(/<script[^>]* src=['"]([^'"]+\/wp-content\/plugins\/typed-cards\/[^'"]+)['"][^>]*>/g)];
+  assert.deepEqual(
+    scripts.map(([, src]) => new URL(src).pathname),
+    names.map((name) => "/wp-content/plugins/typed-cards/view/" + name + ".js"),
+  );
+  for (const [index, [tag, src]] of scripts.entries()) {
+    assert.ok(tag.includes("wphx-typed-cards-view--" + names[index] + "-js"), tag);
+    assert.match(tag, /\bdefer\b/);
+    assert.match(src, /\.js\?ver=[0-9a-f]{20}$/);
+  }
+  return scripts.map(([, src]) => src);
+}
+// Count the actual, uncompressed on-page view scripts, including the runtime.
+// Deferred scripts have finished before DOMContentLoaded, even on a cache hit.
+const viewBytes = () =>
+  page.evaluate(() =>
+    performance
+      .getEntriesByType("resource")
+      .filter((resource) => resource.initiatorType === "script" && resource.name.includes("/plugins/typed-cards/view/"))
+      .reduce((total, resource) => total + resource.decodedBodySize, 0),
+  );
+const viewScripts = checkViews(twoBlockPage, ["shared", "block-card", "block-note"]);
+const bothBytes = await viewBytes();
 // The view script ran in the browser: it marked the one card and counted it, and the stylesheet's
 // rule for a marked card applies.
 const viewed = await page.evaluate(() => ({
   counted: document.documentElement.getAttribute("data-typed-cards-view"),
+  words: document.documentElement.getAttribute("data-typed-notes-view"),
   cards: [...document.querySelectorAll("section.typed-card")].map((card) => card.getAttribute("data-view")),
   border: [...document.querySelectorAll("section.typed-card")].map((card) => getComputedStyle(card).borderTopStyle),
 }));
-assert.deepEqual(viewed, { counted: "1", cards: ["ready"], border: ["dashed"] });
-// No editor script is on a public page: a visitor loads the view script alone, and only for a card.
-const pluginScripts = (html) =>
-  [...html.matchAll(/<script[^>]* src=['"][^'"]*(\/wp-content\/plugins\/typed-cards\/[^'"?]+)/g)].map((tag) => tag[1]);
-assert.deepEqual(pluginScripts(twoBlockPage), ["/wp-content/plugins/typed-cards/view/view.js"]);
-// A page without a card loads neither.
+assert.deepEqual(viewed, { counted: "1", words: "2", cards: ["ready"], border: ["dashed"] });
+const viewMarkers = () =>
+  page.evaluate(() => [
+    document.documentElement.getAttribute("data-typed-cards-view"),
+    document.documentElement.getAttribute("data-typed-notes-view"),
+  ]);
+checkViews(await frontEnd(cardOnly), ["shared", "block-card"]);
+assert.deepEqual(await viewMarkers(), ["1", null]);
+const cardBytes = await viewBytes();
+const noteHtml = await frontEnd(noteOnly);
+checkViews(noteHtml, ["shared", "block-note"]);
+assert.deepEqual(await viewMarkers(), [null, "2"]);
+const noteBytes = await viewBytes();
+assert.ok(cardBytes > 0 && cardBytes < bothBytes && noteBytes > 0 && noteBytes < bothBytes, JSON.stringify({ bothBytes, cardBytes, noteBytes }));
 const plainHtml = await frontEnd(plainPage);
 assert.ok(plainHtml.includes("No card here"));
-assert.deepEqual(pluginScripts(plainHtml), []);
-assert.ok(
-  !plainHtml.includes("typed-cards-card-style") && !plainHtml.includes("blocks/card/style.css") && !plainHtml.includes("view/view.js"),
-  "a page without a card loaded the card's assets",
-);
+checkViews(plainHtml, []);
+assert.deepEqual(await viewMarkers(), [null, null]);
+for (const html of [plainHtml, noteHtml]) {
+  assert.ok(!html.includes("typed-cards-card-style") && !html.includes("blocks/card/style.css"), "a page without a card loaded its style");
+}
 
 await openEditor("/wp-admin/post-new.php");
 const registered = await page.evaluate((name) => {
@@ -445,7 +480,7 @@ fs.writeFileSync(
     keptInnerBlocks: kept.content,
     frontEndFollowsAttributes: true,
     preview: { before: previewBefore.title, after: previewAfter.title },
-    frontEndAssets: { style: styleLink[1], viewScript: viewScriptTag[1], viewed },
+    frontEndAssets: { style: styleLink[1], viewScripts, viewed, bothBytes, cardBytes, noteBytes },
     widgetsEditorScripts: widgetsScripts,
     outcome: "passed",
   })}\n`,

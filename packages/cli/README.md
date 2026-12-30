@@ -4301,7 +4301,7 @@ version, install the same one:
 `npm install --save-dev react@18.3.1 react-dom@18.3.1`.
 
 **What goes into the plugin.** The code that the script uses, inside
-`editor/editor.js`, `editor/extensions.js` or `view/view.js`. The plugin's
+`editor/editor.js`, `editor/extensions.js` or the scripts under `view/`. The plugin's
 `third-party-licenses.txt` (see [Installable plugin ZIP](#installable-plugin-zip))
 also gets the name, version, license and license text of each package that is
 really in those scripts. That can be `@babel/runtime` too: when Babel translates
@@ -5002,20 +5002,25 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   that is not UTF-8 fails the build (`WPHX3508`), and wphx checks the plan's
   path again, so a rewritten plan cannot publish a file outside the asset
   roots (`WPHX3301`).
-- **View script.** `viewScript` names a public static `() -> Void` function
-  of the editor package ([`WPHX7602`](#wphx7602)). A third Genes compile
-  calls every block's view script function, in declaration order, in one
-  bundle, `view/view.js`, whose `view.asset.php` names the handle
-  `wphx-<slug>-view`; each `block.json` with a `viewScript` names it, so
-  WordPress registers it once, deferred, and loads it on a page that shows one
-  of those blocks. The compile keeps only what the functions use. A view
-  script that depends on a block editor handle (`wp-block-editor`,
+- **View script.** Set `viewScript: CardFront.start` to run a public static
+  `() -> Void` function of the editor package ([`WPHX7602`](#wphx7602)).
+  On a block theme that loads assets on demand, WordPress runs it once on
+  a page that renders the card, even if the page has several cards. A page with only a note runs only the note's entry.
+
+  With one view, the plugin keeps `view/view.js` and the script handle
+  `wphx-<slug>-view`. With several, each `block.json` names `view/shared.js`
+  and its own entry, for example `view/block-card.js`. Their adjacent
+  `.asset.php` files supply the versions, dependencies and handles
+  (`wphx-<slug>-view--shared` and `wphx-<slug>-view--block-card`).
+  WordPress defers both scripts and loads the shared runtime once. Keep each
+  block's private code in its own module. Modules imported by several entries
+  travel in the shared file. Splitting tiny views can add more runtime bytes
+  than it saves.
+
+  A view that depends on a block editor handle (`wp-block-editor`,
   `wp-blocks`, `wp-components`, `wp-core-data`, `wp-editor`, `wp-plugins` or
-  `wp-server-side-render`) fails the build as `WPHX3504`. **The view script
-  is shared: on any page that shows one block with a view script, every
-  view script function of the plugin runs**, also those of blocks the page
-  does not show, so each finds its own block's elements itself, such as by
-  class, and does nothing when there are none.
+  `wp-server-side-render`) fails the build as `WPHX3504`. The same check
+  covers the shared code.
 - **Preview.** `ServerPreview.of(props)` in an edit view shows WordPress's
   `ServerSideRender` from `@wordpress/server-side-render`: the block renderer
   REST endpoint renders the block with `render_block()`, as the front end
@@ -11142,8 +11147,9 @@ folder name. It holds exactly the files of the published plugin folder:
 - `blocks/<name>/block.json` for each block, with its `style.css` when it has
   one, and `editor/editor.js` with `editor/editor.asset.php`, the one editor
   script of all the plugin's blocks, when the plugin declares blocks;
-- `editor/extensions.js` for editor entries and `view/view.js` for view
-  scripts, each with its asset file, when the plugin declares them;
+- `editor/extensions.js` for editor entries and, for front-end views, either
+  `view/view.js` or `view/shared.js` and one `view/block-<name>.js` per
+  block with a view, each with its asset file;
 - [`readme.txt`](#preparing-a-plugin-for-wordpressorg) if you supply one in an
   asset root, and
 - `third-party-licenses.txt`: the license that your declaration names, and the

@@ -19,6 +19,7 @@ import wordpresshx.cli.closedjson.JsonParser;
 import wordpresshx.cli.closedjson.JsonReader;
 import wordpresshx.cli.closedjson.JsonValue;
 import wordpresshx.cli.project.LastEditorBundles.EditorBundle;
+import wordpresshx.cli.project.LastEditorBundles.EditorChunk;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockAttribute;
 import wordpresshx.cli.project.PluginBlockRender.PluginBlockValue;
 import wordpresshx.cli.project.PluginRestClient.PluginRestClientFile;
@@ -71,8 +72,8 @@ typedef PluginEditorCompilation = {
 
 	final extensionsScript:Bool;
 
-	/** Whether the plugin has a view script: a block declares a `viewScript` function. */
-	final viewScript:Bool;
+	/** The front-end output files in webpack entry order, shared runtime first when present. */
+	final views:Array<PluginEditorScript>;
 
 	/** For each script's directory, the maps that lead from its TSX files to the Haxe code (EditorSourceMap). */
 	final maps:Map<String, Map<String, SourceMapData>>;
@@ -87,7 +88,7 @@ typedef PluginEditorFiles = {
 }
 
 /** One of the plugin's editor scripts: the compile's directory below the private root, the TSX entry, and the published files. */
-private typedef PluginEditorScript = {
+typedef PluginEditorScript = {
 	final directory:String;
 
 	/** The TSX entry's name without `.tsx`; `@wordpress/scripts` names its output after it. */
@@ -98,7 +99,7 @@ private typedef PluginEditorScript = {
 }
 
 /**
-	The browser half of a plugin build, as two scripts. Genes compiles the
+	The browser half of a plugin build. Genes compiles the
 	packaged `wordpresshx.EditorEntry` with the project's sources once for
 	each:
 
@@ -110,13 +111,15 @@ private typedef PluginEditorScript = {
 	  (`-D wordpress-hx-editor-extensions`), runs the `editor` entries
 	  (sidebars, stores, onLoad functions), and the plugin's PHP enqueues it
 	  in the block editor (PluginEditorScriptAdapter).
+	- the view compile builds the public scripts for blocks with a
+	  viewScript. Separate entries share one webpack runtime.
 
 	WordPress 7.0 loads every block's editor script in the widgets editors
 	too, where `wp-editor` must not load (wp_check_widget_editor_deps in
 	wp-includes/widgets.php), and a sidebar needs `wp-editor`; so the two
 	are separate, and the block script may not depend on `wp-editor`. The
 	official `@wordpress/scripts` build bundles each with its dependency file.
-	Both compiles see the markup package as stubs (`WordPress.stubPackage`),
+	All compiles see the markup package as stubs (`WordPress.stubPackage`),
 	and both type every module of the project's source roots again
 	(`WordPress.retypeProjectSources`), which changes nothing without a
 	compile server and makes a compile on one write what a compile without
@@ -155,14 +158,30 @@ class PluginEditorBuild {
 	public static inline final EXTENSIONS_ASSET = "editor/extensions.asset.php";
 
 	/**
-		The plugin's view script, from the plugin root, which runs the
-		`viewScript` function of every block that has one; each such
-		`block.json` names it as `file:../../view/view.js`, and WordPress
-		loads it on a page that shows one of those blocks.
+		A single view keeps its original script and handle. With several views
+		the block directory slugs, checked unique by PluginPlanReader, name
+		the entries. The same inventory drives packaging and dev verification.
 	**/
-	public static inline final VIEW_SCRIPT = "view/view.js";
+	public static function viewScripts(plan:PluginPlan):Array<PluginEditorScript> {
+		final names = [
+			for (block in plan.blocks)
+				if (block.viewScript != null) "block-" + block.name.split("/")[1]
+		];
+		return switch names.length {
+			case 0: [];
+			case 1: [VIEW];
+			case _: [for (name in ["shared"].concat(names)) viewPart(name)];
+		};
+	}
 
-	public static inline final VIEW_ASSET = "view/view.asset.php";
+	static function viewPart(name:String):PluginEditorScript {
+		return {
+			directory: "view",
+			entry: name,
+			script: "view/" + name + ".js",
+			asset: "view/" + name + ".asset.php"
+		};
+	}
 
 	/** The routes' client, which `wordpress.hx.gutenberg.rest.RouteCalls` imports; Genes writes that folder only for a script that calls a route. */
 	static inline final REST_MODULE = "wordpress/hx/gutenberg/rest/rest-client.js";
@@ -182,12 +201,7 @@ class PluginEditorBuild {
 		script: EXTENSIONS_SCRIPT,
 		asset: EXTENSIONS_ASSET
 	};
-	static final VIEW:PluginEditorScript = {
-		directory: "view",
-		entry: "view",
-		script: VIEW_SCRIPT,
-		asset: VIEW_ASSET
-	};
+	static final VIEW:PluginEditorScript = viewPart("view");
 
 	/**
 		Script handles of the block editor itself, which a view script may not
@@ -226,16 +240,11 @@ class PluginEditorBuild {
 	static final ERROR_LINE = ~/^([^:\s][^:]*\.hx):[0-9]+: (?:characters|lines) [0-9]+-[0-9]+ : /;
 	static final MODULE_FILE = ~/(\.[a-z0-9]+)?\.hx$/;
 	static final ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})'\);\n$/;
-	static final PUBLISHED_ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})', 'handle' => '(wphx-[a-z0-9]+(?:-[a-z0-9]+)*-(?:editor|view))'\);\n$/;
+	static final PUBLISHED_ASSET = ~/^<\?php return array\('dependencies' => array\(((?:'[a-z0-9-]+'(?:, '[a-z0-9-]+')*)?)\), 'version' => '([0-9a-f]{20})', 'handle' => '(wphx-[a-z0-9]+(?:-[a-z0-9]+)*-(?:editor|view(?:--(?:shared|block-[a-z][a-z0-9-]*))?))'\);\n$/;
 
 	/** Files `@wordpress/scripts` writes for one entry; the plugin gets the script and its `.asset.php`, and EditorSourceMap reads the map. */
 	static function bundleFiles(entry:String):Array<String> {
-		return [
-			entry + ".asset.php",
-			entry + ".js",
-			entry + ".js.map",
-			"externalized-dependencies.json"
-		];
+		return [entry + ".asset.php", entry + ".js", entry + ".js.map"];
 	}
 
 	/** `<entry package>.editor`, the browser package of the block views. */
@@ -317,6 +326,8 @@ class PluginEditorBuild {
 			}
 			var blocks:Array<PluginEditorBlock> = [];
 			final maps:Map<String, Map<String, SourceMapData>> = [];
+			final views = viewScripts(plan);
+			final split = views.length > 1 ? ["-D", "wordpress-hx-split-views"] : [];
 			if (plan.blocks.length > 0) {
 				final scriptRoot = Path.join(root, BLOCK_SCRIPT.directory);
 				final metadataRoot = Path.join(scriptRoot, "metadata");
@@ -328,8 +339,8 @@ class PluginEditorBuild {
 					"wordpress_hx_static_block_plan=" + planPath,
 					"-D",
 					"wordpress_hx_static_block_output=" + metadataRoot
-				].concat(renderWithoutContent(plan))));
-				blocks = readBlocks(planPath, metadataRoot, plan, entry);
+				].concat(renderWithoutContent(plan)).concat(split)));
+				blocks = readBlocks(planPath, metadataRoot, plan, entry, views.length > 1);
 			}
 			if (plan.editor.length > 0) {
 				final scriptRoot = Path.join(root, EXTENSIONS.directory);
@@ -342,8 +353,7 @@ class PluginEditorBuild {
 				]));
 				checkEditorEntries(editorPlanPath, plan, entry);
 			}
-			final viewScript = Lambda.exists(plan.blocks, block -> block.viewScript != null);
-			if (viewScript) {
+			if (views.length > 0) {
 				final scriptRoot = Path.join(root, VIEW.directory);
 				final viewPlanPath = Path.join(scriptRoot, "view-plan.txt");
 				maps.set(VIEW.directory, compilePart(context, plan, sdk, haxe, server, root, apiRoot, VIEW, entry, [
@@ -351,7 +361,7 @@ class PluginEditorBuild {
 					"wordpress-hx-block-views",
 					"-D",
 					"wordpress-hx-editor-plan=" + viewPlanPath
-				]));
+				].concat(split)));
 				checkViewScripts(viewPlanPath, plan, entry);
 			}
 			return {
@@ -361,7 +371,7 @@ class PluginEditorBuild {
 				blocks: blocks,
 				blockScript: plan.blocks.length > 0,
 				extensionsScript: plan.editor.length > 0,
-				viewScript: viewScript,
+				views: views,
 				maps: maps
 			};
 		} catch (failure:Exception) {
@@ -677,22 +687,27 @@ class PluginEditorBuild {
 		final packages:Array<PackageEntry> = [];
 		final sourceMaps:Array<PluginRestClientFile> = [];
 		final bundleScript = (part:PluginEditorScript) -> {
-			final built = bundlePart(context, compilation, npm, sdk, part, reused);
-			validateAsset(built.asset, admitted, built.packages);
-			sourceMaps.push(sourceMap(context, compilation, part, built));
+			final outputs = part == VIEW ? compilation.views : [part];
+			final built = bundlePart(context, compilation, npm, sdk, part, reused, outputs);
+			for (output in outputs) {
+				final chunk = built.chunks.get(output.entry);
+				validateAsset(chunk.asset, admitted, built.packages);
+				sourceMaps.push(sourceMap(context, compilation, output, chunk));
+			}
 			for (entry in built.packages) {
 				packages.push(entry);
 			}
 			return built;
 		};
 		if (compilation.blockScript) {
-			final built = bundleScript(BLOCK_SCRIPT);
+			final bundle = bundleScript(BLOCK_SCRIPT);
+			final built = bundle.chunks.get(BLOCK_SCRIPT.entry);
 			for (handle in assetHandles(built.asset)) {
 				if (WIDGETS_EDITOR_REFUSED.indexOf(handle) >= 0) {
 					throw new CliFailure("WPHX3504",
 						"the block editor script depends on script handle "
 						+ handle
-						+ ProjectPackages.importersOf(built.packages, handle)
+						+ ProjectPackages.importersOf(bundle.packages, handle)
 						+ ", but block editor scripts also load in the widgets editor, where "
 						+ handle
 						+ " is not allowed; move this to an editor entry",
@@ -714,28 +729,32 @@ class PluginEditorBuild {
 			files.push(new PluginEmittedFile(BlockAsset, "block-editor-asset", EDITOR_ASSET, published));
 		}
 		if (compilation.extensionsScript) {
-			final built = bundleScript(EXTENSIONS);
+			final built = bundleScript(EXTENSIONS).chunks.get(EXTENSIONS.entry);
 			files.push(new PluginEmittedFile(BlockAsset, "editor-extensions-script", EXTENSIONS_SCRIPT, built.script));
 			files.push(new PluginEmittedFile(BlockAsset, "editor-extensions-asset", EXTENSIONS_ASSET, built.asset));
 		}
-		if (compilation.viewScript) {
-			final built = bundleScript(VIEW);
-			for (handle in assetHandles(built.asset)) {
-				if (VIEW_REFUSED.indexOf(handle) >= 0) {
-					throw new CliFailure("WPHX3504",
-						"the view script depends on script handle "
-						+ handle
-						+ ProjectPackages.importersOf(built.packages, handle)
-						+ ", which is part of the block editor, but the view script runs on the public pages",
-						5, "asset-build", compilation.entryPath, [
-							"Use only the browser's DOM and the packages the front end needs in a viewScript function and the code it calls; keep block editor components and APIs in the edit and save views."
-						]);
+		if (compilation.views.length > 0) {
+			final bundle = bundleScript(VIEW);
+			for (part in compilation.views) {
+				final built = bundle.chunks.get(part.entry);
+				for (handle in assetHandles(built.asset)) {
+					if (VIEW_REFUSED.indexOf(handle) >= 0) {
+						throw new CliFailure("WPHX3504",
+							"the view script depends on script handle "
+							+ handle
+							+ ProjectPackages.importersOf(bundle.packages, handle)
+							+ ", which is part of the block editor, but the view script runs on the public pages",
+							5, "asset-build", compilation.entryPath, [
+								"Use only the browser's DOM and the packages the front end needs in a viewScript function and the code it calls; keep block editor components and APIs in the edit and save views."
+							]);
+					}
 				}
+				final handle = viewHandle(context, part);
+				final published = publishedAsset(built.asset, handle);
+				validatePublishedAsset(published, admitted, handle);
+				files.push(new PluginEmittedFile(BlockAsset, "block-view-script", part.script, built.script));
+				files.push(new PluginEmittedFile(BlockAsset, "block-view-asset", part.asset, published));
 			}
-			final published = publishedAsset(built.asset, viewHandle(context));
-			validatePublishedAsset(published, admitted, viewHandle(context));
-			files.push(new PluginEmittedFile(BlockAsset, "block-view-script", VIEW_SCRIPT, built.script));
-			files.push(new PluginEmittedFile(BlockAsset, "block-view-asset", VIEW_ASSET, published));
 		}
 		return {
 			files: files,
@@ -745,14 +764,10 @@ class PluginEditorBuild {
 		};
 	}
 
-	/**
-		The view script's handle: `wphx-` and the plugin slug, then `-view`.
-		Its asset file names it, so WordPress 7.0 registers the script once
-		for every block whose `block.json` names it, as it does the block
-		script.
-	**/
-	public static function viewHandle(context:ProjectContext):String {
-		return "wphx-" + PluginPlanReader.configuredProjectId(context) + "-view";
+	/** A double hyphen separates the plugin slug from a chunk name so two plugins cannot claim the same handle. */
+	static function viewHandle(context:ProjectContext, part:PluginEditorScript):String {
+		final suffix = part == VIEW ? "" : "--" + part.entry;
+		return "wphx-" + PluginPlanReader.configuredProjectId(context) + "-view" + suffix;
 	}
 
 	/**
@@ -776,7 +791,7 @@ class PluginEditorBuild {
 		to `reused`.
 	**/
 	static function bundlePart(context:ProjectContext, compilation:PluginEditorCompilation, npm:ProjectPackages, sdk:String, part:PluginEditorScript,
-			reused:Array<String>):EditorBundle {
+			reused:Array<String>, outputs:Array<PluginEditorScript>):EditorBundle {
 		final tooling = InstalledTools.bundler(sdk);
 		final wpScripts = Path.join(tooling, "node_modules/@wordpress/scripts/bin/wp-scripts.js");
 		if (!Fs.existsSync(wpScripts)) {
@@ -792,21 +807,33 @@ class PluginEditorBuild {
 		final environment = bundlerEnvironment(Path.join(compilation.root, part.directory), tsxRoot);
 		environment.set(PROJECT_VARIABLE, context.bootstrap.root);
 		environment.set(PACKAGE_REPORT_VARIABLE, packageReport);
+		// The ordered names pair the checked plan with the generated BlockView modules.
+		final entries = [for (output in outputs) output.entry];
+		final split = outputs.length > 1 ? [PluginPlanReader.configuredProjectId(context)].concat(entries.slice(1)).join(",") : null;
+		if (split != null) {
+			environment.set("WPHX_BLOCK_VIEWS", split);
+		}
 		final session = compilation.session;
 		final inputList = Path.join(compilation.root, part.directory, "bundle-inputs.json");
 		var key:Null<String> = null;
 		if (session != null) {
 			key = LastEditorBundles.key(tsxRoot, tooling);
+			if (key != null && split != null) {
+				key += ":" + split;
+			}
 			final last = session.bundles.find(part.directory, key);
 			if (last != null) {
 				npm.check(last.packages, compilation.entryPath, paths);
-				reused.push(part.script);
+				for (output in outputs) {
+					reused.push(output.script);
+				}
 				return last;
 			}
 			environment.set(INPUT_LIST_VARIABLE, inputList);
 		}
 		if (typeScript || linked) {
-			ProjectTypeScript.check(context, npm, tooling, tsxRoot, part.entry + ".tsx", compilation.entryPath, paths);
+			final sources = split == null ? [part.entry + ".tsx"] : [for (i in 0...(outputs.length - 1)) "wordpresshx/BlockView" + i + ".tsx"];
+			ProjectTypeScript.check(context, npm, tooling, tsxRoot, sources, compilation.entryPath, paths);
 		}
 		Fs.symlinkSync(Path.join(tooling, "node_modules"), Path.join(tsxRoot, "node_modules"), "dir");
 		final startedAt = Date.now().getTime();
@@ -834,13 +861,18 @@ class PluginEditorBuild {
 			throw new CliFailure("WPHX3503", "the official WordPress editor bundle failed: " + transcript, 5, "asset-build", compilation.entryPath,
 				["Rerun wphx build; report the transcript if the generated TSX does not bundle."], null, null, paths);
 		}
-		validateBundleInventory(bundleRoot, part.entry, compilation.entryPath);
-		final bundle:EditorBundle = {
-			script: readText(Path.join(bundleRoot, part.entry + ".js"), part.entry + " bundle", "asset-build"),
-			map: readText(Path.join(bundleRoot, part.entry + ".js.map"), part.entry + " source map", "asset-build"),
-			asset: readText(Path.join(bundleRoot, part.entry + ".asset.php"), part.entry + " asset file", "asset-build"),
-			packages: packages
-		};
+		validateBundleInventory(bundleRoot, entries, compilation.entryPath);
+		final chunks:Map<String, EditorChunk> = [];
+		for (output in outputs) {
+			final name = output.entry;
+			final asset = readText(Path.join(bundleRoot, name + ".asset.php"), name + " asset file", "asset-build");
+			chunks.set(name, {
+				script: readText(Path.join(bundleRoot, name + ".js"), name + " bundle", "asset-build"),
+				map: readText(Path.join(bundleRoot, name + ".js.map"), name + " source map", "asset-build"),
+				asset: split == null ? asset : withoutHandle(asset, viewHandle(context, output))
+			});
+		}
+		final bundle:EditorBundle = {chunks: chunks, packages: packages};
 		if (session != null) {
 			session.bundles.keep(part.directory, key, bundle, inputList, startedAt);
 		}
@@ -848,7 +880,7 @@ class PluginEditorBuild {
 	}
 
 	/** The map from a bundled script to the Haxe code, which the build publishes beside the ZIP. */
-	static function sourceMap(context:ProjectContext, compilation:PluginEditorCompilation, part:PluginEditorScript, built:EditorBundle):PluginRestClientFile {
+	static function sourceMap(context:ProjectContext, compilation:PluginEditorCompilation, part:PluginEditorScript, built:EditorChunk):PluginRestClientFile {
 		return {
 			path: part.script + ".map",
 			bytes: Buffer.from(EditorSourceMap.join(context, PluginPlanReader.configuredProjectId(context), part.script, assetVersion(built.asset), built.map,
@@ -884,15 +916,19 @@ class PluginEditorBuild {
 
 	/** The published dependency file: the format above, with the plugin's handle and only admitted dependencies. */
 	static function validatePublishedAsset(source:String, admitted:Array<String>, handle:String):Void {
+		validateAsset(withoutHandle(source, handle), admitted, []);
+	}
+
+	/** With a shared runtime, WordPress already writes the handle. Verify it before applying the usual dependency and version checks. */
+	static function withoutHandle(source:String, handle:String):String {
 		if (!PUBLISHED_ASSET.match(source) || PUBLISHED_ASSET.matched(3) != handle) {
 			throw new CliFailure("WPHX3504", "the published editor.asset.php is not the dependency file with the handle " + handle, 5, "asset-build");
 		}
-		validateAsset("<?php return array('dependencies' => array("
+		return "<?php return array('dependencies' => array("
 			+ PUBLISHED_ASSET.matched(1)
 			+ "), 'version' => '"
 			+ PUBLISHED_ASSET.matched(2)
-			+ "');\n",
-			admitted, []);
+			+ "');\n";
 	}
 
 	/**
@@ -920,25 +956,23 @@ class PluginEditorBuild {
 	}
 
 	/** A file the build would not publish, such as a split chunk or editor CSS, must not be dropped silently. */
-	static function validateBundleInventory(bundleRoot:String, script:String, entry:Null<String>):Void {
+	static function validateBundleInventory(bundleRoot:String, scripts:Array<String>, entry:Null<String>):Void {
 		final names = Fs.existsSync(bundleRoot) ? Fs.readdirSync(bundleRoot) : [];
 		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
-		final expected = bundleFiles(script);
-		final unexpected = [for (name in names) if (expected.indexOf(name) < 0) name];
-		final missing = [
-			for (name in [script + ".asset.php", script + ".js", script + ".js.map"])
-				if (names.indexOf(name) < 0) name
+		final expected = [for (script in scripts) for (file in bundleFiles(script)) file];
+		final unexpected = [
+			for (name in names)
+				if (name != "externalized-dependencies.json" && expected.indexOf(name) < 0) name
 		];
+		final missing = [for (name in expected) if (names.indexOf(name) < 0) name];
 		if (unexpected.length > 0 || missing.length > 0) {
 			throw new CliFailure("WPHX3505",
-				"the editor bundle must be exactly "
-				+ script
-				+ ".js, "
-				+ script
-				+ ".asset.php, and their source map and dependency report; "
-				+ (unexpected.length > 0 ? "it also produced " + unexpected.join(", ") : "it is missing " + missing.join(", ")),
+				"the editor bundle must contain the planned scripts ("
+				+ scripts.join(", ")
+				+ "), their assets and maps. "
+				+ (unexpected.length > 0 ? "It also produced " + unexpected.join(", ") : "It is missing " + missing.join(", ")),
 				5, "asset-build", entry, [
-					"Remove the dynamic import or stylesheet import from the editor views; split chunks and editor CSS are not published yet."
+					"Remove the dynamic import or stylesheet import from the editor views. Only planned scripts and their assets are published."
 				]);
 		}
 	}
@@ -970,7 +1004,7 @@ class PluginEditorBuild {
 		attributes must be the fields of its attributes record, with the same
 		types, because the render adapter fills every field of that record.
 	**/
-	static function readBlocks(planPath:String, metadataRoot:String, plan:PluginPlan, entry:Null<String>):Array<PluginEditorBlock> {
+	static function readBlocks(planPath:String, metadataRoot:String, plan:PluginPlan, entry:Null<String>, split:Bool):Array<PluginEditorBlock> {
 		final compiled:Array<{name:String, isDynamic:Bool, attributes:String}> = [];
 		// The Gutenberg block builder writes its plan only when a block registers.
 		if (Fs.existsSync(planPath))
@@ -1011,7 +1045,7 @@ class PluginEditorBuild {
 		for (block in plan.blocks) {
 			final slug = block.name.substr(block.name.indexOf("/") + 1);
 			final metadata = readText(Path.join(metadataRoot, "blocks", slug, "block.json"), "block.json for " + block.name, "haxe-typing-and-plan");
-			validateMetadata(metadata, block, entry);
+			validateMetadata(metadata, block, entry, split);
 			final render = block.render;
 			blocks.push({
 				name: block.name,
@@ -1163,7 +1197,7 @@ class PluginEditorBuild {
 		(`viewScript`), each absent when the block has none: WordPress gives
 		the render adapter only the context values that `usesContext` lists.
 	**/
-	static function validateMetadata(source:String, block:PluginBlock, entry:Null<String>):Void {
+	static function validateMetadata(source:String, block:PluginBlock, entry:Null<String>, split:Bool):Void {
 		final name = block.name;
 		try {
 			final metadata = JsonReader.from(JsonParser.parse(source), "block.json", "WPHX3501");
@@ -1176,10 +1210,20 @@ class PluginEditorBuild {
 			final usesContext = metadata.has("usesContext") ? metadata.strings("usesContext", "WPHX3501") : [];
 			final planned = context == null ? [] : [for (field in context.fields) field.name];
 			final style = metadata.has("style") ? metadata.string("style", "WPHX3501") : null;
-			final viewScript = metadata.has("viewScript") ? metadata.string("viewScript", "WPHX3501") : null;
+			final viewsMatch = if (block.viewScript == null || !metadata.has("viewScript")) {
+				block.viewScript == null
+				&& !metadata.has("viewScript");
+			} else if (split) {
+				final scripts = metadata.strings("viewScript", "WPHX3501");
+				scripts.length == 2
+				&& scripts[0] == "file:../../view/shared.js"
+				&& scripts[1] == "file:../../view/block-" + name.split("/")[1] + ".js";
+			} else {
+				metadata.string("viewScript", "WPHX3501") == "file:../../" + VIEW.script;
+			};
 			if (usesContext.join("\n") != planned.join("\n")
 				|| style != (block.style == null ? null : "file:./" + BLOCK_STYLE)
-				|| viewScript != (block.viewScript == null ? null : "file:../../" + VIEW_SCRIPT)) {
+				|| !viewsMatch) {
 				throw new CliFailure("WPHX3301",
 					"the plugin plan and the editor compile's block.json differ in the context, stylesheet or view script of " + name, 5,
 					"haxe-typing-and-plan", entry, ["Rebuild; the plugin plan and the editor compile must come from the same build."]);

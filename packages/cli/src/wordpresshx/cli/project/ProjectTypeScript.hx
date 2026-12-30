@@ -81,7 +81,7 @@ class ProjectTypeScript {
 	}
 
 	/**
-		Check `entry`, a script's generated TSX, every file that it imports,
+		Check the generated TSX entries, every file that they import,
 		and the project's `.d.ts` files. TypeScript finds the types of the
 		project's npm packages (`ProjectPackages.link`), and for React those of
 		WordPress's version, also where a package names them; it finds no
@@ -90,7 +90,7 @@ class ProjectTypeScript {
 		in every install, and so TypeScript can miss a type of theirs that
 		the generated code names (`concerns`).
 	**/
-	public static function check(context:ProjectContext, npm:ProjectPackages, tooling:String, tsxRoot:String, entry:String, entryPath:Null<String>,
+	public static function check(context:ProjectContext, npm:ProjectPackages, tooling:String, tsxRoot:String, entries:Array<String>, entryPath:Null<String>,
 			paths:MachinePaths):Void {
 		final packages = Path.join(tooling, "node_modules");
 		// TypeScript looks for packages in a folder of this name; the bundler's own takes its place afterwards.
@@ -120,7 +120,7 @@ class ProjectTypeScript {
 					"*" => ["./" + DIRECTORY + "/*"]
 				])
 			]),
-			"files" => [entry, MODULES].concat([
+			"files" => entries.concat([MODULES]).concat([
 				for (file in files(context))
 					if (StringTools.endsWith(file, ".d.ts")) DIRECTORY + "/" + file
 			])
