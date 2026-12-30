@@ -4267,7 +4267,9 @@ final class WordPress {
 		}
 		var contextName:Null<String> = null;
 		final contextPath = contextOwner == null ? null : contextOwner.pack.concat([contextOwner.name]).join(".");
-		if (attributesName != null && contextPath != null && rest.length > 0 && classPath(rest[0].t) == contextPath) {
+		// A class already registered as settings kept that meaning in loaders before context was supported.
+		final offersContext = contextPath != null && !Lambda.exists(declaredPages, page -> page.className == contextPath);
+		if (attributesName != null && offersContext && rest.length > 0 && classPath(rest[0].t) == contextPath) {
 			requiredParameter(rest[0], contextPath, contextOwner.name, role, "the block always passes its context", expression.pos);
 			contextName = rest[0].name;
 			rest = rest.slice(1);
@@ -4277,7 +4279,7 @@ final class WordPress {
 			+ "`" : "a block's loader takes only the attributes class `"
 			+ owner.name
 			+ "`"
-			+ (contextOwner == null ? "" : ", its context `" + contextOwner.name + "` immediately after the attributes,")
+			+ (!offersContext ? "" : ", its context `" + contextOwner.name + "` immediately after the attributes,")
 			+ " and settings classes";
 		for (index in 0...rest.length) {
 			final argument = rest[index];
@@ -4285,7 +4287,7 @@ final class WordPress {
 			final path = classPath(argument.t);
 			final shown = "`" + PluginError.typeText(argument.t) + "`";
 			if (!isObjectType(argument.t)
-				|| (contextPath != null && path == contextPath)
+				|| (offersContext && path == contextPath)
 				|| (owner == null && index > 0)
 				|| (ownerPath != null && path == ownerPath && attributesName != null)) {
 				PluginErrors.TooManyParameters.fail(parameter + " has type " + shown + ", but " + takes, "`" + argument.name + "`", method.display,
@@ -12116,14 +12118,7 @@ final class WordPress {
 		core's block wrapper attributes, or `Markup.empty()`.
 	**/
 	public static function checkMarkupCallbacks():Void {
-		final contexts = plannedContexts();
-		if (contexts.length > 0) {
-			Context.onAfterTyping(_ -> {
-				for (planned in contexts) {
-					checkPlannedContext(planned.block, planned.className, planned.text);
-				}
-			});
-		}
+		checkPlannedContexts();
 		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller, false);
 		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block), false);
 		// A stock compile with markupLane (which defines the markup package) types only
@@ -12164,18 +12159,17 @@ final class WordPress {
 		context class, `<block name> <context class> <record>`, where the
 		record is the plan's JSON of the class and its fields with their types
 		and defaults (`PluginPlanCodec.contextText`). The render adapter checks
-		and defaults each context value by this record, so the reflaxe.php
-		compile derives it again from the class and compares
-		(`checkPlannedContext`); the render function's own parameter is checked
-		with the other planned parameters.
+		and defaults each context value by this record. The markup and private
+		PHP compiles must both agree on the field order, since a loader's
+		constructor takes its arguments by position.
 	**/
-	static function plannedContexts():Array<{block:String, className:String, text:String}> {
+	static function checkPlannedContexts():Void {
 		final path = Context.definedValue("wordpress-hx-planned-contexts");
 		if (path == null || path.length == 0) {
-			return [];
+			return;
 		}
 		final line = ~/^([a-z][a-z0-9-]*\/[a-z][a-z0-9-]*) ([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*) (\{.*\})$/;
-		return [
+		final contexts = [
 			for (entry in File.getContent(path).split("\n"))
 				if (entry.length > 0) {
 					if (!line.match(entry)) {
@@ -12185,6 +12179,11 @@ final class WordPress {
 					{block: line.matched(1), className: line.matched(2), text: line.matched(3)};
 				}
 		];
+		Context.onAfterTyping(_ -> {
+			for (planned in contexts) {
+				checkPlannedContext(planned.block, planned.className, planned.text);
+			}
+		});
 	}
 
 	/**
@@ -12789,6 +12788,7 @@ final class WordPress {
 	**/
 	public static function checkPrivateCallbacks():Void {
 		AdminPageMacros.checkForms();
+		checkPlannedContexts();
 		final queries = [
 			for (entry in plannedResponses("wordpress-hx-private-queries"))
 				entry.handler => entry.answer

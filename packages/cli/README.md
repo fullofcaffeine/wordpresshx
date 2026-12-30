@@ -6009,7 +6009,9 @@ is broken:
   Query Loop, declare `context: CardContext` with a `postId` field and use
   `load(card:Card, context:CardContext)`. Inside it,
   `Posts.find(Post, context.postId)` returns the readable post or `null`.
-  A loader can leave out the context, or both records. An intro's loader
+  A loader can leave out the context, or both records. A registered settings
+  class still supplies stored settings even when used as the block context.
+  Use a separate context class to read both values. An intro's loader
   takes nothing or the page's settings class. Each parameter is required
   and non-nullable.
 - It returns a record (an anonymous structure, usually a typedef) whose

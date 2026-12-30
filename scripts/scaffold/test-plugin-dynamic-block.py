@@ -799,6 +799,22 @@ def build_with_loader(runtime: Runtime, project: Path) -> int:
     assert output_snapshot(project) == before, "a duplicate loader parameter changed the published output"
     runtime.no_write += 1
 
+    # PHP constructs the context positionally. Swapping two Int fields only in that
+    # target would silently make a loader use the query ID as its post ID.
+    context = package / "CardContext.hx"
+    declared = context.read_text()
+    fields = '\tpublic final postId = 0;\n\tpublic final postType = "";\n\tpublic final queryId = 0;'
+    reversed_ids = '\tpublic final queryId = 0;\n\tpublic final postType = "";\n\tpublic final postId = 0;'
+    assert fields in declared
+    context.write_text(declared.replace(fields, f"\t#if php\n{reversed_ids}\n\t#else\n{fields}\n\t#end"))
+    try:
+        failure = diagnostic(runtime.command(project, "build", expected=5))
+    finally:
+        context.write_text(declared)
+    assert failure["code"] == "WPHX7005" and "context field" in str(failure["message"]), failure
+    assert output_snapshot(project) == before, "a changed private context layout changed the published output"
+    runtime.no_write += 1
+
     runtime.command(project, "build")
     plugin = project / "build/wordpress" / SLUG
     assert_public_plugin_permissions(plugin)

@@ -36,12 +36,16 @@ class PluginPlanCodec {
 	}
 
 	/**
-		A block's context record as one line of JSON, which wphx gives the
-		markup package's compile, where it is derived again from the context
-		class and compared (`WordPress.checkMarkupCallbacks`).
+		A block's context record as one line of JSON, compared with the
+		class in each compile that uses it (`WordPress.checkPlannedContexts`).
 	**/
 	public static function contextText(context:PluginBlockContext):String {
 		return PlanCodec.print(CONTEXT.codec.write(context));
+	}
+
+	/** One line in the shared context contract for the markup and private compiles. */
+	public static function contextLine(block:PluginBlock):String {
+		return block.name + " " + block.context.className + " " + contextText(block.context);
 	}
 
 	/**

@@ -341,6 +341,17 @@ class PluginPrivateRuntimeCompiler {
 					+ "="
 					+ RestRules.responseSignature(loader.loader.result, false)].join(";"));
 		}
+		// Conditional fields can change the stock PHP constructor even when the class name stays the same.
+		final contexts = [
+			for (block in plan.blocks)
+				if (block.render != null && block.render.loader != null && block.render.loader.contextName != null) PluginPlanCodec.contextLine(block)
+		];
+		if (contexts.length != 0) {
+			final path = Path.join(root, "planned-contexts.txt");
+			CompileServerSession.writeIfChanged(path, Buffer.from(contexts.join("\n") + "\n", "utf8"));
+			arguments.push("-D");
+			arguments.push("wordpress-hx-planned-contexts=" + path);
+		}
 		// The action adapters build each form object from the planned fields in order, so the
 		// real form classes must declare exactly those.
 		final forms = [

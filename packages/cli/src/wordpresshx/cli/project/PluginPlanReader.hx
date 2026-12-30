@@ -753,6 +753,9 @@ class PluginPlanReader {
 							+ ", which is not a settings class of the plugin");
 					}
 				}
+				if (loader.contextName != null && blockContext != null && classes.exists(blockContext.className)) {
+					invalid(label + " loader must take a registered settings class as settings, not context");
+				}
 				checkLoader(loader, context, [for (value in leading) value.name], label + " loader", blockContext);
 			}
 			final method = PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(block.name));
