@@ -44,7 +44,7 @@ class PluginBlockRenderAdapter {
 
 	/**
 		The private method that calls the block's loader with the checked
-		attributes and the settings objects it takes (PluginLoaderAdapter),
+		attributes, context and settings objects it takes (PluginLoaderAdapter),
 		or null when the block has no loader. `privateClass` maps a Haxe
 		class to its PHP class in the private runtime.
 	**/
@@ -67,8 +67,22 @@ class PluginBlockRenderAdapter {
 					}
 			]
 		};
+		final context = loader.contextName == null ? null : {
+			className: privateClass(render.context.className),
+			fields: [
+				for (field in render.context.fields)
+					{
+						name: field.name,
+						type: switch field.value {
+							case ContextString(_): PhpStringType;
+							case ContextInt(_): PhpIntType;
+							case ContextBool(_): PhpBoolType;
+						}
+					}
+			]
+		};
 		return PluginLoaderAdapter.method(loader, "block " + blockName, PhpTargetRules.loadMethod(blockName), attributes, privateClass,
-			parameter -> PluginSettingsAdapter.instance(plan, parameter, privateClass));
+			parameter -> PluginSettingsAdapter.instance(plan, parameter, privateClass), context);
 	}
 
 	/**
@@ -119,8 +133,8 @@ class PluginBlockRenderAdapter {
 		attributes can never fill a field of a brand type such as ServerMarkup
 		(the macro refuses other field types).
 
-		A block with a loader first calls it with the checked attributes,
-		as an object of the attributes class in the private runtime
+		A block with a loader first calls it with the checked attributes
+		and context it takes, as objects in the private runtime
 		(`privateClass`), through `loaderMethod`, and passes the rebuilt
 		result after the attributes record. When the result does not match
 		its declared type, the block renders nothing and the adapter reports
@@ -173,8 +187,13 @@ class PluginBlockRenderAdapter {
 			if (privateClass == null) {
 				throw new wordpresshx.cli.CliFailure("WPHX5200", "the loader of block " + blockName + " needs the private runtime", 5, "private-php-emission");
 			}
-			final loaded = PhpStaticCall("self", PhpTargetRules.loadMethod(blockName),
-				loader.attributesName != null ? [for (parameter in render.parameters) PhpVar(parameter.name)] : []);
+			final inputs:Array<PhpExpr> = loader.attributesName == null ? [] : [for (parameter in render.parameters) PhpVar(parameter.name)];
+			if (loader.contextName != null) {
+				for (field in context.fields) {
+					inputs.push(PhpArrayRead(PhpVar(CONTEXT), PhpString(field.name)));
+				}
+			}
+			final loaded = PhpStaticCall("self", PhpTargetRules.loadMethod(blockName), inputs);
 			[
 				PhpLocal(LOADED, loaded),
 				PhpIf(PhpBinop("!==", PhpNull, PhpVar(LOADED)), [

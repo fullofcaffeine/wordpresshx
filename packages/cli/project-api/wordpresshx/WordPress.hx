@@ -4178,7 +4178,7 @@ final class WordPress {
 				location: method.location
 			};
 		}
-		final loaded = loaderCall(loadExpr, owner, "`" + block + "` loader");
+		final loaded = loaderCall(loadExpr, owner, "`" + block + "` loader", null, contextOwner);
 		if (next == null || isObjectType(next.t)) {
 			// The author's own name for the loader's result where a later parameter has one.
 			final named = Lambda.find(arguments.slice(index), argument -> !isObjectType(argument.t));
@@ -4242,13 +4242,13 @@ final class WordPress {
 		A loader: a public static function of the private runtime, outside the
 		markup and editor packages, that may read WordPress through
 		`wordpresshx.api`. A block's loader may take its attributes record
-		(`owner`) first, an intro's loader (`owner` null) takes the page's
+		(`owner`) first, then its declared context. An intro's loader (`owner` null) takes the page's
 		settings class (`pageClass`) or nothing; then a block's loader takes
 		settings classes. It returns a record or an Array that markup can
 		take (`loaderValue`, `PluginPlanRules.markupValue`). `loaderRole`
 		names the loader in a report, such as "`acme/card` loader".
 	**/
-	static function loaderCall(expression:Expr, owner:Null<ClassType>, loaderRole:String, ?pageClass:String):LoadedCall {
+	static function loaderCall(expression:Expr, owner:Null<ClassType>, loaderRole:String, ?pageClass:String, ?contextOwner:ClassType):LoadedCall {
 		final method = staticMethod(expression, loaderRole);
 		final role = loaderRole + " `" + method.display + "`";
 		if (inMarkupPackage(method.className)) {
@@ -4265,17 +4265,27 @@ final class WordPress {
 			attributesName = arguments[0].name;
 			rest = arguments.slice(1);
 		}
+		var contextName:Null<String> = null;
+		final contextPath = contextOwner == null ? null : contextOwner.pack.concat([contextOwner.name]).join(".");
+		if (attributesName != null && contextPath != null && rest.length > 0 && classPath(rest[0].t) == contextPath) {
+			requiredParameter(rest[0], contextPath, contextOwner.name, role, "the block always passes its context", expression.pos);
+			contextName = rest[0].name;
+			rest = rest.slice(1);
+		}
 		final takes = owner == null ? "an intro's loader takes only the page's settings class `"
 			+ simpleName(pageClass)
 			+ "`" : "a block's loader takes only the attributes class `"
 			+ owner.name
-			+ "` and settings classes";
+			+ "`"
+			+ (contextOwner == null ? "" : ", its context `" + contextOwner.name + "` immediately after the attributes,")
+			+ " and settings classes";
 		for (index in 0...rest.length) {
 			final argument = rest[index];
 			final parameter = role + " parameter `" + argument.name + "`";
 			final path = classPath(argument.t);
 			final shown = "`" + PluginError.typeText(argument.t) + "`";
 			if (!isObjectType(argument.t)
+				|| (contextPath != null && path == contextPath)
 				|| (owner == null && index > 0)
 				|| (ownerPath != null && path == ownerPath && attributesName != null)) {
 				PluginErrors.TooManyParameters.fail(parameter + " has type " + shown + ", but " + takes, "`" + argument.name + "`", method.display,
@@ -4308,6 +4318,7 @@ final class WordPress {
 				className: method.className,
 				methodName: method.methodName,
 				attributesName: attributesName,
+				contextName: contextName,
 				settings: settings,
 				result: result,
 				parameter: parameter,

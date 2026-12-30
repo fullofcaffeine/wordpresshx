@@ -43,8 +43,8 @@ private typedef PrivateEntryMethod = {
 	/**
 		The settings objects the method takes after `parameters`, the query
 		values and the body; the adapter builds each from the stored
-		settings. A block's loader takes the attributes object first, listed
-		here too.
+		settings. A block's loader can also take attributes and context
+		objects first, listed here in the order of the generated call.
 	**/
 	final settings:Array<PluginSettingsParameter>;
 
@@ -1077,7 +1077,7 @@ class PluginPrivateRuntimeCompiler {
 	/**
 		Every loader with the objects its adapter passes: a block's
 		attributes object (an instance of the block's attributes class), when
-		the loader takes it, then its settings objects. An admin action's
+		the loader takes it, then its context object if requested, then its settings objects. An admin action's
 		function takes its form object the same way.
 	**/
 	static function plannedLoaders(plan:PluginPlan):Array<{loader:PluginLoader, parameters:Array<PluginSettingsParameter>}> {
@@ -1087,8 +1087,11 @@ class PluginPrivateRuntimeCompiler {
 			final loader = render == null ? null : render.loader;
 			if (loader != null) {
 				final attributesName = loader.attributesName;
-				final attributes:Array<PluginSettingsParameter> = attributesName == null ? [] : [{name: attributesName, className: block.attributes}];
-				result.push({loader: loader, parameters: attributes.concat(loader.settings)});
+				final parameters:Array<PluginSettingsParameter> = attributesName == null ? [] : [{name: attributesName, className: block.attributes}];
+				if (loader.contextName != null) {
+					parameters.push({name: loader.contextName, className: block.context.className});
+				}
+				result.push({loader: loader, parameters: parameters.concat(loader.settings)});
 			}
 		}
 		for (page in plan.settingsPages) {

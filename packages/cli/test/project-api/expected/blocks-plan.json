@@ -155,6 +155,7 @@
         "loader": {
           "attributesName": "shelf",
           "className": "fixture.blocks.ShelfLoader",
+          "contextName": null,
           "endColumn": 3,
           "endLine": 10,
           "methodName": "newest",
@@ -298,6 +299,7 @@
         "loader": {
           "attributesName": "shelf",
           "className": "fixture.blocks.ShelfLoader",
+          "contextName": "context",
           "endColumn": 3,
           "endLine": 15,
           "methodName": "linked",
@@ -363,7 +365,7 @@
   "postTypes": [],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v29",
+  "schema": "wordpress-hx.plugin-plan.v30",
   "settingsPages": [
     {
       "capability": "manage_options",

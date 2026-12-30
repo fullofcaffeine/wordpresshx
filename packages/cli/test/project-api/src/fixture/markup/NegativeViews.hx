@@ -56,6 +56,10 @@ final class NegativeViews {
 		return <p>{card.title}</p>;
 	}
 
+	public static function loadedInContext(card:Card, context:negative.blocks.CardContext, posts:Array<Post>):ServerMarkup {
+		return <p>{card.title} {context.postId}</p>;
+	}
+
 	public static function contextual(card:Card, context:negative.blocks.CardContext):ServerMarkup {
 		return <p>{card.title} {context.postId}</p>;
 	}

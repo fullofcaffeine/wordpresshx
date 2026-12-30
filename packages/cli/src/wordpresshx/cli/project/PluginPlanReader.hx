@@ -228,7 +228,7 @@ class PluginPlanReader {
 		private compile checks the loader's real signature and result, and
 		the reflaxe.php compile checks the markup function's parameter.
 	**/
-	static function checkLoader(loader:PluginLoader, context:ProjectContext, taken:Array<String>, label:String):Void {
+	static function checkLoader(loader:PluginLoader, context:ProjectContext, taken:Array<String>, label:String, ?blockContext:PluginBlockContext):Void {
 		if (!PluginPlanRules.haxeTypePath(loader.className)
 			|| !PluginPlanRules.haxeIdentifier(loader.methodName)
 			|| PhpTargetRules.reservedAdapterMethod(loader.methodName)
@@ -237,6 +237,12 @@ class PluginPlanReader {
 		}
 		final attributesName = loader.attributesName;
 		final names = attributesName == null ? [] : [attributesName];
+		if (loader.contextName != null) {
+			if (blockContext == null || attributesName == null || loader.contextName == attributesName) {
+				invalid(label + " context requires a declared block context and a distinct attributes parameter first");
+			}
+			names.push(loader.contextName);
+		}
 		for (name in names.concat([for (setting in loader.settings) setting.name])) {
 			if (!PluginPlanRules.haxeIdentifier(name) || !PhpTargetRules.acceptsParameter(name)) {
 				invalid(label + " parameter name is not a Haxe identifier PHP accepts");
@@ -747,7 +753,7 @@ class PluginPlanReader {
 							+ ", which is not a settings class of the plugin");
 					}
 				}
-				checkLoader(loader, context, [render.attributesName], label + " loader");
+				checkLoader(loader, context, [for (value in leading) value.name], label + " loader", blockContext);
 			}
 			final method = PhpTargetRules.adapterMethodKey(PhpTargetRules.renderMethod(block.name));
 			if (renders.exists(method)) {

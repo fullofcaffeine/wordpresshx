@@ -770,6 +770,42 @@ def check_dev_starts(runtime: Runtime, built: Path, evidence: Path) -> None:
         session.stop()
 
 
+def build_with_loader(runtime: Runtime, project: Path) -> int:
+    """Keep the markup-only build's goldens, then package a loader for the real WordPress Query Loop."""
+    package = project / "src/typed/cards"
+    site = package / "Site.hx"
+    view = package / "markup/CardView.hx"
+    shutil.copyfile(FIXTURE / "CardLoader.hx", package / "CardLoader.hx")
+    site.write_text(site.read_text().replace(RENDER_LINE, "\t\t\t\tload: CardLoader.load,\n" + RENDER_LINE))
+    signature = RENDER_FROM.replace("content:BlockContent", "content:BlockContent, loaded:{final title:String;}")
+    view.write_text(view.read_text().replace(RENDER_FROM, signature).replace("card.title", "loaded.title"))
+    # Reusing the attributes parameter as the context parameter in a rewritten plan
+    # must fail before changing the published markup-only plugin.
+    original = site.read_text()
+    tamper = package / "Tamper.hx"
+    before = output_snapshot(project)
+    tamper.write_text(TAMPER_MACRO)
+    site.write_text(original.replace(
+        "final class Site {",
+        """@:build(typed.cards.Tamper.install('"contextName":"where"', '"contextName":"card"'))\nfinal class Site {""",
+        1,
+    ))
+    try:
+        failure = diagnostic(runtime.command(project, "build", expected=5))
+    finally:
+        tamper.unlink()
+        site.write_text(original)
+    assert failure["code"] == "WPHX3301" and "distinct attributes parameter" in str(failure["message"]), failure
+    assert output_snapshot(project) == before, "a duplicate loader parameter changed the published output"
+    runtime.no_write += 1
+
+    runtime.command(project, "build")
+    plugin = project / "build/wordpress" / SLUG
+    assert_public_plugin_permissions(plugin)
+    files = [path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()]
+    return import_module("test-plugin-blocks").assert_package_holds(project, SLUG, files)
+
+
 def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     """Build the dynamic block plugin, check it, and return what the WordPress lane needs."""
     expected_asset = json.loads((FIXTURE / "expected/editor-asset.json").read_text())
@@ -910,6 +946,7 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
     assert asset_build["payload"]["reason"] == (
         "@wordpress/scripts bundled editor/editor.js and editor/extensions.js and view/view.js with their asset files"
     ), asset_build
+    loader_entries = build_with_loader(runtime, project)
     return {
         "plugin": plugin,
         "slug": SLUG,
@@ -918,5 +955,5 @@ def build(runtime: Runtime, evidence: Path) -> dict[str, object]:
         "version": version,
         "dependencies": dependencies,
         "viewVersion": view_version,
-        "summary": {"negativeCases": negatives, "editorDependencies": dependencies, "zipEntries": zip_entries},
+        "summary": {"negativeCases": negatives, "editorDependencies": dependencies, "zipEntries": zip_entries, "loaderZipEntries": loader_entries},
     }

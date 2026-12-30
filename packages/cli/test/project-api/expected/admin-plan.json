@@ -26,6 +26,7 @@
           "handler": {
             "attributesName": "form",
             "className": "fixture.admin.Tasks",
+            "contextName": null,
             "endColumn": 3,
             "endLine": 13,
             "methodName": "reschedule",
@@ -71,6 +72,7 @@
           "handler": {
             "attributesName": "form",
             "className": "fixture.admin.Tasks",
+            "contextName": null,
             "endColumn": 3,
             "endLine": 17,
             "methodName": "archive",
@@ -118,6 +120,7 @@
       "loader": {
         "attributesName": null,
         "className": "fixture.admin.Tasks",
+        "contextName": null,
         "endColumn": 3,
         "endLine": 9,
         "methodName": "open",
@@ -244,7 +247,7 @@
   ],
   "profile": "wp70-release",
   "routes": [],
-  "schema": "wordpress-hx.plugin-plan.v29",
+  "schema": "wordpress-hx.plugin-plan.v30",
   "settingsPages": [
     {
       "capability": "manage_options",

@@ -4,7 +4,7 @@ import haxe.Exception;
 import wordpresshx.plan.PluginPlan;
 
 /**
-	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v29`, defined once
+	The JSON of the plugin plan, `wordpress-hx.plugin-plan.v30`, defined once
 	for both directions. The `WordPress.plugin` macro writes a plan with
 	`write` (in the Haxe macro interpreter), and `wphx` reads it back with
 	`read` (in Node).
@@ -23,7 +23,7 @@ import wordpresshx.plan.PluginPlan;
 	`r.field(...)` line to its record here.
 **/
 class PluginPlanCodec {
-	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v29";
+	public static inline final SCHEMA = "wordpress-hx.plugin-plan.v30";
 
 	/** The plan as one line of JSON, without the final line feed. */
 	public static function write(plan:PluginPlan):String {
@@ -488,6 +488,7 @@ class PluginPlanCodec {
 	static final LOADER:PlanRecord<PluginLoader> = PlanRecord.sorted("plugin loader", (r:PlanFields<PluginLoader>) -> {
 		attributesName: r.field("attributesName", PlanCodec.nullable(PlanCodec.text), loader -> loader.attributesName),
 		className: r.field("className", PlanCodec.text, loader -> loader.className),
+		contextName: r.field("contextName", PlanCodec.nullable(PlanCodec.text), loader -> loader.contextName),
 		methodName: r.field("methodName", PlanCodec.text, loader -> loader.methodName),
 		parameter: r.field("parameter", PlanCodec.text, loader -> loader.parameter),
 		result: r.field("result", RESPONSE, loader -> loader.result),
