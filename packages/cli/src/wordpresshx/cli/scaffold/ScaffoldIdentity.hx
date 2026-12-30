@@ -66,9 +66,12 @@ class ScaffoldIdentity {
 	}
 
 	/** The name of a project that `wphx init` sets up without a name: that of its folder. */
-	public static function folderProjectId(folder:String):String {
+	public static function folderProjectId(folder:String, kind:ScaffoldRequest.ScaffoldKind):String {
 		return isProjectId(folder) ? folder : throw new CliFailure("WPHX3003", "this folder's name cannot be the name of a project: " + folder, 2,
-			"scaffold-plan", null, ["Give the project a name: `wphx init recipe-cards`.", NAME_RULE]);
+			"scaffold-plan", null, [
+				"Give the project a name: " + (kind == Plugin ? "`wphx init plugin recipe-cards`." : "`wphx init theme quiet-press`."),
+				NAME_RULE
+			]);
 	}
 
 	static function isProjectId(value:String):Bool {
@@ -77,7 +80,7 @@ class ScaffoldIdentity {
 
 	public static function profile(value:String):String {
 		if (value != PROFILE) {
-			throw new CliFailure("WPHX3004", "site scaffolding currently supports only the exact wp70-release profile", 2, "scaffold-plan", null, [
+			throw new CliFailure("WPHX3004", "scaffolding currently supports only the exact wp70-release profile", 2, "scaffold-plan", null, [
 				"Use --profile wp70-release; other profiles need their own complete consumer evidence."
 			]);
 		}

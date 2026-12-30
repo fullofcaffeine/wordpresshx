@@ -5,7 +5,7 @@ set -euo pipefail
 # build). The lanes always run in this order:
 #   checks    formatting, the strict-type scan, the hooks part of the project
 #             API test, the wordpresshx.api and display request tests, a second
-#             wphx build that must be byte-identical, a new site typed by Haxe,
+#             wphx build that must be byte-identical, an initialized plugin typed by Haxe,
 #             the pinned Node image
 #   api-content
 #             the content part of the project API test: blocks, the editor,
@@ -232,12 +232,17 @@ fi
 bash "${repository_root}/scripts/php-quality/expose-runtime.sh" "${test_root}/runtime-a"
 
 if selected_lane checks; then
-  mkdir -p "${test_root}/actual-parent"
-  node "${test_root}/runtime-a/index.js" new site actual-site \
-    --project "${test_root}/actual-parent" --json >/dev/null
+  mkdir -p "${test_root}/actual-parent/actual-plugin"
+  node "${test_root}/runtime-a/index.js" init plugin \
+    --project "${test_root}/actual-parent/actual-plugin" --json >/dev/null
   (
-    cd "${test_root}/actual-parent/actual-site"
-    haxe .wphx/bootstrap/project.hxml
+    cd "${test_root}/actual-parent/actual-plugin"
+    # Type the bootstrap directly with the inputs WordPress.plugin reads from wphx.
+    haxe -cp "${package_root}/project-api" -cp "${repository_root}/packages/build/src" \
+      -D wordpress-hx-project-id=actual-plugin -D wordpress-hx-profile=wp70-release \
+      -D wordpress-hx-source-roots=src -D "wordpress-hx-plan-output=${test_root}/plugin-plan.json" \
+      .wphx/bootstrap/project.hxml
+    test -s "${test_root}/plugin-plan.json"
   )
 
   docker run --rm --network none \

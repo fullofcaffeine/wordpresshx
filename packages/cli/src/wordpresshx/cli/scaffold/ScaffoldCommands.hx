@@ -50,8 +50,8 @@ class ScaffoldCommands {
 		final folder = relative == "" ? "this folder" : relative + "/";
 		final changed = plan.files.filter(file -> file.action != Create);
 		final lines = if (dryRun) {
-			final command = plan.mode == NewProject ? "new " + plan.kindLabel() : "init";
-				['Nothing was written. `wphx $command` would write in $folder:', ""].concat([
+			final command = (plan.mode == NewProject ? "new " : "init ") + plan.kindLabel();
+			['Nothing was written. `wphx $command` would write in $folder:', ""].concat([
 				for (file in plan.files)
 					"  " + (file.action == Create ? "" : "(changed) ") + file.relativePath
 			]);
@@ -79,11 +79,6 @@ class ScaffoldCommands {
 					"The plugin" + start
 				];
 			case Theme: ["  wphx build    writes the theme and its ZIP, " + zip, "", "The theme" + start];
-			case Site: [
-					"  wphx check    checks the Haxe",
-					"",
-					"A site project does not build anything for WordPress yet. For a plugin or a theme, use `wphx new plugin` or `wphx new theme`."
-				];
 		};
 	}
 }

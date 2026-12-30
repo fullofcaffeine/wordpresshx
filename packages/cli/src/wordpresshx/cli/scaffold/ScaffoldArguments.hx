@@ -65,32 +65,28 @@ class ScaffoldArguments {
 			}
 		}
 		ScaffoldIdentity.profile(profile);
-		if (command == "new") {
-			if (positionals.length != 2) {
+		final mode = command == "new" ? NewProject : ExistingProject;
+		switch mode {
+			case NewProject if (positionals.length != 2):
 				return usage(command, "new needs what to make and its name, such as `wphx new plugin recipe-cards`");
-			}
-			final kind = positionals[0];
-			final scaffoldKind = switch kind {
-				case "site": Site;
-				case "plugin": Plugin;
-				case "theme": Theme;
-				case _: null;
-			};
-			if (scaffoldKind == null) {
-				if (KNOWN_UNAVAILABLE.indexOf(kind) >= 0) {
-					throw new CliFailure("WPHX3002", "wphx new cannot make a " + kind + " project yet", 2, "scaffold-plan", null, [
-						"Use `wphx new plugin <name>`; a block belongs to a plugin. For a classic theme use `wphx new theme <name>`."
-					]);
-				}
-				return usage(command, "wphx new makes a plugin, a theme or a site, not: " + kind);
-			}
-			return new ScaffoldRequest(NewProject, scaffoldKind, ScaffoldIdentity.projectId(positionals[1]), profile, projectPath, dryRun, json);
+			case ExistingProject if (positionals.length < 1 || positionals.length > 2):
+				return usage(command, "init needs a plugin or theme and accepts one optional project name");
+			case _:
 		}
-		if (positionals.length > 1) {
-			return usage(command, "init accepts at most one project name");
-		}
-		final requested = positionals.length == 0 ? null : ScaffoldIdentity.projectId(positionals[0]);
-		return new ScaffoldRequest(ExistingProject, Site, requested, profile, projectPath, dryRun, json);
+		final kind:ScaffoldKind = switch positionals[0] {
+			case "plugin": Plugin;
+			case "theme": Theme;
+			case "site":
+				throw new CliFailure("WPHX3002", "wphx cannot create a complete site yet", 2, "scaffold-plan", null, CommandHelp.fix(command));
+			case other if (mode == NewProject && KNOWN_UNAVAILABLE.indexOf(other) >= 0):
+				throw new CliFailure("WPHX3002", "wphx new cannot make a " + other + " project yet", 2, "scaffold-plan", null, [
+					"Use `wphx new plugin <name>`; a block belongs to a plugin. For a classic theme use `wphx new theme <name>`."
+				]);
+			case other:
+				return usage(command, "wphx " + command + " needs a plugin or theme, got " + other);
+		};
+		final name = positionals.length == 2 ? ScaffoldIdentity.projectId(positionals[1]) : null;
+		return new ScaffoldRequest(mode, kind, name, profile, projectPath, dryRun, json);
 	}
 
 	static function usage<T>(command:String, message:String, ?unknownOption:String):T {

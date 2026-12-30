@@ -50,13 +50,12 @@ class ScaffoldPlan {
 	public function operation():String {
 		return switch mode {
 			case NewProject: "new-" + kindLabel();
-			case ExistingProject: "init-site";
+			case ExistingProject: "init-" + kindLabel();
 		};
 	}
 
 	public function kindLabel():String {
 		return switch kind {
-			case Site: "site";
 			case Plugin: "plugin";
 			case Theme: "theme";
 		};

@@ -576,7 +576,7 @@ def nested_root_gate(runtime: Runtime, parent: Path) -> None:
     scaffold_parent = parent / "nested-parent"
     scaffold_parent.mkdir()
     runtime.document(
-        ["new", "site", "nested-output", "--project", str(scaffold_parent)],
+        ["new", "plugin", "nested-output", "--project", str(scaffold_parent)],
         cwd=parent,
     )
     project = scaffold_parent / "nested-output"

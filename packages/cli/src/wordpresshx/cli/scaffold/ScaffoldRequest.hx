@@ -6,7 +6,6 @@ enum ScaffoldMode {
 }
 
 enum ScaffoldKind {
-	Site;
 	Plugin;
 	Theme;
 }

@@ -78,8 +78,14 @@ The command families are:
   `diff-profile`, `clean`, `package`, and `doctor`; and
 - the long-running local orchestrator: `dev`.
 
-`new site` is the greenfield happy path. `init` adds the bootstrap to an
-existing project without adopting native files. `profile use` and `lock` are
+Amended 2026-12-29 (`wordpresshx-g8.1.15`). Use `new plugin` or `new theme`
+to create a directory and `init plugin` or `init theme` to use an existing
+one. Both paths produce the same typed project for a given kind and name.
+Require an explicit kind because the old site starter built a ZIP with
+nothing to install. Defer `new site` until it can produce a working site.
+Existing site projects still load. Initialization does not adopt native files.
+
+`profile use` and `lock` are
 explicit reviewable mutations; ordinary `build`, `check`, and `dev` never
 silently rewrite a stale project lock or install a package.
 

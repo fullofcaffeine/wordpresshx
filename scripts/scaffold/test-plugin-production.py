@@ -2745,11 +2745,11 @@ def run(runtime_root: Path) -> dict[str, object]:
         first_plan = runtime.scaffold(
             ["new", "plugin", "typed-news", "--project", str(first_parent)]
         )
-        second_plan = runtime.scaffold(
-            ["new", "plugin", "typed-news", "--project", str(second_parent)]
-        )
         first = first_parent / "typed-news"
         second = second_parent / "typed-news"
+        second.mkdir()
+        second_plan = runtime.scaffold(["init", "plugin", "--project", str(second)])
+        assert second_plan["operation"] == "init-plugin" and second_plan["kind"] == "plugin"
         assert first_plan["files"] == second_plan["files"]
         assert snapshot(first) == snapshot(second)
         maintained_suffixes = {".php", ".js", ".ts", ".tsx", ".css"}

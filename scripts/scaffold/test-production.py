@@ -29,6 +29,7 @@ def load_contract():
 
 CONTRACT = load_contract()
 EVENT_VALIDATOR = CONTRACT.ClosedSchemaValidator(json.loads((ROOT / "schemas/cli-event.schema.json").read_text()))
+PLAN_VALIDATOR = CONTRACT.ClosedSchemaValidator(json.loads((ROOT / "schemas/scaffold-plan.schema.json").read_text()))
 NODE_IMAGE = (
     "docker.io/library/node@sha256:"
     "b04ce4ae4e95b522112c2e5c52f781471a5cbc3b594527bcddedee9bc48c03a0"
@@ -212,9 +213,10 @@ class Runtime:
 
 
 def validate_plan(plan: dict[str, object]) -> None:
+    PLAN_VALIDATOR.validate(plan)
     assert set(plan) == PLAN_KEYS
     assert plan["schema"] == "wordpress-hx.scaffold-plan.v1"
-    assert (plan["operation"], plan["kind"]) in {("new-site", "site"), ("init-site", "site"), ("new-plugin", "plugin"), ("new-theme", "theme")}
+    assert (plan["operation"], plan["kind"]) in {("init-plugin", "plugin"), ("init-theme", "theme"), ("new-plugin", "plugin"), ("new-theme", "theme")}
     assert plan["profile"] == "wp70-release"
     assert plan["target"] == plan["projectId"]
     assert plan["status"] == ("planned" if plan["dryRun"] else "published")
@@ -277,9 +279,8 @@ def run(runtime_root: Path) -> dict[str, object]:
         make_tools(evidence)
         runtime = Runtime(runtime_root, evidence)
 
-        schema = json.loads((ROOT / "schemas/scaffold-plan.schema.json").read_text())
-        assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
-        assert schema["additionalProperties"] is False
+        assert PLAN_VALIDATOR.schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+        assert PLAN_VALIDATOR.schema["additionalProperties"] is False
 
         first_parent = evidence / "first"
         second_parent = evidence / "second"
@@ -287,7 +288,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         second_parent.mkdir()
         dry_before = snapshot(first_parent)
         dry = runtime.scaffold(
-            ["new", "site", "acme-observatory", "--project", runtime.container(first_parent), "--dry-run"]
+            ["new", "plugin", "acme-observatory", "--project", runtime.container(first_parent), "--dry-run"]
         )
         assert dry["dryRun"] is True and dry["status"] == "planned"
         assert snapshot(first_parent) == dry_before
@@ -297,7 +298,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         normalized_parent.mkdir()
         normalized_before = snapshot(normalized_parent)
         normalized = runtime.scaffold(
-            ["new", "site", "class-1", "--project", runtime.container(normalized_parent), "--dry-run"]
+            ["new", "plugin", "class-1", "--project", runtime.container(normalized_parent), "--dry-run"]
         )
         assert normalized["entryPoint"] == "class_site.p_1.Site"
         assert any(item["path"] == "src/class_site/p_1/Site.hx" for item in normalized["files"])
@@ -305,10 +306,10 @@ def run(runtime_root: Path) -> dict[str, object]:
         runtime.no_write += 1
 
         first_plan = runtime.scaffold(
-            ["new", "site", "acme-observatory", "--project", runtime.container(first_parent)]
+            ["new", "plugin", "acme-observatory", "--project", runtime.container(first_parent)]
         )
         second_plan = runtime.scaffold(
-            ["new", "site", "acme-observatory", "--project", runtime.container(second_parent)]
+            ["new", "plugin", "acme-observatory", "--project", runtime.container(second_parent)]
         )
         first = first_parent / "acme-observatory"
         second = second_parent / "acme-observatory"
@@ -321,8 +322,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert_no_private_stages(second_parent)
         assert not any(path.suffix in {".php", ".js", ".ts", ".tsx", ".css"} for path in first.rglob("*"))
         site_source = (first / "src/acme/observatory/Site.hx").read_text()
-        assert 'public static inline final id = "acme-observatory";' in site_source
-        assert 'public static inline final profile = "wp70-release";' in site_source
+        assert "WordPress.plugin();" in site_source
         scaffold_lock = json.loads((first / ".wphx/project.lock.json").read_text())
         # The committed project locks pin the same toolchain that wphx scaffolds
         # today, Genes included (its pin is packages/gutenberg/dependency-lock.json).
@@ -334,6 +334,23 @@ def run(runtime_root: Path) -> dict[str, object]:
             assert scaffold_lock["components"] == committed_lock["components"], (
                 f"{committed.relative_to(ROOT)} locks other components than wphx scaffolds"
             )
+
+        # Existing site-only projects still load. This Node-only check uses the old entry shape,
+        # with no plugin declaration or editor imports. The plugin and theme lanes compile the real targets.
+        for project in (first, second):
+            package = project / "src/acme/observatory"
+            (package / "Site.hx").write_text(
+                'package acme.observatory;\nclass Site {\n'
+                '    public static inline final id = "acme-observatory";\n'
+                '    public static inline final profile = "wp70-release";\n'
+                '    public static function main():Void {}\n}\n'
+            )
+            (project / "test/acme/observatory/SiteTest.hx").write_text(
+                "package acme.observatory;\nclass SiteTest { static final identity:String = Site.id; }\n"
+            )
+            for lane in ("editor", "markup"):
+                (package / lane / "import.hx").unlink()
+                (package / lane).rmdir()
 
         before_doctor = snapshot(first)
         doctor_documents = runtime.project_command(first, "doctor")
@@ -379,14 +396,16 @@ def run(runtime_root: Path) -> dict[str, object]:
         (init_root / ".gitignore").write_text(marker_source)
         init_before = snapshot(init_root)
         init_dry = runtime.scaffold(
-            ["init", "--project", runtime.container(init_root), "--dry-run"]
+            ["init", "plugin", "--project", runtime.container(init_root), "--dry-run"]
         )
         marker_action = next(item for item in init_dry["files"] if item["path"] == ".gitignore")
         assert marker_action["action"] == "update-marker"
         assert marker_action["beforeSha256"] == hashlib.sha256(marker_source.encode()).hexdigest()
         assert snapshot(init_root) == init_before
         runtime.no_write += 1
-        init_plan = runtime.scaffold(["init", "--project", runtime.container(init_root)])
+        init_plan = runtime.scaffold(["init", "plugin", "--project", runtime.container(init_root)])
+        assert init_plan["files"] == init_dry["files"]
+        assert init_plan["operation"] == "init-plugin"
         validate_published(init_root, init_plan)
         assert unrelated.read_bytes() == b"hand-owned notes\n"
         assert (init_root / ".gitignore").read_text() == "vendor/\n" + MANAGED_BLOCK + "\nkeep.log\n"
@@ -399,7 +418,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         (kept_root / ".vscode/settings.json").write_bytes(b'{"editor.tabSize": 4}\n')
         (kept_root / "assets").mkdir()
         (kept_root / "assets/hosts-link").symlink_to("/etc/hosts")
-        kept_result = runtime.invoke(["init", "--project", runtime.container(kept_root), "--json"])
+        kept_result = runtime.invoke(["init", "plugin", "--project", runtime.container(kept_root), "--json"])
         kept_plan = json.loads(kept_result.stdout)
         validate_plan(kept_plan)
         validate_published(kept_root, kept_plan)
@@ -409,6 +428,15 @@ def run(runtime_root: Path) -> dict[str, object]:
         assert not (kept_root / ".wphx/runtime/ide").exists()
         assert_no_private_stages(kept_root.parent)
 
+        # An explicit slug in an existing folder may differ from the directory name.
+        theme = evidence / "My Theme"
+        theme.mkdir()
+        theme_plan = runtime.scaffold(["init", "theme", "quiet-press"], workdir=theme)
+        validate_published(theme, theme_plan)
+        assert theme_plan["operation"] == "init-theme" and theme_plan["projectId"] == "quiet-press"
+        fresh = runtime.scaffold(["new", "theme", "quiet-press", "--dry-run"])
+        assert theme_plan["files"] == fresh["files"]
+
         collision_parent = evidence / "collision-parent"
         collision_target = collision_parent / "existing-site"
         collision_target.mkdir(parents=True)
@@ -416,7 +444,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         expect_no_write(
             runtime,
             collision_parent,
-            ["new", "site", "existing-site", "--project", runtime.container(collision_parent)],
+            ["new", "plugin", "existing-site", "--project", runtime.container(collision_parent)],
             2,
             "WPHX3007",
         )
@@ -427,7 +455,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         expect_no_write(
             runtime,
             init_collision,
-            ["init", "--project", runtime.container(init_collision)],
+            ["init", "plugin", "--project", runtime.container(init_collision)],
             2,
             "WPHX3007",
         )
@@ -438,7 +466,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         expect_no_write(
             runtime,
             marker_missing,
-            ["init", "--project", runtime.container(marker_missing)],
+            ["init", "plugin", "--project", runtime.container(marker_missing)],
             5,
             "WPHX3005",
         )
@@ -448,7 +476,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         expect_no_write(
             runtime,
             marker_duplicate,
-            ["init", "--project", runtime.container(marker_duplicate)],
+            ["init", "plugin", "--project", runtime.container(marker_duplicate)],
             5,
             "WPHX3005",
         )
@@ -457,11 +485,11 @@ def run(runtime_root: Path) -> dict[str, object]:
         invalid_parent.mkdir()
         invalid_before = snapshot(invalid_parent)
         for arguments, code in (
-            (["new", "site", "Bad-Name", "--project", runtime.container(invalid_parent)], "WPHX3003"),
+            (["new", "plugin", "Bad-Name", "--project", runtime.container(invalid_parent)], "WPHX3003"),
             (
                 [
                     "new",
-                    "site",
+                    "theme",
                     "safe-name",
                     "--profile",
                     "wp69-release",
@@ -470,6 +498,9 @@ def run(runtime_root: Path) -> dict[str, object]:
                 ],
                 "WPHX3004",
             ),
+            (["new", "site", "safe-name", "--project", runtime.container(invalid_parent)], "WPHX3002"),
+            (["init", "site", "--project", runtime.container(invalid_parent)], "WPHX3002"),
+            (["init", "--project", runtime.container(invalid_parent)], "WPHX3001"),
             (["new", "block", "safe-name", "--project", runtime.container(invalid_parent)], "WPHX3002"),
         ):
             diagnostic = runtime.scaffold(arguments, expected=2)
@@ -485,7 +516,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         linked_before = snapshot(linked_root)
         external_before = snapshot(external)
         diagnostic = runtime.scaffold(
-            ["init", "--project", runtime.container(linked_root)], expected=5
+            ["init", "plugin", "--project", runtime.container(linked_root)], expected=5
         )
         assert diagnostic["code"] == "WPHX3006"
         assert snapshot(linked_root) == linked_before
@@ -497,7 +528,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         selected_link = evidence / "selected-link"
         os.symlink(real_selected, selected_link)
         diagnostic = runtime.scaffold(
-            ["init", "selected-site", "--project", runtime.container(selected_link)], expected=5
+            ["init", "theme", "selected-site", "--project", runtime.container(selected_link)], expected=5
         )
         assert diagnostic["code"] == "WPHX3006"
         assert snapshot(real_selected) == {}
@@ -506,7 +537,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         drift_parent = evidence / "drift-parent"
         drift_parent.mkdir()
         runtime.scaffold(
-            ["new", "site", "drift-site", "--project", runtime.container(drift_parent)]
+            ["new", "plugin", "drift-site", "--project", runtime.container(drift_parent)]
         )
         drift = drift_parent / "drift-site"
         hxml = drift / ".wphx/bootstrap/project.hxml"
@@ -528,7 +559,7 @@ def run(runtime_root: Path) -> dict[str, object]:
         rollback_before = snapshot(rollback_root)
         try:
             diagnostic = runtime.scaffold(
-                ["init", "--project", runtime.container(rollback_root)], expected=5
+                ["init", "theme", "--project", runtime.container(rollback_root)], expected=5
             )
             assert diagnostic["code"] == "WPHX3011"
             assert snapshot(rollback_root) == rollback_before

@@ -15,7 +15,7 @@ import wordpresshx.cli.project.AgentGuide;
 import wordpresshx.cli.project.IdeConfiguration;
 import wordpresshx.cli.project.SupportedToolchain;
 
-/** Render the complete minimal site, plugin or theme tree from one validated slug. */
+/** Render the complete minimal plugin or theme tree from one validated slug. */
 class ScaffoldRenderer {
 	/**
 		The editor package's prelude: the browser half's block, component, React
@@ -54,7 +54,7 @@ class ScaffoldRenderer {
 					case value: value;
 				}
 			case ExistingProject:
-				request.requestedProjectId == null ? ScaffoldIdentity.folderProjectId(Path.basename(selectedRoot)) : request.requestedProjectId;
+				request.requestedProjectId == null ? ScaffoldIdentity.folderProjectId(Path.basename(selectedRoot), request.kind) : request.requestedProjectId;
 		};
 		final targetRoot = switch request.mode {
 			case NewProject: Path.join(selectedRoot, projectId);
@@ -75,8 +75,7 @@ class ScaffoldRenderer {
 			new ScaffoldFile("README.md", readme(request.kind, projectId), Authored, Create),
 			new ScaffoldFile("package.json", manifest, Authored, Create),
 			new ScaffoldFile("package-lock.json", packageLock, Authored, Create),
-			new ScaffoldFile("src/" + entryPoint.split(".").join("/") + ".hx", siteSource(request.kind, packageName, projectId, request.profile), Authored,
-				Create),
+			new ScaffoldFile("src/" + entryPoint.split(".").join("/") + ".hx", siteSource(request.kind, packageName), Authored, Create),
 			new ScaffoldFile("test/" + packageName.split(".").join("/") + "/SiteTest.hx", siteTestSource(request.kind, packageName), Authored, Create),
 			new ScaffoldFile("wordpress-hx.json", ScaffoldJson.document(config, true), CliOwned, Create)
 		];
@@ -98,8 +97,6 @@ class ScaffoldRenderer {
 				for (file in ScaffoldTheme.files(packageName)) {
 					files.push(file);
 				}
-			case Site:
-				files.push(new ScaffoldFile("assets/.gitkeep", "", Authored, Create));
 		}
 		return new ScaffoldPlan(request.mode, request.kind, projectId, ScaffoldIdentity.displayName(projectId), packageName, entryPoint, request.profile,
 			targetRoot, projectId, files);
@@ -190,10 +187,11 @@ class ScaffoldRenderer {
 	**/
 	static function vscodeSettings(kind:ScaffoldKind, packageName:String):String {
 		final packagePath = "src/" + packageName.split(".").join("/");
-		final configuration = (label:String, hxml:String, files:Null<String>) -> ScaffoldJson.object([
+		final configuration = (label:String, hxml:String, files:String) -> ScaffoldJson.object([
 			ScaffoldJson.field("label", ScaffoldJson.text(label)),
-			ScaffoldJson.field("args", ScaffoldJson.array([ScaffoldJson.text(hxml)]))
-		].concat(files == null ? [] : [ScaffoldJson.field("files", ScaffoldJson.array([ScaffoldJson.text(files)]))]));
+			ScaffoldJson.field("args", ScaffoldJson.array([ScaffoldJson.text(hxml)])),
+			ScaffoldJson.field("files", ScaffoldJson.array([ScaffoldJson.text(files)]))
+		]);
 		final configurations = switch kind {
 			case Plugin: [
 					configuration("wphx editor", IdeConfiguration.EDITOR, packagePath + "/editor/**/*.hx"),
@@ -204,7 +202,6 @@ class ScaffoldRenderer {
 					configuration("wphx markup", IdeConfiguration.MARKUP, packagePath + "/markup/**/*.hx"),
 					configuration("wphx server", IdeConfiguration.SERVER, "**/*.hx")
 				];
-			case Site: [configuration("wphx server", IdeConfiguration.SERVER, null)];
 		};
 		return ScaffoldJson.document(ScaffoldJson.object([
 			ScaffoldJson.field("haxe.configurations", ScaffoldJson.array(configurations)),
@@ -249,12 +246,10 @@ class ScaffoldRenderer {
 		]), true);
 	}
 
-	static function siteSource(kind:ScaffoldKind, packageName:String, projectId:String, profile:String):String {
-		if (kind == Theme) {
-			return ScaffoldTheme.site(packageName);
-		}
-		if (kind == Plugin) {
-			return "package "
+	static function siteSource(kind:ScaffoldKind, packageName:String):String {
+		return switch kind {
+			case Theme: ScaffoldTheme.site(packageName);
+			case Plugin: "package "
 				+ packageName
 				+ ";\n\n"
 				+ "import wordpresshx.WordPress;\n\n"
@@ -262,28 +257,13 @@ class ScaffoldRenderer {
 				+ "final class Site {\n"
 				+ "\tpublic static final definition = WordPress.plugin();\n"
 				+ "}\n";
-		}
-		return "package "
-			+ packageName
-			+ ";\n\n"
-			+ "/** The site. A site project does not build anything for WordPress yet. */\n"
-			+ "final class Site {\n"
-			+ '\tpublic static inline final id = "'
-			+ projectId
-			+ '";\n'
-			+ '\tpublic static inline final profile = "'
-			+ profile
-			+ '";\n\n'
-			+ "\tpublic static function main():Void {}\n"
-			+ "}\n";
+		};
 	}
 
 	static function siteTestSource(kind:ScaffoldKind, packageName:String):String {
-		if (kind == Theme) {
-			return ScaffoldTheme.test(packageName);
-		}
-		if (kind == Plugin) {
-			return "package "
+		return switch kind {
+			case Theme: ScaffoldTheme.test(packageName);
+			case Plugin: "package "
 				+ packageName
 				+ ";\n\n"
 				+ "final class SiteTest {\n"
@@ -294,18 +274,7 @@ class ScaffoldRenderer {
 				+ "\t\t}\n"
 				+ "\t}\n"
 				+ "}\n";
-		}
-		return "package "
-			+ packageName
-			+ ";\n\n"
-			+ "final class SiteTest {\n"
-			+ "\tpublic static function identityIsTyped():Void {\n"
-			+ "\t\tfinal identity:String = Site.id;\n"
-			+ "\t\tif (identity.length == 0) {\n"
-			+ "\t\t\tthrow new haxe.Exception(\"site identity is empty\");\n"
-			+ "\t\t}\n"
-			+ "\t}\n"
-			+ "}\n";
+		};
 	}
 
 	/**
@@ -340,10 +309,9 @@ class ScaffoldRenderer {
 		final common = "## VS Code\n\n"
 			+ "Install the Haxe extension (`nadako.vshaxe`) and open this folder: completion, hover, go to definition and error marks work in the Haxe files. "
 			+ "`.vscode/settings.json` names the files that the extension reads. They are in `.wphx/runtime/ide/`. "
-			+ "`wphx new`, `wphx build` and `wphx dev` write them for this computer, and Git leaves them out.\n";
+			+ "`wphx new`, `wphx init`, `wphx build` and `wphx dev` write them for this computer, and Git leaves them out.\n";
 		final source = "src/" + packageName.split(".").join("/") + "/";
 		return switch kind {
-			case Site: common;
 			case Theme: common
 				+ "\nThe extension reads another file for `"
 				+ source
@@ -377,20 +345,18 @@ class ScaffoldRenderer {
 			case Theme: "A classic WordPress theme, written in Haxe with WordPressHx. `"
 				+ source
 				+ "Site.hx` declares the theme: its stylesheet, its menu location and its templates. `wphx` checks it and writes the PHP and the ZIP.\n\n";
-			case Site: "A WordPressHx project for a site. A site project does not build anything for WordPress yet: "
-				+ "for a plugin or a theme, use `wphx new plugin` or `wphx new theme`.\n\n";
 		};
 		final dev = switch kind {
 			case Plugin: "wphx dev      # build on each save, and try the plugin in a WordPress site (needs Docker)\n";
 			case Theme: "wphx dev --services=none    # build on each save\n";
-			case Site: "";
 		};
 		final commands = dev
 			+ "wphx check    # do everything that a build checks, and publish no files\n"
 			+ "wphx test     # run the tests in test/, without WordPress\n"
-			+ (kind == Site ? "" : "wphx build    # write the " + (kind == Theme ? "theme" : "plugin") + " and its ZIP\n");
+			+ "wphx build    # write the "
+			+ (kind == Theme ? "theme" : "plugin")
+			+ " and its ZIP\n";
 		final details = switch kind {
-			case Site: "";
 			case Plugin:
 				"`wphx dev` prints the address of the site, its admin user and the password. The site keeps its content until `wphx dev --fresh`. "
 				+ "`wphx build` writes the plugin in "
