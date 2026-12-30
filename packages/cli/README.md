@@ -349,9 +349,11 @@ Add the pair on separate lines with LF endings before you preview the change.
 # END wordpress-hx managed ignores
 ```
 
-The SDK owns the top-level Haxe package `wordpresshx`. For a name such as
+The CLI avoids package names owned by Haxe and the SDK, including `haxe`,
+`wordpress.hx` and `wordpresshx`. For a name such as
 `wordpresshx-demo`, the entry point is `wordpresshx_site.demo.Site` and the
-ZIP still uses `wordpresshx-demo`.
+ZIP still uses `wordpresshx-demo`. If your folder already has VS Code settings,
+the generated README shows which Haxe settings to merge into them.
 
 Older versions let `wphx init [name]` and `wphx new site <name>` create a
 site project whose ZIP held nothing to install. Existing projects still load.

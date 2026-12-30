@@ -67,19 +67,20 @@ class ScaffoldRenderer {
 		final manifest = packageManifest(projectId);
 		final packageLock = packageLock(projectId);
 		final projectLock = ScaffoldToolchain.lock(projectId, request.profile, config, "package.json", "package-lock.json");
+		final createSettings = request.mode == NewProject || !Fs.existsSync(Path.join(targetRoot, VSCODE_SETTINGS));
 		final files:Array<ScaffoldFile> = [
 			gitignore(request.mode, targetRoot),
 			new ScaffoldFile(".haxerc", ScaffoldProjection.haxerc(), CliOwned, Create),
 			new ScaffoldFile(".wphx/bootstrap/project.hxml", ScaffoldProjection.hxml(entryPoint, ["src"], ["test"]), CliOwned, Create),
 			new ScaffoldFile(".wphx/project.lock.json", projectLock, CliOwned, Create),
-			new ScaffoldFile("README.md", readme(request.kind, projectId), Authored, Create),
+			new ScaffoldFile("README.md", readme(request.kind, projectId, createSettings), Authored, Create),
 			new ScaffoldFile("package.json", manifest, Authored, Create),
 			new ScaffoldFile("package-lock.json", packageLock, Authored, Create),
 			new ScaffoldFile("src/" + entryPoint.split(".").join("/") + ".hx", siteSource(request.kind, packageName), Authored, Create),
 			new ScaffoldFile("test/" + packageName.split(".").join("/") + "/SiteTest.hx", siteTestSource(request.kind, packageName), Authored, Create),
 			new ScaffoldFile("wordpress-hx.json", ScaffoldJson.document(config, true), CliOwned, Create)
 		];
-		if (request.mode == NewProject || !Fs.existsSync(Path.join(targetRoot, VSCODE_SETTINGS))) {
+		if (createSettings) {
 			files.push(new ScaffoldFile(VSCODE_SETTINGS, vscodeSettings(request.kind, packageName), Authored, Create));
 		}
 		switch request.kind {
@@ -305,11 +306,17 @@ class ScaffoldRenderer {
 	}
 
 	/** The README's editor setup, which `vscodeSettings` configures. */
-	static function editorSetup(kind:ScaffoldKind, packageName:String):String {
+	static function editorSetup(kind:ScaffoldKind, packageName:String, createSettings:Bool):String {
+		final settings = createSettings ? "The generated `.vscode/settings.json` tells the extension which Haxe configuration to use for each file.\n" : "`wphx init` kept your existing `.vscode/settings.json`. Merge the following Haxe settings into it. "
+			+ "Keep your other settings and combine any existing Haxe entries without duplicating keys.\n\n```json\n"
+			+ vscodeSettings(kind, packageName)
+			+ "\n```\n";
 		final common = "## VS Code\n\n"
-			+ "Install the Haxe extension (`nadako.vshaxe`) and open this folder: completion, hover, go to definition and error marks work in the Haxe files. "
-			+ "`.vscode/settings.json` names the files that the extension reads. They are in `.wphx/runtime/ide/`. "
-			+ "`wphx new`, `wphx init`, `wphx build` and `wphx dev` write them for this computer, and Git leaves them out.\n";
+			+ "Install the Haxe extension (`nadako.vshaxe`) and open this folder. "
+			+ settings
+			+ "\nThe extension reads files in `.wphx/runtime/ide/`. "
+			+ "`wphx new`, `wphx init`, `wphx build` and `wphx dev` generate them for this computer. "
+			+ "If they are missing, run `wphx build`. Git leaves them out.\n";
 		final source = "src/" + packageName.split(".").join("/") + "/";
 		return switch kind {
 			case Theme: common
@@ -332,7 +339,7 @@ class ScaffoldRenderer {
 	}
 
 	/** The new project's README: what to run, what is where, and what not to edit. */
-	static function readme(kind:ScaffoldKind, projectId:String):String {
+	static function readme(kind:ScaffoldKind, projectId:String, createSettings:Bool):String {
 		final packageName = ScaffoldIdentity.packageName(projectId);
 		final source = "src/" + packageName.split(".").join("/") + "/";
 		final built = "`build/wordpress/" + projectId + "/`, and its ZIP, `dist/" + projectId + ".zip`";
@@ -394,14 +401,7 @@ class ScaffoldRenderer {
 				+ "- `assets/theme.css`: the stylesheet.\n"
 				+ testsAndOutput("`wphx test --targets interp,php` runs them also as PHP.");
 		};
-		return "# "
-			+ ScaffoldIdentity.displayName(projectId)
-			+ "\n\n"
-			+ about
-			+ "```bash\n"
-			+ commands
-			+ "```\n\n"
-			+ details
-			+ editorSetup(kind, packageName);
+		return "# " + ScaffoldIdentity.displayName(projectId) + "\n\n" + about + "```bash\n" + commands + "```\n\n" + details
+			+ editorSetup(kind, packageName, createSettings);
 	}
 }

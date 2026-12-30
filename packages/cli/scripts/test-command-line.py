@@ -147,16 +147,42 @@ def check_init_boundaries(wphx: Wphx) -> None:
 
 
 def check_sdk_prefix(wphx: Wphx) -> None:
-    """Keep the requested WordPress slug, but avoid placing user modules inside the SDK package."""
-    for kind, slug, filename in (("plugin", "wordpresshx-demo", "wordpresshx-demo.php"), ("theme", "wordpresshx-blog", "style.css")):
-        folder = wphx.folder / (slug if kind == "plugin" else "blog")
-        folder.mkdir()
-        name = [] if kind == "plugin" else [slug]
+    """Keep the WordPress slug while avoiding the package trees protected by the SDK."""
+    for kind, slug, package in (
+        ("plugin", "wordpresshx-demo", "wordpresshx_site/demo"),
+        ("theme", "wordpresshx-blog", "wordpresshx_site/blog"),
+        ("theme", "haxe-blog", "haxe_site/blog"),
+        ("theme", "wordpress-hx-demo", "wordpress_site/hx/demo"),
+    ):
+        inferred = slug in ("wordpresshx-demo", "haxe-blog")
+        folder = wphx.folder / (slug if inferred else f"explicit-{slug}")
+        settings = folder / ".vscode/settings.json"
+        settings.parent.mkdir(parents=True)
+        original = b'{"editor.tabSize": 4}\n'
+        settings.write_bytes(original)
+        name = [] if inferred else [slug]
         wphx.run("init", kind, *name, folder=folder)
-        assert not (folder / "src/wordpresshx").exists()
+        assert (folder / "src" / package / "Site.hx").is_file()
+        assert settings.read_bytes() == original
+        readme = (folder / "README.md").read_text()
+        block = re.search(r"```json\n(.*?)\n```", readme, re.DOTALL)
+        assert block, readme
+        example = json.loads(block.group(1))
+        configurations = example["haxe.configurations"]
+        assert configurations[-1]["files"] == ["**/*.hx"]
+        lanes = ["editor", "markup"] if kind == "plugin" else ["markup"]
+        assert [item["files"] for item in configurations[:-1]] == [[f"src/{package}/{lane}/**/*.hx"] for lane in lanes]
         wphx.run("build", folder=folder)
+        assert settings.read_bytes() == original
+        for item in configurations:
+            assert (folder / item["args"][0]).is_file()
         with zipfile.ZipFile(folder / "dist" / f"{slug}.zip") as archive:
+            filename = f"{slug}.php" if kind == "plugin" else "style.css"
             assert archive.read(f"{slug}/{filename}"), archive.namelist()
+
+    for slug, entry in (("wordpress-hxx", "wordpress.hxx.Site"), ("haxelib-blog", "haxelib.blog.Site")):
+        plan = json.loads(wphx.run("init", "theme", slug, "--dry-run", "--json"))
+        assert plan["entryPoint"] == entry, plan
 
 
 def check_names(wphx: Wphx) -> None:
