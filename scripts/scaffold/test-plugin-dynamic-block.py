@@ -778,6 +778,7 @@ def check_view_entries(project: Path) -> dict[str, str]:
     plugin = project / "build/wordpress" / SLUG
     versions = {}
     markers = {"card": "data-typed-cards-view", "note": "data-typed-notes-view"}
+    sources = {"shared": "ViewLabel.hx", "block-card": "CardFront.hx", "block-note": "NoteFront.hx"}
     for name, marker in markers.items():
         block = json.loads((plugin / "blocks" / name / "block.json").read_text())
         assert block["viewScript"] == ["file:../../view/shared.js", f"file:../../view/block-{name}.js"], block
@@ -789,7 +790,9 @@ def check_view_entries(project: Path) -> dict[str, str]:
             source = path.with_suffix(".js").read_text()
             assert ("Reading notes" in source) == (part == "shared"), part
             assert {value for value in markers.values() if value in source} == (set() if part == "shared" else {marker})
-            assert (project / "dist/typed-cards-source-maps/view" / (part + ".js.map")).is_file()
+            source_map = json.loads((project / "dist/typed-cards-source-maps/view" / (part + ".js.map")).read_text())
+            assert source_map["x_wordpresshx"] == {"plugin": SLUG, "script": f"view/{part}.js", "version": versions[part]}
+            assert f"wphx://{SLUG}/src/typed/cards/editor/{sources[part]}" in source_map["sources"], part
     return versions
 
 

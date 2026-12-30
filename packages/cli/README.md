@@ -5068,21 +5068,25 @@ What checks it:
   environment, split chunks, the edge-case name `typed-edge/my--note-`, and the
   compile errors of the declaration; and
 - `scripts/scaffold/test-plugin-dynamic-block.py`, which it runs, builds a
-  plugin with the dynamic card and a static note: the hand-reviewed goldens in
-  `test/plugin-dynamic-block` (the card's edit view has a `ToggleControl`
+  plugin with the dynamic card and a static note. The first build checks the
+  hand-reviewed goldens in `test/plugin-dynamic-block`. The card's edit
+  view has a `ToggleControl`
   with a label translated by `__`, whose `wp-i18n` handle only the
   `editor-plugin` and `data-store` catalogs map, so the editor script depends
   on `wp-components` and `wp-i18n`, and a `ServerPreview`, so it depends on
-  `wp-server-side-render`; its `block.json` lists `usesContext`, `style` and
-  `viewScript`, the note's none), the card's `style.css` and the view script
-  with its handle and no dependencies, the ZIP, that no server
-  code reaches `editor.js`, and the render compile errors in `Site.hx`,
+  `wp-server-side-render`. At this point only the card's `block.json` lists
+  `usesContext`, `style` and `viewScript`. The test checks the card's
+  `style.css`, the view script with its handle and no dependencies, and the
+  ZIP. It checks that no server code reaches `editor.js` and exercises
+  the render compile errors in `Site.hx`,
   among them a render function without the context record, the inner
   content before the context, a stylesheet outside the asset roots or
   missing, a view script function in the markup package or one that uses
   `@wordpress/block-editor`, and markup that reads an undeclared context
-  value. The blocks lane's
-  WordPress 7.0 site then checks that WordPress registers both blocks of that
+  value. A second build measures both callbacks together. The installed
+  build gives the note its own view entry and checks that the card entry
+  plus the shared runtime costs fewer bytes than the combined script.
+  The WordPress 7.0 site then checks that WordPress registers both blocks of that
   plugin with one script, `wphx-typed-cards-editor` at its
   `editor/editor.js`, with the plugin's translations; that Playwright inserts
   both through the block inserter, fills them in, and publishes, and that the
@@ -5096,15 +5100,14 @@ What checks it:
   and of a nested card, each compared with a hand-written render.php
   (`scripts/scaffold/block-wrapper-oracle`) or a hand-written expectation;
   that in a Query Loop each card in the Post Template gets its item's post and
-  the card beside it the Query Loop's `queryId`; that WordPress registers the
-  card's stylesheet and the view script under their own handles and the
-  note's none; that the editor previews the card's server markup, with the
-  edited post as its context and a hostile title escaped, and previews it
-  again after the title changes; that the public page with the card loads the
-  stylesheet and the deferred view script, which marks the card, and a page
-  without a card loads neither; that editing the card in the
-  editor changes the public page; and that Appearance > Widgets loads only the
-  block script, with no `_doing_it_wrong()` call in any request of the check.
+  the card beside it the Query Loop's `queryId`. Separate card and note
+  pages load only their own view entry and the shared runtime. Both show
+  the German label from the shared script's catalog. The editor previews
+  the card's server markup with the edited post as its context and a
+  hostile title escaped. It previews the card again after the title
+  changes. Only pages with the card load its stylesheet. Editing the card
+  changes the public page. Appearance > Widgets loads only the block script,
+  with no `_doing_it_wrong()` call in any request of the check.
 
 `packages/gutenberg/scripts/test-static-block.sh` checks the Gutenberg block
 builder's own errors.
