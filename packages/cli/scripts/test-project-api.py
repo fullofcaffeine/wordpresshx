@@ -3902,6 +3902,18 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         '"page"',
         'WPHX7954: `PostTypes.of` `name` is `page`, a post type of WordPress itself. Fix: Set `name` to `"ht_task"`.',
     ),
+    "ContentCommentHook": (
+        8,
+        '"comment"',
+        'WPHX7954: Post type class `negative.content.Task` uses the name `comment`, which would reuse the WordPress REST hook `rest_after_insert_comment`. '
+        'Fix: Set `name` to `"ht_task"`.',
+    ),
+    "ContentPasswordHook": (
+        8,
+        "Password",
+        "WPHX7954: Post type class `negative.content.Password` uses the name `application_password`, which would "
+        'reuse the WordPress REST hook `rest_after_insert_application_password`. Fix: Set `name` to `"a_password"`.',
+    ),
     "ContentListedTwice": (
         8,
         "Task",
@@ -4153,6 +4165,12 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "Topic",
         "WPHX7975: Taxonomy class `negative.content.Topic` is listed twice in `taxonomies`, and each taxonomy class is one "
         "taxonomy. Fix: Remove the second `Taxonomies.of(Topic)`.",
+    ),
+    "TaxonomyUserHook": (
+        9,
+        '"user"',
+        'WPHX7954: Taxonomy class `negative.content.Topic` uses the name `user`, which would reuse the WordPress REST hook `rest_after_insert_user`. '
+        'Fix: Set `name` to `"ht_topic"`.',
     ),
     "TaxonomyNameTwice": (
         10,
@@ -5038,6 +5056,7 @@ NEGATIVE_HELPERS = {"NegativeTitles", "NegativeTodo", "NegativeTodos", "Negative
 
 # Negative fixtures compiled under another project identity (the default is hook-tracer).
 PROJECT_IDS = {
+    "ContentPasswordHook": "application",
     "FireCoreHookOwnPrefix": "save",
     "FireDynamicCoreHook": "save-post",
     "FireDynamicCoreFilter": "widget-text",

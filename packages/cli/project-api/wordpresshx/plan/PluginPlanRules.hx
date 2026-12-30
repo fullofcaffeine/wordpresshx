@@ -791,6 +791,22 @@ final class PluginPlanRules {
 		"widgets"
 	];
 
+	/**
+		WordPress 7.0 builds `rest_after_insert_<name>` only for posts and
+		terms with a REST controller (`create_initial_rest_routes`).
+		Its comments, users and application passwords controllers already fire
+		these actions with a WP_Comment, a WP_User or an array, respectively.
+	**/
+	public static function reservedRestSaveHook(name:String, hidden:Bool):Null<String> {
+		if (hidden) {
+			return null;
+		}
+		return switch name {
+			case "comment" | "user" | "application_password": REST_SAVED_HOOK_PREFIX + name;
+			case _: null;
+		};
+	}
+
 	/** The longest meta key that WordPress stores: `meta_key` is a `varchar(255)` column. */
 	public static inline final MAX_META_KEY = 255;
 

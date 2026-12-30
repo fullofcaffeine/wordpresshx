@@ -26,7 +26,7 @@ final class Site {
 			}),
 			PostTypes.of(Note, {
 				name: "ht_note",
-				urlSlug: "field-notes",
+				urlSlug: "comment", // Only the registered name determines the REST save hook.
 				singular: "Field note",
 				hierarchical: true
 			}),

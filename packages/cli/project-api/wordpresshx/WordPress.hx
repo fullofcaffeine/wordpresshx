@@ -6218,6 +6218,12 @@ final class WordPress {
 			}
 		}
 		final hiddenFromVisitors = postTypeFlag(values.get("hiddenFromVisitors"), "hiddenFromVisitors");
+		final reservedHook = PluginPlanRules.reservedRestSaveHook(name, hiddenFromVisitors);
+		if (reservedHook != null) {
+			final nameExpr = values.get("name");
+			PluginErrors.ReservedPostTypeName.fail(subject + " uses the name `" + name + "`, which would reuse the WordPress REST hook `" + reservedHook + "`",
+				freePostTypeName(pluginSlug, className, [for (other in types) other.value.name]), nameExpr == null ? typeExpr.pos : nameExpr.pos);
+		}
 		// A hidden type has no address: `refuseShownOptions` refuses the option, and nothing can have the same one.
 		final slug = hiddenFromVisitors ? PluginPlanRules.postTypeSlug(className) : contentUrlSlug(values.get("urlSlug"), "PostTypes.of", subject, className,
 			pluginSlug, typeExpr.pos, urlSlugs([for (other in types) other.value], []));
@@ -6525,7 +6531,9 @@ final class WordPress {
 			name = name.substr(0, name.length - 1);
 		}
 		final valid = max == PluginPlanRules.MAX_POST_TYPE ? PluginPlanRules.validPostType(name) : PluginPlanRules.validTaxonomy(name);
-		return valid && PluginPlanRules.reservedContentName(name, false) == null ? name : prefix + "item";
+		return valid
+			&& PluginPlanRules.reservedContentName(name, false) == null
+			&& PluginPlanRules.reservedRestSaveHook(name, false) == null ? name : prefix + "item";
 	}
 
 	/** A post type name for `className` that is not in `taken`, for a fix. */
@@ -7243,6 +7251,11 @@ final class WordPress {
 		}
 		final urlSlugExpr = values.get("urlSlug");
 		final hidden = PluginPlanRules.hiddenTaxonomy(postTypes, declaredPostTypes);
+		final reservedHook = PluginPlanRules.reservedRestSaveHook(name, hidden);
+		if (reservedHook != null) {
+			PluginErrors.ReservedPostTypeName.fail(subject + " uses the name `" + name + "`, which would reuse the WordPress REST hook `" + reservedHook + "`",
+				freeTaxonomyName(pluginSlug, className, taken), namePosition);
+		}
 		if (hidden && urlSlugExpr != null) {
 			PluginErrors.HiddenPostTypeShown.fail("`Taxonomies.of` sets `urlSlug`, but every post type of the taxonomy is `hiddenFromVisitors`, so its terms have no pages",
 				"urlSlug",

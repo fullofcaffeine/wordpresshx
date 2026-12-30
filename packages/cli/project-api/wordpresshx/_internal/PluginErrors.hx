@@ -1056,7 +1056,7 @@ final class PluginErrors {
 		"A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores", "Set `name` to `\"{name}\"`");
 
 	public static final ReservedPostTypeName = entry1("WPHX7954",
-		"A post type's or taxonomy's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself",
+		"A post type or taxonomy name conflicts with a WordPress post type, taxonomy, query variable, REST route or REST save hook",
 		"Set `name` to `\"{name}\"`");
 
 	public static final PostTypeListedTwice = entry1("WPHX7955", "A post type class is listed twice in `postTypes`",
