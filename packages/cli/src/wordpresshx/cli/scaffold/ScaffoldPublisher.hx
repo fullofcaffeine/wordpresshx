@@ -6,6 +6,7 @@ import js.node.Path;
 import js.node.fs.Stats;
 import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.Content;
+import wordpresshx.cli.project.IdeConfiguration;
 import wordpresshx.cli.scaffold.ScaffoldFile.ScaffoldFileAction;
 import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldMode;
 
@@ -35,6 +36,14 @@ class ScaffoldPublisher {
 				}
 			case ExistingProject:
 				preflightFiles(plan.targetRoot, plan.files);
+				// The first editor sync can prune old API files. Never adopt an existing directory as generated output.
+				final ide = IdeConfiguration.DIRECTORY;
+				validateParents(plan.targetRoot, ide, true);
+				if (entryStats(Path.join(plan.targetRoot, ide)) != null) {
+					throw new CliFailure("WPHX3007", "the editor configuration path already exists", 2, "scaffold-preflight", ide, [
+						"Keep your files safe. Choose another folder or move " + ide + " aside before running `wphx init`."
+					]);
+				}
 		}
 	}
 

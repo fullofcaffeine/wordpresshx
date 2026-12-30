@@ -1,6 +1,7 @@
 package wordpresshx.cli.scaffold;
 
 import wordpresshx.cli.CliFailure;
+import wordpresshx.cli.project.PluginMacroRuntime;
 
 class ScaffoldIdentity {
 	/** The one WordPress version that this wphx knows: WordPress 7.0. */
@@ -88,7 +89,12 @@ class ScaffoldIdentity {
 	}
 
 	public static function packageName(projectId:String):String {
-		return [for (segment in projectId.split("-")) packageSegment(segment)].join(".");
+		final parts = [for (segment in projectId.split("-")) packageSegment(segment)];
+		// Only the first segment can shadow the SDK. Keep the slug and the public WordPress names unchanged.
+		if (parts[0] == PluginMacroRuntime.API_PACKAGE) {
+			parts[0] += "_site";
+		}
+		return parts.join(".");
 	}
 
 	public static function entryPoint(projectId:String):String {

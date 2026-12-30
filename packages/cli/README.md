@@ -337,7 +337,9 @@ Use `--project <folder>` to select an existing folder from elsewhere.
 Use `wphx new plugin <name>` or `wphx new theme <name>` to make a new folder.
 
 A collision with a file such as `README.md` or `package.json` stops the
-command before it writes. It keeps your VS Code settings. In an existing
+command before it writes. An existing `.wphx/runtime/ide` also stops both
+the preview and initialization because the editor updates that directory
+automatically. The command keeps your VS Code settings. In an existing
 `.gitignore`, it keeps the file permissions and replaces only the lines between one pair
 of these markers.
 Add the pair on separate lines with LF endings before you preview the change.
@@ -346,6 +348,10 @@ Add the pair on separate lines with LF endings before you preview the change.
 # BEGIN wordpress-hx managed ignores
 # END wordpress-hx managed ignores
 ```
+
+The SDK owns the top-level Haxe package `wordpresshx`. For a name such as
+`wordpresshx-demo`, the entry point is `wordpresshx_site.demo.Site` and the
+ZIP still uses `wordpresshx-demo`.
 
 Older versions let `wphx init [name]` and `wphx new site <name>` create a
 site project whose ZIP held nothing to install. Existing projects still load.

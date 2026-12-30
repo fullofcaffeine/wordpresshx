@@ -463,6 +463,13 @@ def run(runtime_root: Path) -> dict[str, object]:
             "WPHX3007",
         )
 
+        # A link to another folder, even a dangling link, must not become our editor directory.
+        ide_link = evidence / "editor-link"
+        runtime_dir = ide_link / ".wphx/runtime"
+        runtime_dir.mkdir(parents=True)
+        (runtime_dir / "ide").symlink_to("missing")
+        expect_no_write(runtime, ide_link, ["init", "plugin", "--project", runtime.container(ide_link)], 2, "WPHX3007")
+
         marker_missing = evidence / "marker-missing"
         marker_missing.mkdir()
         (marker_missing / ".gitignore").write_bytes(b"vendor/\n")

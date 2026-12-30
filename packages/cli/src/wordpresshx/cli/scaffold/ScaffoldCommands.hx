@@ -34,7 +34,7 @@ class ScaffoldCommands {
 			return;
 		}
 		try {
-			IdeConfiguration.write(ProjectLoader.resolve(ProjectLoader.discover(plan.targetRoot)));
+			IdeConfiguration.write(ProjectLoader.resolve(ProjectLoader.discover(plan.targetRoot)), true);
 		} catch (failure:CliFailure) {
 			// The scaffold is published; the first build reports the same problem, and writes the configuration once it is fixed.
 			NodeGlobals.process()

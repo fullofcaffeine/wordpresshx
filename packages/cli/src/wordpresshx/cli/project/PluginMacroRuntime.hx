@@ -18,7 +18,7 @@ class PluginMacroRuntime {
 	static inline final RESOURCE_PREFIX = "wordpresshx-project-api/";
 
 	/** The package that the compile-time API owns; no project module may live in it. */
-	static inline final API_PACKAGE = "wordpresshx";
+	public static inline final API_PACKAGE = "wordpresshx";
 
 	/** The modules that only `wphx test` compiles, packaged as those of the API but apart, so that builds do not write them. */
 	static inline final TEST_RESOURCE_PREFIX = "wordpresshx-test-api/";

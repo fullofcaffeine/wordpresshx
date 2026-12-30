@@ -20,6 +20,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent
@@ -129,6 +130,33 @@ def check_init(wphx: Wphx) -> None:
         error = wphx.run(*args, folder=empty, status=2)
         assert "plugin" in error and "theme" in error, error
         assert not list(empty.iterdir()), args
+
+
+def check_init_boundaries(wphx: Wphx) -> None:
+    """Do not prune pre-existing editor files, even when the development tools are installed."""
+    for kind in ("plugin", "theme"):
+        folder = wphx.folder / f"owned-{kind}"
+        note = folder / ".wphx/runtime/ide/api/notes.txt"
+        note.parent.mkdir(parents=True)
+        note.write_bytes(b"mine\n")
+        before = set(folder.rglob("*"))
+        for options in (["--dry-run"], []):
+            error = wphx.run("init", kind, *options, folder=folder, status=2)
+            assert ".wphx/runtime/ide" in error, error
+            assert set(folder.rglob("*")) == before and note.read_bytes() == b"mine\n"
+
+
+def check_sdk_prefix(wphx: Wphx) -> None:
+    """Keep the requested WordPress slug, but avoid placing user modules inside the SDK package."""
+    for kind, slug, filename in (("plugin", "wordpresshx-demo", "wordpresshx-demo.php"), ("theme", "wordpresshx-blog", "style.css")):
+        folder = wphx.folder / (slug if kind == "plugin" else "blog")
+        folder.mkdir()
+        name = [] if kind == "plugin" else [slug]
+        wphx.run("init", kind, *name, folder=folder)
+        assert not (folder / "src/wordpresshx").exists()
+        wphx.run("build", folder=folder)
+        with zipfile.ZipFile(folder / "dist" / f"{slug}.zip") as archive:
+            assert archive.read(f"{slug}/{filename}"), archive.namelist()
 
 
 def check_names(wphx: Wphx) -> None:
@@ -259,6 +287,8 @@ def main() -> int:
         check_mistakes(wphx)
         check_new(wphx)
         check_init(wphx)
+        check_init_boundaries(wphx)
+        check_sdk_prefix(wphx)
         check_names(wphx)
         check_reference(wphx)
         check_windows(wphx)

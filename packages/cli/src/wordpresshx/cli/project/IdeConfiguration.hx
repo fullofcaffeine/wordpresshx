@@ -73,9 +73,16 @@ class IdeConfiguration {
 	static final resolved:Map<String, Array<String>> = [];
 
 	/** Write the editor configuration of `context`'s project. */
-	public static function write(context:ProjectContext):Void {
+	public static function write(context:ProjectContext, requireFresh:Bool = false):Void {
 		final root = context.bootstrap.root;
-		for (directory in [".wphx/runtime", DIRECTORY, API, DIRECTORY + "/guide", AgentGuide.DIRECTORY]) {
+		requireDirectory(root, ".wphx/runtime");
+		if (requireFresh) {
+			// A folder appearing after scaffold preflight must not be synchronized as our own.
+			Fs.mkdirSync(Path.join(root, DIRECTORY), 0x1c0);
+		} else {
+			requireDirectory(root, DIRECTORY);
+		}
+		for (directory in [API, DIRECTORY + "/guide", AgentGuide.DIRECTORY]) {
 			requireDirectory(root, directory);
 		}
 		final invocation = PluginMacroRuntime.prepareIde(context, API, PLAN);
