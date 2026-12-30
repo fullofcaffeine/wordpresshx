@@ -428,7 +428,8 @@ class PluginMarkupCompiler {
 			}
 			// Each block's context record, which this compile derives again from the context class.
 			final contexts = [
-				for (entry in renders) if (entry.block.context != null) PluginPlanCodec.contextLine(entry.block)
+				for (entry in renders)
+					if (entry.block.context != null) PluginPlanCodec.contextLine(entry.block)
 			];
 			if (contexts.length > 0) {
 				final contextsPath = Path.join(temporaryRoot, "planned-contexts.txt");
