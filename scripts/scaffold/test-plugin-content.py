@@ -156,6 +156,19 @@ TOPIC = "task_board_topic"
 LABEL = "task_board_label"
 PROBE = "/opt/wordpresshx/plugin-content-wordpress.php"
 
+# Only REST-enabled registrations share a hook with a core controller.
+HIDDEN_NAMES_SOURCE = """package task.board;
+
+import wordpresshx.WordPress;
+
+final class Site {
+\tpublic static final definition = WordPress.plugin({
+\t\tpostTypes: [PostTypes.of(Task, {name: "comment", hiddenFromVisitors: true})],
+\t\ttaxonomies: [Taxonomies.of(Topic, {name: "user", postTypes: [Task]})]
+\t});
+}
+"""
+
 SITE_SOURCE = """package task.board;
 
 import task.board.markup.DueList;
@@ -958,6 +971,11 @@ PLAN_TAMPERING = (
         "plugin taxonomy task.board.Topic name category is not a unique taxonomy name that WordPress accepts and does not use itself",
     ),
     (
+        '"name":"task_board_topic"',
+        '"name":"comment"',
+        "plugin taxonomy task.board.Topic name comment is not a unique taxonomy name that WordPress accepts and does not use itself",
+    ),
+    (
         '"name":"task_board_label"',
         '"name":"task_board_task"',
         "plugin taxonomy task.board.Label name task_board_task is not a unique taxonomy name that WordPress accepts and does not use itself",
@@ -1178,11 +1196,13 @@ def build_plugin(runtime_root: Path, parent: Path) -> Path:
     run([*cli, "new", "plugin", SLUG, "--project", str(parent), "--json"])
     project = parent / SLUG
     source_root = project / "src/task/board"
-    (source_root / "Site.hx").write_text(SITE_SOURCE, encoding="utf-8")
     (source_root / "Task.hx").write_text(TASK_SOURCE, encoding="utf-8")
+    (source_root / "Topic.hx").write_text(TOPIC_SOURCE, encoding="utf-8")
+    (source_root / "Site.hx").write_text(HIDDEN_NAMES_SOURCE, encoding="utf-8")
+    run([*cli, "check", "--project", str(project), "--json"])
+    (source_root / "Site.hx").write_text(SITE_SOURCE, encoding="utf-8")
     (source_root / "Tasks.hx").write_text(TASKS_SOURCE, encoding="utf-8")
     (source_root / "TaskWrites.hx").write_text(TASK_WRITES_SOURCE, encoding="utf-8")
-    (source_root / "Topic.hx").write_text(TOPIC_SOURCE, encoding="utf-8")
     (source_root / "Label.hx").write_text(LABEL_SOURCE, encoding="utf-8")
     (source_root / "BoardSettings.hx").write_text(BOARD_SETTINGS_SOURCE, encoding="utf-8")
     (source_root / "Drafts.hx").write_text(DRAFTS_SOURCE, encoding="utf-8")

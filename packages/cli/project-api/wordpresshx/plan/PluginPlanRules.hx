@@ -597,9 +597,8 @@ final class PluginPlanRules {
 		null when it does not: a post type or taxonomy that core registers
 		(`create_initial_post_types`, `create_initial_taxonomies`), or a query
 		variable of `WP` (wp-includes/class-wp.php), which a post type of the
-		same name would take over in every query. Names also determine REST
-		routes and save hooks. A URL slug (`slug`) may not be the first part
-		of core's own URLs.
+		same name would take over in every query. A URL slug (`slug`) may also
+		not be the first part of core's own URLs.
 	**/
 	public static function reservedContentName(name:String, slug:Bool):Null<String> {
 		if (CORE_POST_TYPES.indexOf(name) >= 0) {
@@ -613,9 +612,6 @@ final class PluginPlanRules {
 		}
 		if (!slug && CORE_REST_BASES.indexOf(name) >= 0) {
 			return "the start of the REST route `/wp/v2/" + name + "` of WordPress itself, where the post type's REST route would be";
-		}
-		if (!slug && CORE_REST_SAVE_NAMES.indexOf(name) >= 0) {
-			return "which would reuse the WordPress REST hook `" + REST_SAVED_HOOK_PREFIX + name + "`";
 		}
 		if (slug && CORE_URL_BASES.indexOf(name) >= 0) {
 			return "the start of URLs that WordPress itself serves";
@@ -796,11 +792,20 @@ final class PluginPlanRules {
 	];
 
 	/**
-		WordPress 7.0 builds `rest_after_insert_<name>` for posts and terms.
+		WordPress 7.0 builds `rest_after_insert_<name>` only for posts and
+		terms with a REST controller (`create_initial_rest_routes`).
 		Its comments, users and application passwords controllers already fire
 		these actions with a WP_Comment, a WP_User or an array, respectively.
 	**/
-	static final CORE_REST_SAVE_NAMES = ["comment", "user", "application_password"];
+	public static function reservedRestSaveHook(name:String, hidden:Bool):Null<String> {
+		if (hidden) {
+			return null;
+		}
+		return switch name {
+			case "comment" | "user" | "application_password": REST_SAVED_HOOK_PREFIX + name;
+			case _: null;
+		};
+	}
 
 	/** The longest meta key that WordPress stores: `meta_key` is a `varchar(255)` column. */
 	public static inline final MAX_META_KEY = 255;

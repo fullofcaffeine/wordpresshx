@@ -3905,13 +3905,13 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
     "ContentCommentHook": (
         8,
         '"comment"',
-        'WPHX7954: `PostTypes.of` `name` is `comment`, which would reuse the WordPress REST hook `rest_after_insert_comment`. '
+        'WPHX7954: Post type class `negative.content.Task` uses the name `comment`, which would reuse the WordPress REST hook `rest_after_insert_comment`. '
         'Fix: Set `name` to `"ht_task"`.',
     ),
     "ContentPasswordHook": (
         8,
         "Password",
-        "WPHX7954: Post type class `negative.content.Password` gives the post type name `application_password`, which would "
+        "WPHX7954: Post type class `negative.content.Password` uses the name `application_password`, which would "
         'reuse the WordPress REST hook `rest_after_insert_application_password`. Fix: Set `name` to `"a_password"`.',
     ),
     "ContentListedTwice": (
@@ -4167,9 +4167,9 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "taxonomy. Fix: Remove the second `Taxonomies.of(Topic)`.",
     ),
     "TaxonomyUserHook": (
-        8,
+        9,
         '"user"',
-        'WPHX7954: `Taxonomies.of` `name` is `user`, which would reuse the WordPress REST hook `rest_after_insert_user`. '
+        'WPHX7954: Taxonomy class `negative.content.Topic` uses the name `user`, which would reuse the WordPress REST hook `rest_after_insert_user`. '
         'Fix: Set `name` to `"ht_topic"`.',
     ),
     "TaxonomyNameTwice": (

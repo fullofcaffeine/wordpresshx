@@ -972,6 +972,7 @@ class PluginPlanReader {
 			}
 			if (!PluginPlanRules.validPostType(postType.name)
 				|| PluginPlanRules.reservedContentName(postType.name, false) != null
+				|| PluginPlanRules.reservedRestSaveHook(postType.name, postType.hiddenFromVisitors) != null
 				|| names.exists(postType.name)) {
 				invalid(label + " name " + postType.name + " is not a unique post type name that WordPress accepts and does not use itself");
 			}
@@ -1105,8 +1106,10 @@ class PluginPlanReader {
 			if (!PluginPlanRules.validPostTypeClass(taxonomy.className.substr(taxonomy.className.lastIndexOf(".") + 1))) {
 				invalid(label + " has a class name that gives no taxonomy name and URL slug");
 			}
+			final hidden = PluginPlanRules.hiddenTaxonomy(taxonomy.postTypes, plan.postTypes);
 			if (!PluginPlanRules.validTaxonomy(taxonomy.name)
 				|| PluginPlanRules.reservedContentName(taxonomy.name, false) != null
+				|| PluginPlanRules.reservedRestSaveHook(taxonomy.name, hidden) != null
 				|| names.exists(taxonomy.name)) {
 				invalid(label + " name " + taxonomy.name + " is not a unique taxonomy name that WordPress accepts and does not use itself");
 			}
@@ -1114,8 +1117,7 @@ class PluginPlanReader {
 				invalid(label + " name " + taxonomy.name + " is not the one its class gives");
 			}
 			names.set(taxonomy.name, true);
-			checkUrlSlug(label, taxonomy.slug, taxonomy.namedSlug, taxonomy.className, PluginPlanRules.hiddenTaxonomy(taxonomy.postTypes, plan.postTypes),
-				slugs);
+			checkUrlSlug(label, taxonomy.slug, taxonomy.namedSlug, taxonomy.className, hidden, slugs);
 			if (!PluginPlanRules.validDisplayText(taxonomy.singular) || !PluginPlanRules.validDisplayText(taxonomy.plural)) {
 				invalid(label + " singular or plural is outside the plain-text alphabet WordPress prints as HTML");
 			}

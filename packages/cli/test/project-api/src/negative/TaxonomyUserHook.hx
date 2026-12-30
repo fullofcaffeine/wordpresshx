@@ -1,10 +1,11 @@
 package negative;
 
-import negative.content.Topic;
+import negative.content.*;
 import wordpresshx.WordPress;
 
 final class TaxonomyUserHook {
 	public static final definition = WordPress.plugin({
-		taxonomies: [Taxonomies.of(Topic, {name: "user", postTypes: [Post]})]
+		postTypes: [PostTypes.of(Task, {hiddenFromVisitors: true})],
+		taxonomies: [Taxonomies.of(Topic, {name: "user", postTypes: [Task, Post]})]
 	});
 }

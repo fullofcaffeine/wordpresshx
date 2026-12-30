@@ -7786,8 +7786,10 @@ a constant written in place, and a hook callback with the name of a generated
 method. The codes are `WPHX7934`, `WPHX7951` to `WPHX7972` and the shared ones for
 classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
 
-WordPress forms REST save hooks from post type and taxonomy names.
-It already uses `rest_after_insert_comment`, `rest_after_insert_user` and
+WordPress forms REST save hooks from the names of post types and
+taxonomies exposed in the REST API. A hidden type or a taxonomy attached
+only to hidden types has no such hook.
+WordPress already uses `rest_after_insert_comment`, `rest_after_insert_user` and
 `rest_after_insert_application_password` for other kinds of data. Choose
 a prefixed name such as `ht_comment` to avoid sharing a hook. You can
 still use `urlSlug: "comment"` for the public address.
