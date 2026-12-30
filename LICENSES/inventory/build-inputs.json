@@ -43458,11 +43458,11 @@
       ]
     },
     {
-      "id": "npm:js-yaml@3.15.2#b3142e93bcaf9a48",
+      "id": "npm:js-yaml@3.15.3#5d32a9f80a5fc8da",
       "ecosystem": "npm",
       "name": "js-yaml",
-      "version": "3.15.2",
-      "resolution": "integrity:sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==",
+      "version": "3.15.3",
+      "resolution": "integrity:sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==",
       "declaredLicenses": [
         "MIT"
       ],
@@ -43491,11 +43491,11 @@
       ]
     },
     {
-      "id": "npm:js-yaml@4.3.2#cda59f9450199731",
+      "id": "npm:js-yaml@4.3.3#7ded55cbabf5e81d",
       "ecosystem": "npm",
       "name": "js-yaml",
-      "version": "4.3.2",
-      "resolution": "integrity:sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==",
+      "version": "4.3.3",
+      "resolution": "integrity:sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==",
       "declaredLicenses": [
         "MIT"
       ],
@@ -64408,11 +64408,11 @@
       ]
     },
     {
-      "id": "npm:ws@7.5.14#debf87371a16232c",
+      "id": "npm:ws@7.5.16#ac84e77a67e4b6c1",
       "ecosystem": "npm",
       "name": "ws",
-      "version": "7.5.14",
-      "resolution": "integrity:sha512-u9Oi2nQ8SZnTUAf6spLLKF5TyqoG3Nbbrd4ai6Sjo4P24bycDewhQqtNMIg4bFpnpH/TD4qk4IuAVhT0HIIqug==",
+      "version": "7.5.16",
+      "resolution": "integrity:sha512-8CbXTtQSYrAg8TnuSFQ6ZDRN/hNd5hgzFIaB5M+qintUkMQdDJZ0tfKFUP7J4ZMpv4QKhSohzr+DJvxOJx75PQ==",
       "declaredLicenses": [
         "MIT"
       ],
@@ -64457,11 +64457,11 @@
       ]
     },
     {
-      "id": "npm:ws@8.23.0#abbef0ea5cd9e58f",
+      "id": "npm:ws@8.23.4#68583adac7053dfc",
       "ecosystem": "npm",
       "name": "ws",
-      "version": "8.23.0",
-      "resolution": "integrity:sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==",
+      "version": "8.23.4",
+      "resolution": "integrity:sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==",
       "declaredLicenses": [
         "MIT"
       ],
@@ -64471,6 +64471,22 @@
       "reviewBindings": [],
       "exactLicenseEvidenceIds": [],
       "observedIn": [
+        {
+          "source": "benchmarks/recipe-cards-php/package-lock.json",
+          "locator": "/packages/node_modules/lighthouse/node_modules/puppeteer-core/node_modules/ws",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        },
+        {
+          "source": "benchmarks/recipe-cards-php/package-lock.json",
+          "locator": "/packages/node_modules/ws",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        },
         {
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/lighthouse/node_modules/puppeteer-core/node_modules/ws",
@@ -64489,39 +64505,6 @@
         },
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
-          "locator": "/packages/node_modules/ws",
-          "scope": "development",
-          "declaredLicenses": [
-            "MIT"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "npm:ws@8.23.1#a84133d2648c27d8",
-      "ecosystem": "npm",
-      "name": "ws",
-      "version": "8.23.1",
-      "resolution": "integrity:sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==",
-      "declaredLicenses": [
-        "MIT"
-      ],
-      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
-      "distributionClass": "repository-build-input",
-      "publicationDecision": "not-a-final-artifact-conclusion",
-      "reviewBindings": [],
-      "exactLicenseEvidenceIds": [],
-      "observedIn": [
-        {
-          "source": "benchmarks/recipe-cards-php/package-lock.json",
-          "locator": "/packages/node_modules/lighthouse/node_modules/puppeteer-core/node_modules/ws",
-          "scope": "development",
-          "declaredLicenses": [
-            "MIT"
-          ]
-        },
-        {
-          "source": "benchmarks/recipe-cards-php/package-lock.json",
           "locator": "/packages/node_modules/ws",
           "scope": "development",
           "declaredLicenses": [
@@ -65843,7 +65826,7 @@
   "summary": {
     "sourceCount": 29,
     "componentObservationCount": 3765,
-    "uniqueComponentCount": 2094,
+    "uniqueComponentCount": 2093,
     "unresolvedLicenseEvidenceCount": 0
   }
 }
