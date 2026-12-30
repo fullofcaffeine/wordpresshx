@@ -59,12 +59,16 @@ final class PluginPlanRules {
 		return whole(SLUG, value);
 	}
 
-	/** The default title in project guides and public headers. WordPress checks its spelling even in PHP comments. */
-	public static function defaultDisplayName(slug:String):String {
+	/** WordPress checks the capital P both in PHP namespaces and in the public text derived from a slug. */
+	public static function titleWords(slug:String):Array<String> {
 		return [
 			for (part in slug.split("-"))
 				part == "wordpress" ? "WordPress" : part.charAt(0).toUpperCase() + part.substr(1)
-		].join(" ");
+		];
+	}
+
+	public static function defaultDisplayName(slug:String):String {
+		return titleWords(slug).join(" ");
 	}
 
 	/** A slug that the plugin owns: its own slug, or its slug followed by `-` and more words. */
