@@ -448,7 +448,7 @@
       "namedType": true,
       "plural": "Field notes",
       "singular": "Field note",
-      "slug": "field-notes",
+      "slug": "comment",
       "sourcePath": "src/fixture/content/Site.hx",
       "startColumn": 4,
       "startLine": 27,

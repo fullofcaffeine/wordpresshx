@@ -919,6 +919,11 @@ PLAN_TAMPERING = (
         "plugin post type task.board.Task name post is not a unique post type name that WordPress accepts and does not use itself",
     ),
     (
+        '"name":"task_board_task"',
+        '"name":"user"',
+        "plugin post type task.board.Task name user is not a unique post type name that WordPress accepts and does not use itself",
+    ),
+    (
         '"kind":{"default":"","type":"string"}',
         '"kind":{"default":false,"type":"boolean"}',
         "plugin post type task.board.Task meta due sanitize callback task.board.Tasks.cleanDue must accept and return the meta type",

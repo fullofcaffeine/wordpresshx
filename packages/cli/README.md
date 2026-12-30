@@ -2404,7 +2404,7 @@ own names; the error message fills it in.
 | <a id="wphx7951"></a>`WPHX7951` | A post type or taxonomy class's name has a character other than a letter, or two capitals in a row. | Rename `{class}`, such as to `{name}`. |
 | <a id="wphx7952"></a>`WPHX7952` | The post type name that a post type class gives has more than 20 characters, which WordPress refuses. | Add `name: "{name}"` to the post type, a name of at most 20 characters that starts with a prefix of your own. |
 | <a id="wphx7953"></a>`WPHX7953` | A post type's `name` is not a lowercase letter followed by at most 19 lowercase letters, digits and underscores. | Set `name` to `"{name}"`. |
-| <a id="wphx7954"></a>`WPHX7954` | A post type's or taxonomy's name is a post type, a taxonomy, a query variable or the start of a REST route of WordPress itself. | Set `name` to `"{name}"`. |
+| <a id="wphx7954"></a>`WPHX7954` | A post type or taxonomy name conflicts with a WordPress post type, taxonomy, query variable, REST route or REST save hook. | Set `name` to `"{name}"`. |
 | <a id="wphx7955"></a>`WPHX7955` | A post type class is listed twice in `postTypes`. | Remove the second `PostTypes.of({class})`. |
 | <a id="wphx7956"></a>`WPHX7956` | Two post types have one name. | Give `{class}` another name, such as `name: "{name}"`. |
 | <a id="wphx7957"></a>`WPHX7957` | The URL slug of a post type or taxonomy, its `urlSlug` or else its class name in kebab case, is one that WordPress itself or another post type or taxonomy of the plugin uses. | Give `{class}` another URL slug, such as `urlSlug: "{slug}"`. |
@@ -7785,6 +7785,12 @@ does not have or for a class without fields, an `auth` capability that is not
 a constant written in place, and a hook callback with the name of a generated
 method. The codes are `WPHX7934`, `WPHX7951` to `WPHX7972` and the shared ones for
 classes, options and callbacks ([Codes](#codes-of-the-compile-time-checks)).
+
+WordPress forms REST save hooks from post type and taxonomy names.
+It already uses `rest_after_insert_comment`, `rest_after_insert_user` and
+`rest_after_insert_application_password` for other kinds of data. Choose
+a prefixed name such as `ht_comment` to avoid sharing a hook. You can
+still use `urlSlug: "comment"` for the public address.
 
 Limits: one type per class, public, in the REST API and with the
 capabilities of posts, or [hidden from visitors](#posts-that-visitors-cannot-see); meta of the plugin's own types only (none on `post`
