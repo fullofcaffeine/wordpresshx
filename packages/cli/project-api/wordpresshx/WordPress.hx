@@ -12118,7 +12118,7 @@ final class WordPress {
 		core's block wrapper attributes, or `Markup.empty()`.
 	**/
 	public static function checkMarkupCallbacks():Void {
-		checkPlannedContexts();
+		checkPlannedContexts(false);
 		final hooks = plannedMarkupFunctions("wordpress-hx-markup-callbacks", null, _ -> HookCaller, false);
 		final renders = plannedMarkupFunctions("wordpress-hx-block-renders", PluginPlanRules.validBlockName, block -> BlockCaller(block), false);
 		// A stock compile with markupLane (which defines the markup package) types only
@@ -12163,7 +12163,7 @@ final class WordPress {
 		PHP compiles must both agree on the field order, since a loader's
 		constructor takes its arguments by position.
 	**/
-	static function checkPlannedContexts():Void {
+	static function checkPlannedContexts(privateLoader:Bool):Void {
 		final path = Context.definedValue("wordpress-hx-planned-contexts");
 		if (path == null || path.length == 0) {
 			return;
@@ -12181,7 +12181,7 @@ final class WordPress {
 		];
 		Context.onAfterTyping(_ -> {
 			for (planned in contexts) {
-				checkPlannedContext(planned.block, planned.className, planned.text);
+				checkPlannedContext(planned.block, planned.className, planned.text, privateLoader);
 			}
 		});
 	}
@@ -12191,13 +12191,14 @@ final class WordPress {
 		of `PluginPlanCodec.contextText`) must be what the class declares: the
 		same fields, in order, of the same types, with the same defaults.
 	**/
-	static function checkPlannedContext(block:String, className:String, planned:String):Void {
+	static function checkPlannedContext(block:String, className:String, planned:String, privateLoader:Bool):Void {
 		final owner = switch Context.getType(className) {
 			case TInst(reference, _): reference.get();
 			case _: PluginErrors.PlanDiffers.fail("The plugin plan gives the block `" + block + "` the context class `" + className +
 					"`, which is not a class", Context.currentPos());
 		};
-		final declared = PluginPlanCodec.contextText({className: className, fields: contextFields(owner)});
+		final fields = contextFields(owner);
+		final declared = PluginPlanCodec.contextText({className: className, fields: fields});
 		if (declared != planned) {
 			// Quote both from the first field that differs, which fits a report's quote.
 			var same = 0;
@@ -12209,6 +12210,23 @@ final class WordPress {
 			PluginErrors.PlanDiffers.fail("The plugin plan gives the block `" + block + "` the context field `" + PluginError.quote(planned.substr(from))
 				+ "`, but the context class `" + className + "` declares `" + PluginError.quote(declared.substr(from)) + "`",
 				owner.pos);
+		}
+		if (privateLoader) {
+			// The PHP adapter calls new with checked values in plan order. Matching fields alone
+			// cannot prove that a custom constructor assigns them to the same properties.
+			final constructor = owner.constructor == null ? null : owner.constructor.get();
+			final ordered = constructor != null && constructor.meta.has(":compilerGenerated") && switch Context.follow(constructor.type) {
+				case TFun(arguments, _): [for (argument in arguments) argument.name].join(",") == [for (field in fields) field.name].join(",");
+				case _: false;
+			};
+			if (!ordered) {
+				PluginErrors.PlanDiffers.fail("The loader of `"
+					+ block
+					+ "` needs the generated context constructor of `"
+					+ className
+					+ "` in field order. Remove any explicit constructor and keep the same fields for PHP",
+					owner.pos);
+			}
 		}
 	}
 
@@ -12788,7 +12806,7 @@ final class WordPress {
 	**/
 	public static function checkPrivateCallbacks():Void {
 		AdminPageMacros.checkForms();
-		checkPlannedContexts();
+		checkPlannedContexts(true);
 		final queries = [
 			for (entry in plannedResponses("wordpress-hx-private-queries"))
 				entry.handler => entry.answer

@@ -806,14 +806,21 @@ def build_with_loader(runtime: Runtime, project: Path) -> int:
     fields = '\tpublic final postId = 0;\n\tpublic final postType = "";\n\tpublic final queryId = 0;'
     reversed_ids = '\tpublic final queryId = 0;\n\tpublic final postType = "";\n\tpublic final postId = 0;'
     assert fields in declared
-    context.write_text(declared.replace(fields, f"\t#if php\n{reversed_ids}\n\t#else\n{fields}\n\t#end"))
-    try:
-        failure = diagnostic(runtime.command(project, "build", expected=5))
-    finally:
-        context.write_text(declared)
-    assert failure["code"] == "WPHX7005" and "context field" in str(failure["message"]), failure
-    assert output_snapshot(project) == before, "a changed private context layout changed the published output"
-    runtime.no_write += 1
+    custom = fields + """
+    public function new(queryId:Int = 0, postType:String = "", postId:Int = 0) {
+        this.queryId = queryId;
+        this.postType = postType;
+        this.postId = postId;
+    }"""
+    for php_fields, reason in ((reversed_ids, "context field"), (custom, "context constructor")):
+        context.write_text(declared.replace(fields, f"\t#if php\n{php_fields}\n\t#else\n{fields}\n\t#end"))
+        try:
+            failure = diagnostic(runtime.command(project, "build", expected=5))
+        finally:
+            context.write_text(declared)
+        assert failure["code"] == "WPHX7005" and reason in str(failure["message"]), failure
+        assert output_snapshot(project) == before, f"a changed {reason} changed the published output"
+        runtime.no_write += 1
 
     runtime.command(project, "build")
     plugin = project / "build/wordpress" / SLUG
