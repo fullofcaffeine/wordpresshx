@@ -110,9 +110,13 @@ final class PrintSettings {
 				className: "probe.Notes",
 				methodName: "recent",
 				attributesName: null,
+				contextName: null,
 				settings: [recentSettings],
 				result: ResponseList(ResponseRecord([
-					{name: "title", type: ResponseValue(HookString)},
+					{
+						name: "title",
+						type: ResponseValue(HookString)
+					},
 					{name: "status", type: ResponseStringEnum(["publish", "draft"])}
 				])),
 				parameter: "notes",
