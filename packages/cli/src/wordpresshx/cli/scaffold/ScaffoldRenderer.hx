@@ -14,6 +14,7 @@ import wordpresshx.cli.scaffold.ScaffoldRequest.ScaffoldMode;
 import wordpresshx.cli.project.AgentGuide;
 import wordpresshx.cli.project.IdeConfiguration;
 import wordpresshx.cli.project.SupportedToolchain;
+import wordpresshx.plan.PluginPlanRules;
 
 /** Render the complete minimal plugin or theme tree from one validated slug. */
 class ScaffoldRenderer {
@@ -99,8 +100,8 @@ class ScaffoldRenderer {
 					files.push(file);
 				}
 		}
-		return new ScaffoldPlan(request.mode, request.kind, projectId, ScaffoldIdentity.displayName(projectId), packageName, entryPoint, request.profile,
-			targetRoot, projectId, files);
+		return new ScaffoldPlan(request.mode, request.kind, projectId, PluginPlanRules.defaultDisplayName(projectId), packageName, entryPoint,
+			request.profile, targetRoot, projectId, files);
 	}
 
 	static function validateSelectedRoot(mode:ScaffoldMode, selectedRoot:String, targetRoot:String):Void {
@@ -286,7 +287,7 @@ class ScaffoldRenderer {
 	static function agentInstructions(resource:String, projectId:String, profile:String):String {
 		return AgentGuide.text(resource, projectId, ScaffoldIdentity.packageName(projectId))
 			.split("{{NAME}}")
-			.join(ScaffoldIdentity.displayName(projectId))
+			.join(PluginPlanRules.defaultDisplayName(projectId))
 			.split("{{VERSION}}")
 			.join(WphxVersion.CURRENT)
 			.split("{{PROFILE}}")
@@ -401,7 +402,7 @@ class ScaffoldRenderer {
 				+ "- `assets/theme.css`: the stylesheet.\n"
 				+ testsAndOutput("`wphx test --targets interp,php` runs them also as PHP.");
 		};
-		return "# " + ScaffoldIdentity.displayName(projectId) + "\n\n" + about + "```bash\n" + commands + "```\n\n" + details
+		return "# " + PluginPlanRules.defaultDisplayName(projectId) + "\n\n" + about + "```bash\n" + commands + "```\n\n" + details
 			+ editorSetup(kind, packageName, createSettings);
 	}
 }

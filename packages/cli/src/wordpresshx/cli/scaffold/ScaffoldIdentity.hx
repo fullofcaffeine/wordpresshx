@@ -102,13 +102,6 @@ class ScaffoldIdentity {
 		return packageName(projectId) + ".Site";
 	}
 
-	public static function displayName(projectId:String):String {
-		return [
-			for (segment in projectId.split("-"))
-				segment.charAt(0).toUpperCase() + segment.substr(1)
-		].join(" ");
-	}
-
 	static function packageSegment(value:String):String {
 		final safeStart = value.charAt(0) >= "0" && value.charAt(0) <= "9" ? "p_" + value : value;
 		return RESERVED.indexOf(safeStart) >= 0 ? safeStart + "_site" : safeStart;

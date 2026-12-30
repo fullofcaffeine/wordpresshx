@@ -178,7 +178,12 @@ def check_sdk_prefix(wphx: Wphx) -> None:
             assert (folder / item["args"][0]).is_file()
         with zipfile.ZipFile(folder / "dist" / f"{slug}.zip") as archive:
             filename = f"{slug}.php" if kind == "plugin" else "style.css"
-            assert archive.read(f"{slug}/{filename}"), archive.namelist()
+            entry = archive.read(f"{slug}/{filename}")
+            assert entry, archive.namelist()
+            if slug == "wordpress-hx-demo":
+                assert readme.startswith("# WordPress Hx Demo\n")
+                assert b"Theme Name: WordPress Hx Demo" in entry
+                assert b"Text Domain: wordpress-hx-demo" in entry
 
     for slug, entry in (("wordpress-hxx", "wordpress.hxx.Site"), ("haxelib-blog", "haxelib.blog.Site")):
         plan = json.loads(wphx.run("init", "theme", slug, "--dry-run", "--json"))

@@ -59,6 +59,14 @@ final class PluginPlanRules {
 		return whole(SLUG, value);
 	}
 
+	/** The default title in project guides and public headers. WordPress checks its spelling even in PHP comments. */
+	public static function defaultDisplayName(slug:String):String {
+		return [
+			for (part in slug.split("-"))
+				part == "wordpress" ? "WordPress" : part.charAt(0).toUpperCase() + part.substr(1)
+		].join(" ");
+	}
+
 	/** A slug that the plugin owns: its own slug, or its slug followed by `-` and more words. */
 	public static function ownedSlug(value:String, pluginSlug:String):Bool {
 		return validSlug(value) && (value == pluginSlug || StringTools.startsWith(value, pluginSlug + "-"));
