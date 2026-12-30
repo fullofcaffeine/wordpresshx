@@ -784,8 +784,8 @@ typedef PluginBlock = {
 	/**
 		The function that the plugin's view script runs on the front end for
 		this block, as a Haxe path such as `typed.cards.editor.CardFront.start`;
-		null when the block has none. Every block with one names the plugin's
-		one view script as `viewScript` in `block.json`.
+		null when the block has none. Its `block.json` names the entry and any
+		shared runtime under `viewScript`.
 	**/
 	final viewScript:Null<String>;
 

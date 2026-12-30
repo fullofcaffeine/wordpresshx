@@ -143,9 +143,8 @@ class BlockOptions {
 		Metadata of a block whose browser registration is declared in the same
 		Haxe call (`StaticBlock.register`). The caller has already checked the
 		field names against `METADATA_FIELDS` and that `name`, `title`, and
-		`category` exist. The block's only asset is its editor bundle, which the
-		build places beside `block.json` as `editor.js`; WordPress registers it
-		together with the adjacent `editor.asset.php`.
+		`category` exist. In addition to the shared editor bundle, wphx
+		may give a block its own style and front-end scripts.
 	**/
 	public static function registeredDraft(profile:BlockProfile, attributes:Array<BlockAttribute>, fields:Map<String, Expr>, position:Position):BlockDraft {
 		return draft(profile, attributes, fields, position, name -> {
@@ -157,29 +156,37 @@ class BlockOptions {
 					continue;
 				}
 				final isStyle = metadataKey == "style";
-				final reference = literalString(expression, "WPX6030", metadataKey);
-				final pattern = isStyle ? STYLE_REFERENCE : SCRIPT_REFERENCE;
-				if (!pattern.match(reference)) {
-					fail("WPX6030",
-						metadataKey
-						+ " must be a file: reference to a "
-						+ (isStyle ? ".css file beside block.json" : ".js file")
-						+ ", found "
-						+ reference,
-						expression.pos);
+				// A view can load a shared runtime before the block's own entry.
+				// BlockEmitter groups references to the same metadata key in order.
+				final references = switch expression.expr {
+					case EArrayDecl(values) if (!isStyle && Context.defined("wordpress-hx-split-views") && values.length == 2): values;
+					case _: [expression];
+				};
+				for (index => item in references) {
+					final reference = literalString(item, "WPX6030", metadataKey);
+					final pattern = isStyle ? STYLE_REFERENCE : SCRIPT_REFERENCE;
+					if (!pattern.match(reference)) {
+						fail("WPX6030",
+							metadataKey
+							+ " must be a file: reference to a "
+							+ (isStyle ? ".css file beside block.json" : ".js file")
+							+ ", found "
+							+ reference,
+							item.pos);
+					}
+					declared.push({
+						id: slug + "-" + metadataKey + (index == 0 ? "" : "-" + index),
+						blockName: name,
+						metadataKey: metadataKey,
+						kind: isStyle ? "style" : "script",
+						referenceKind: FileReference,
+						reference: reference,
+						path: reference.substr("file:".length),
+						owner: name,
+						capabilityId: "",
+						sha256: ""
+					});
 				}
-				declared.push({
-					id: slug + "-" + metadataKey,
-					blockName: name,
-					metadataKey: metadataKey,
-					kind: isStyle ? "style" : "script",
-					referenceKind: FileReference,
-					reference: reference,
-					path: reference.substr("file:".length),
-					owner: name,
-					capabilityId: "",
-					sha256: ""
-				});
 			}
 			// One editor script may serve several blocks: -D wordpress_hx_block_editor_script=<path from the plugin root>.
 			final shared = Context.definedValue("wordpress_hx_block_editor_script");

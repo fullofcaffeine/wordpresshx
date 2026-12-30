@@ -556,6 +556,37 @@ function normalizeEntryNames(entry) {
   return normalized;
 }
 
+// Each generated BlockView module starts one block. All entries belong to one
+// compilation so shared modules initialize once, even on a page showing both
+// blocks. WordPress loads the shared chunk through block.json, never an async
+// webpack request. Keep the chunk queue private to this plugin.
+function blockViews(configuration, plan) {
+  const [slug, ...names] = plan.split(",");
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || names.length < 2 || new Set(names).size !== names.length ||
+      !names.every((name) => /^block-[a-z][a-z0-9-]*$/.test(name))) {
+    throw new Error("Invalid block view entry list");
+  }
+  return {
+    ...configuration,
+    // WordPress's dependency extractor uses the compilation name as the
+    // handle prefix for every initial chunk when runtimeChunk is enabled.
+    name: "wphx-" + slug + "-view-",
+    entry: Object.fromEntries(names.map((name, index) => [name, "./wordpresshx/BlockView" + index + ".tsx"])),
+    output: { ...configuration.output, chunkLoadingGlobal: "wphxViews_" + slug.replaceAll("-", "_") },
+    optimization: {
+      ...configuration.optimization,
+      runtimeChunk: { name: "shared" },
+      splitChunks: {
+        cacheGroups: {
+          default: false,
+          defaultVendors: false,
+          shared: { name: "shared", chunks: "initial", minChunks: 2, enforce: true },
+        },
+      },
+    },
+  };
+}
+
 function enableExternalizedReport(configuration, inputList) {
   const plugins = configuration.plugins || [];
   const matches = plugins.filter(
@@ -594,7 +625,7 @@ function enableExternalizedReport(configuration, inputList) {
       `SDK-033 expected exactly one official Babel loader; found ${state.babelLoaders}`
     );
   }
-  return adapted;
+  return project && process.env.WPHX_BLOCK_VIEWS ? blockViews(adapted, process.env.WPHX_BLOCK_VIEWS) : adapted;
 }
 
 module.exports = Array.isArray(defaultConfiguration)

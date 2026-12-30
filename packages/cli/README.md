@@ -4301,7 +4301,7 @@ version, install the same one:
 `npm install --save-dev react@18.3.1 react-dom@18.3.1`.
 
 **What goes into the plugin.** The code that the script uses, inside
-`editor/editor.js`, `editor/extensions.js` or `view/view.js`. The plugin's
+`editor/editor.js`, `editor/extensions.js` or the scripts under `view/`. The plugin's
 `third-party-licenses.txt` (see [Installable plugin ZIP](#installable-plugin-zip))
 also gets the name, version, license and license text of each package that is
 really in those scripts. That can be `@babel/runtime` too: when Babel translates
@@ -5002,20 +5002,27 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   that is not UTF-8 fails the build (`WPHX3508`), and wphx checks the plan's
   path again, so a rewritten plan cannot publish a file outside the asset
   roots (`WPHX3301`).
-- **View script.** `viewScript` names a public static `() -> Void` function
-  of the editor package ([`WPHX7602`](#wphx7602)). A third Genes compile
-  calls every block's view script function, in declaration order, in one
-  bundle, `view/view.js`, whose `view.asset.php` names the handle
-  `wphx-<slug>-view`; each `block.json` with a `viewScript` names it, so
-  WordPress registers it once, deferred, and loads it on a page that shows one
-  of those blocks. The compile keeps only what the functions use. A view
-  script that depends on a block editor handle (`wp-block-editor`,
+- **View script.** Set `viewScript: CardFront.start` to run a public static
+  `() -> Void` function of the editor package ([`WPHX7602`](#wphx7602)).
+  On a block theme that loads assets on demand, WordPress runs it once on
+  a page that renders the card, even if the page has several cards. A page with only a note runs only the note's entry.
+
+  With one view, the plugin keeps `view/view.js` and the script handle
+  `wphx-<slug>-view`. With several, each `block.json` names `view/shared.js`
+  and its own entry, for example `view/block-card.js`. Their adjacent
+  `.asset.php` files supply the versions, dependencies and handles
+  (`wphx-<slug>-view--shared` and `wphx-<slug>-view--block-card`).
+  WordPress defers both scripts and loads the shared runtime once. Keep each
+  block's private code in its own module. Modules imported by several entries
+  travel in the shared file. When two or more entries depend on `wp-i18n`,
+  the shared file declares that dependency too, so WordPress can load its
+  translation catalog. This can load `wp-i18n` even for another view in the
+  plugin. Splitting tiny views can add more runtime bytes than it saves.
+
+  A view that depends on a block editor handle (`wp-block-editor`,
   `wp-blocks`, `wp-components`, `wp-core-data`, `wp-editor`, `wp-plugins` or
-  `wp-server-side-render`) fails the build as `WPHX3504`. **The view script
-  is shared: on any page that shows one block with a view script, every
-  view script function of the plugin runs**, also those of blocks the page
-  does not show, so each finds its own block's elements itself, such as by
-  class, and does nothing when there are none.
+  `wp-server-side-render`) fails the build as `WPHX3504`. The same check
+  covers the shared code.
 - **Preview.** `ServerPreview.of(props)` in an edit view shows WordPress's
   `ServerSideRender` from `@wordpress/server-side-render`: the block renderer
   REST endpoint renders the block with `render_block()`, as the front end
@@ -5061,21 +5068,25 @@ What checks it:
   environment, split chunks, the edge-case name `typed-edge/my--note-`, and the
   compile errors of the declaration; and
 - `scripts/scaffold/test-plugin-dynamic-block.py`, which it runs, builds a
-  plugin with the dynamic card and a static note: the hand-reviewed goldens in
-  `test/plugin-dynamic-block` (the card's edit view has a `ToggleControl`
+  plugin with the dynamic card and a static note. The first build checks the
+  hand-reviewed goldens in `test/plugin-dynamic-block`. The card's edit
+  view has a `ToggleControl`
   with a label translated by `__`, whose `wp-i18n` handle only the
   `editor-plugin` and `data-store` catalogs map, so the editor script depends
   on `wp-components` and `wp-i18n`, and a `ServerPreview`, so it depends on
-  `wp-server-side-render`; its `block.json` lists `usesContext`, `style` and
-  `viewScript`, the note's none), the card's `style.css` and the view script
-  with its handle and no dependencies, the ZIP, that no server
-  code reaches `editor.js`, and the render compile errors in `Site.hx`,
+  `wp-server-side-render`. At this point only the card's `block.json` lists
+  `usesContext`, `style` and `viewScript`. The test checks the card's
+  `style.css`, the view script with its handle and no dependencies, and the
+  ZIP. It checks that no server code reaches `editor.js` and exercises
+  the render compile errors in `Site.hx`,
   among them a render function without the context record, the inner
   content before the context, a stylesheet outside the asset roots or
   missing, a view script function in the markup package or one that uses
   `@wordpress/block-editor`, and markup that reads an undeclared context
-  value. The blocks lane's
-  WordPress 7.0 site then checks that WordPress registers both blocks of that
+  value. A second build measures both callbacks together. The installed
+  build gives the note its own view entry and checks that the card entry
+  plus the shared runtime costs fewer bytes than the combined script.
+  The WordPress 7.0 site then checks that WordPress registers both blocks of that
   plugin with one script, `wphx-typed-cards-editor` at its
   `editor/editor.js`, with the plugin's translations; that Playwright inserts
   both through the block inserter, fills them in, and publishes, and that the
@@ -5089,15 +5100,14 @@ What checks it:
   and of a nested card, each compared with a hand-written render.php
   (`scripts/scaffold/block-wrapper-oracle`) or a hand-written expectation;
   that in a Query Loop each card in the Post Template gets its item's post and
-  the card beside it the Query Loop's `queryId`; that WordPress registers the
-  card's stylesheet and the view script under their own handles and the
-  note's none; that the editor previews the card's server markup, with the
-  edited post as its context and a hostile title escaped, and previews it
-  again after the title changes; that the public page with the card loads the
-  stylesheet and the deferred view script, which marks the card, and a page
-  without a card loads neither; that editing the card in the
-  editor changes the public page; and that Appearance > Widgets loads only the
-  block script, with no `_doing_it_wrong()` call in any request of the check.
+  the card beside it the Query Loop's `queryId`. Separate card and note
+  pages load only their own view entry and the shared runtime. Both show
+  the German label from the shared script's catalog. The editor previews
+  the card's server markup with the edited post as its context and a
+  hostile title escaped. It previews the card again after the title
+  changes. Only pages with the card load its stylesheet. Editing the card
+  changes the public page. Appearance > Widgets loads only the block script,
+  with no `_doing_it_wrong()` call in any request of the check.
 
 `packages/gutenberg/scripts/test-static-block.sh` checks the Gutenberg block
 builder's own errors.
@@ -11142,8 +11152,9 @@ folder name. It holds exactly the files of the published plugin folder:
 - `blocks/<name>/block.json` for each block, with its `style.css` when it has
   one, and `editor/editor.js` with `editor/editor.asset.php`, the one editor
   script of all the plugin's blocks, when the plugin declares blocks;
-- `editor/extensions.js` for editor entries and `view/view.js` for view
-  scripts, each with its asset file, when the plugin declares them;
+- `editor/extensions.js` for editor entries and, for front-end views, either
+  `view/view.js` or `view/shared.js` and one `view/block-<name>.js` per
+  block with a view, each with its asset file;
 - [`readme.txt`](#preparing-a-plugin-for-wordpressorg) if you supply one in an
   asset root, and
 - `third-party-licenses.txt`: the license that your declaration names, and the

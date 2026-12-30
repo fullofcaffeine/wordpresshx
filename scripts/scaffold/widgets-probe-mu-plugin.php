@@ -9,6 +9,12 @@ declare(strict_types=1);
 // plugin-blocks-wordpress.php prints. WordPress fires doing_it_wrong_run
 // whether or not WP_DEBUG is on.
 
+// The single-block requests exercise the real German script catalog.
+// Leave the editor, REST, and other public requests in their usual locale.
+if (isset($_GET['wphx_view_de'])) {
+    add_filter('determine_locale', static fn (): string => 'de_DE');
+}
+
 add_action(
     'widgets_init',
     static function (): void {
