@@ -10,7 +10,7 @@ final class ShelfLoader {
 	}
 
 	/** A post's link goes into the record as it is. */
-	public static function linked(shelf:Shelf, settings:BannerSettings):Array<ShelfLink> {
+	public static function linked(shelf:Shelf, context:ShelfContext, settings:BannerSettings):Array<ShelfLink> {
 		return [for (post in newest(shelf, settings)) {title: post.title, link: post.link}];
 	}
 }

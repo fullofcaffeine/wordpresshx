@@ -56,6 +56,7 @@ final class Site {
 			}),
 			Blocks.dynamicBlock(Shelf, {
 				title: "Shelf",
+				context: BannerSettings,
 				category: Widgets,
 				edit: NoteViews.edit,
 				load: ShelfLoader.newest,

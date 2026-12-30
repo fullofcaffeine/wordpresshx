@@ -4976,8 +4976,8 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   Haxe type, as for attributes: a mismatch renders nothing and is reported
   with `_doing_it_wrong()`. Context names are Haxe identifiers, so a
   namespaced name such as `acme/tone` cannot be read yet
-  (`wordpresshx-g5.4`), and loaders do not receive the context yet
-  (`wordpresshx-g5.3`).
+  (`wordpresshx-g5.4`). A loader that takes the context receives the same
+  checked values and defaults as the render function.
 - **Inner content.** A render function that takes a `BlockContent`
   parameter, after the context record and before the loader's result, gets
   WordPress's `$content`: the markup WordPress rendered for the block's inner
@@ -6004,9 +6004,16 @@ with `render(settings:CardSettings, data:IntroData)`.
 The rules, each a compile error at `load:`, `render:` or `intro:` when it
 is broken:
 
-- A block's loader takes the attributes record first, if it needs it, then
-  any settings classes of the plugin; an intro's loader takes nothing or the
-  page's settings class. Each parameter is required and not nullable.
+- A block's loader can take the attributes record first, then the block's
+  declared context, then any settings classes. To read the current post in a
+  Query Loop, declare `context: CardContext` with a `postId` field and use
+  `load(card:Card, context:CardContext)`. Inside it,
+  `Posts.find(Post, context.postId)` returns the readable post or `null`.
+  A loader can leave out the context, or both records. A registered settings
+  class still supplies stored settings even when used as the block context.
+  Use a separate context class to read both values. An intro's loader
+  takes nothing or the page's settings class. Each parameter is required
+  and non-nullable.
 - It returns a record (an anonymous structure, usually a typedef) whose
   fields are `String`, `Int`, `Bool` or enum abstracts over `String` or
   `Int`, an `Array` of such records, or an `Array<String>`.
@@ -6079,10 +6086,10 @@ a page, with a `<script>` name escaped as text, and in the editor and in German
 post meta of drafts is checked in WordPress 7.0 by
 `scripts/scaffold/test-plugin-content.py`.
 
-Not yet: a loader cannot read the block's context (such as the current post
-id) or inner blocks, its results are not cached, a block or intro has one
-loader, and a result cannot hold other rich HTML
-than a post's content (`KsesHtml`), which would need run-time checks in the adapter.
+A block or intro has one loader. Its results are uncached. The render
+function alone receives inner blocks. Loader results can carry rich HTML
+only as a post's content (`KsesHtml`). Other rich HTML would need run-time
+checks in the adapter.
 
 #### Links in a loader's result
 
@@ -10858,7 +10865,7 @@ WordPress site for it (`wordpresshx-khj.1.213`): upload the ZIP to a site of you
 ## The plugin plan
 
 `WordPress.plugin` runs in the stock Haxe typing compile and writes what it
-collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v29`).
+collected to a JSON file, the plugin plan (`wordpress-hx.plugin-plan.v30`).
 `wphx` reads the plan, checks it again, and emits the PHP from it. The
 packaged compile-time API holds the shared parts, so the macro and the reader
 cannot drift apart:

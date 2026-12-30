@@ -8,9 +8,9 @@ import wordpress.hx.hxx.BlockContent;
 import wordpress.hx.hxx.ServerMarkup;
 import wordpresshx.api.Post;
 
-/** The shelf block's render function: the attributes record, the loader's posts, then the settings. */
+/** Sharing a class with the context must never turn the loader's settings input into a context input. */
 final class ShelfView {
-	public static function render(shelf:Shelf, posts:Array<Post>, settings:BannerSettings):ServerMarkup {
+	public static function render(shelf:Shelf, context:BannerSettings, posts:Array<Post>, settings:BannerSettings):ServerMarkup {
 		return <ul class="shelf"><for {post in posts}><li>{post.title}</li></for></ul>;
 	}
 

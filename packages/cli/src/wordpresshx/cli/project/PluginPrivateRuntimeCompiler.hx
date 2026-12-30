@@ -43,8 +43,8 @@ private typedef PrivateEntryMethod = {
 	/**
 		The settings objects the method takes after `parameters`, the query
 		values and the body; the adapter builds each from the stored
-		settings. A block's loader takes the attributes object first, listed
-		here too.
+		settings. A block's loader can also take attributes and context
+		objects first, listed here in the order of the generated call.
 	**/
 	final settings:Array<PluginSettingsParameter>;
 
@@ -340,6 +340,17 @@ class PluginPrivateRuntimeCompiler {
 					+ loader.loader.methodName
 					+ "="
 					+ RestRules.responseSignature(loader.loader.result, false)].join(";"));
+		}
+		// Conditional fields can change the stock PHP constructor even when the class name stays the same.
+		final contexts = [
+			for (block in plan.blocks)
+				if (block.render != null && block.render.loader != null && block.render.loader.contextName != null) PluginPlanCodec.contextLine(block)
+		];
+		if (contexts.length != 0) {
+			final path = Path.join(root, "planned-contexts.txt");
+			CompileServerSession.writeIfChanged(path, Buffer.from(contexts.join("\n") + "\n", "utf8"));
+			arguments.push("-D");
+			arguments.push("wordpress-hx-planned-contexts=" + path);
 		}
 		// The action adapters build each form object from the planned fields in order, so the
 		// real form classes must declare exactly those.
@@ -1077,7 +1088,7 @@ class PluginPrivateRuntimeCompiler {
 	/**
 		Every loader with the objects its adapter passes: a block's
 		attributes object (an instance of the block's attributes class), when
-		the loader takes it, then its settings objects. An admin action's
+		the loader takes it, then its context object if requested, then its settings objects. An admin action's
 		function takes its form object the same way.
 	**/
 	static function plannedLoaders(plan:PluginPlan):Array<{loader:PluginLoader, parameters:Array<PluginSettingsParameter>}> {
@@ -1087,8 +1098,11 @@ class PluginPrivateRuntimeCompiler {
 			final loader = render == null ? null : render.loader;
 			if (loader != null) {
 				final attributesName = loader.attributesName;
-				final attributes:Array<PluginSettingsParameter> = attributesName == null ? [] : [{name: attributesName, className: block.attributes}];
-				result.push({loader: loader, parameters: attributes.concat(loader.settings)});
+				final parameters:Array<PluginSettingsParameter> = attributesName == null ? [] : [{name: attributesName, className: block.attributes}];
+				if (loader.contextName != null) {
+					parameters.push({name: loader.contextName, className: block.context.className});
+				}
+				result.push({loader: loader, parameters: parameters.concat(loader.settings)});
 			}
 		}
 		for (page in plan.settingsPages) {

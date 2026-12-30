@@ -75,7 +75,7 @@ Its users need no Haxe, because it reads other people's PHP. The tool can still 
 
 ## Before any other project can use a contract of WordPressHx
 
-1. The contract has its own name, and a version that changes only with its shape. Today the internal plan and the summary share one name, `wordpress-hx.plugin-plan.v29`, and have different shapes.
+1. The contract has its own name, and a version that changes only with its shape. Today the internal plan and the summary share one name, `wordpress-hx.plugin-plan.v30`, and have different shapes.
 2. It is published.
 3. It can name more than one WordPress version.
 4. A stranger can test against it.

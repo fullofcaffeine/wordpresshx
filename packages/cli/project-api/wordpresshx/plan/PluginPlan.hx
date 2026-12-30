@@ -904,7 +904,10 @@ typedef PluginLoader = {
 	**/
 	final attributesName:Null<String>;
 
-	/** The settings objects it takes after the attributes record, in order. */
+	/** A block loader can take the declared context after its attributes. Other loaders leave this null. */
+	final contextName:Null<String>;
+
+	/** The settings objects it takes after any attributes and context, in order. */
 	final settings:Array<PluginSettingsParameter>;
 
 	/**

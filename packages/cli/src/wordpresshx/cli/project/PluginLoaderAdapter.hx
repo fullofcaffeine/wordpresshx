@@ -19,6 +19,12 @@ import wordpresshx.plan.PluginPlanRules.RestRules;
 
 using wordpresshx.cli.project.PluginPlanTools;
 
+/** Checked scalar inputs in the private runtime constructor's field order. */
+private typedef LoaderRecord = {
+	var className:String;
+	var fields:Array<{name:String, type:PhpType}>;
+}
+
 /**
 	The private adapter method that calls one loader, for a dynamic block's
 	render adapter or a settings page's intro.
@@ -39,12 +45,14 @@ using wordpresshx.cli.project.PluginPlanTools;
 **/
 class PluginLoaderAdapter {
 	/**
-		The prefix of the parameters that take a block's checked attribute
+		The prefixes of the parameters that take checked attribute and context
 		values. An attribute name has no underscore, so a prefixed name can
 		be none of the variables that the rebuilding code uses (`record`,
 		`result`, `items`, `list`, `item` and their numbered forms).
 	**/
 	static inline final ATTRIBUTE_PREFIX = "attribute_";
+
+	static inline final CONTEXT_PREFIX = "context_";
 
 	/**
 		The method `name`. When the loader takes the block's attributes
@@ -52,16 +60,30 @@ class PluginLoaderAdapter {
 		runtime's PHP class of that class and its fields in constructor
 		order, each with its PHP type; the method takes their checked values,
 		natively typed, and builds the object itself, so no private class appears in a public signature.
+		A block context uses its own prefix so fields can share names with attributes.
 		`settingsObject` builds each settings object the loader takes.
 		`subject` is what shows the result, as `mismatch` names it.
 	**/
-	public static function method(loader:PluginLoader, subject:String, name:String,
-			attributes:Null<{className:String, fields:Array<{name:String, type:PhpType}>}>, privateClass:String->String,
-			settingsObject:PluginSettingsParameter->PhpExpr):PhpMethod {
+	public static function method(loader:PluginLoader, subject:String, name:String, attributes:Null<LoaderRecord>, privateClass:String->String,
+			settingsObject:PluginSettingsParameter->PhpExpr, ?context:LoaderRecord):PhpMethod {
 		final source = PluginPhpTarget.source(loader.location);
-		final arguments:Array<PhpExpr> = attributes == null ? [] : [
-			PhpNew("\\" + attributes.className, [for (field in attributes.fields) PhpVar(ATTRIBUTE_PREFIX + field.name)])
-		];
+		final parameters:Array<PhpParameter> = [];
+		final arguments:Array<PhpExpr> = [];
+		function addRecord(record:LoaderRecord, prefix:String):Void {
+			final values:Array<PhpExpr> = [];
+			for (field in record.fields) {
+				final variable = prefix + field.name;
+				parameters.push(PhpParameter.named(PhpIdentifier.named(variable), field.type));
+				values.push(PhpVar(variable));
+			}
+			arguments.push(PhpNew("\\" + record.className, values));
+		}
+		if (attributes != null) {
+			addRecord(attributes, ATTRIBUTE_PREFIX);
+		}
+		if (context != null) {
+			addRecord(context, CONTEXT_PREFIX);
+		}
 		for (parameter in loader.settings) {
 			arguments.push(settingsObject(parameter));
 		}
@@ -77,10 +99,6 @@ class PluginLoaderAdapter {
 				case null: [PhpReturn(top)];
 				case check: [PhpIf(check, [PhpReturn(top)]), PhpReturn(PhpNull)];
 			});
-		final parameters = attributes == null ? [] : [
-			for (field in attributes.fields)
-				PhpParameter.named(PhpIdentifier.named(ATTRIBUTE_PREFIX + field.name), field.type)
-		];
 		final documentation = new PhpMethodDoc("Calls "
 			+ loader.identity()
 			+ " and rebuilds its result, "

@@ -115,14 +115,14 @@ class PrivateBridge {
 				'featured' => $block_context['featured'] ?? false,
 			);
 			if ( \is_int( $size ) && $size >= -2147483648 && $size <= 2147483647 && \is_string( $label ) && \is_int( $block_context['postId'] ) && $block_context['postId'] >= -2147483648 && $block_context['postId'] <= 2147483647 && \is_bool( $block_context['featured'] ) ) {
-				$loaded_data = self::loadFramedShelf( $size, $label );
+				$loaded_data = self::loadFramedShelf( $size, $label, $block_context['postId'], $block_context['featured'] );
 				if ( null !== $loaded_data ) {
 					return self::block_wrapper( \Acme\Probe\Markup\ShelfView::framed( array(
 						'size'  => $size,
 						'label' => $label,
 					), $block_context, $block_content, $loaded_data ), 'probe-plugin/framed-shelf' );
 				}
-				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderFramedShelf', 'Probe Plugin (probe-plugin): block probe-plugin/framed-shelf received a value from its loader probe.Shelves.newest that does not match a list of {id:Int,status:String in ["publish","draft"],title:String}; it rendered nothing.', '1.0.0' );
+				\_doing_it_wrong( 'Acme\\Probe\\PrivateBridge::renderFramedShelf', 'Probe Plugin (probe-plugin): block probe-plugin/framed-shelf received a value from its loader probe.Shelves.inContext that does not match a list of {id:Int,status:String in ["publish","draft"],title:String}; it rendered nothing.', '1.0.0' );
 				return '';
 			}
 		}
@@ -131,12 +131,12 @@ class PrivateBridge {
 	}
 
 	/**
-	 * Calls probe.Shelves.newest and rebuilds its result, Array<{id:Int,status:String in ["publish","draft"],title:String}>, as plain PHP; null when a value does not match its declared type.
+	 * Calls probe.Shelves.inContext and rebuilds its result, Array<{id:Int,status:String in ["publish","draft"],title:String}>, as plain PHP; null when a value does not match its declared type.
 	 *
 	 * @return array<int, array{id: int, status: string, title: string}>|null The rebuilt result, or null.
 	 */
-	private static function loadFramedShelf(int $attribute_size, string $attribute_label): ?array {
-		$result = \Acme\Probe\Runtime\Shelves::newest( new \Acme\Probe\Runtime\Shelf( $attribute_size, $attribute_label ) );
+	private static function loadFramedShelf(int $attribute_size, string $attribute_label, int $context_postId, bool $context_featured): ?array {
+		$result = \Acme\Probe\Runtime\Shelves::inContext( new \Acme\Probe\Runtime\Shelf( $attribute_size, $attribute_label ), new \Acme\Probe\Runtime\ShelfContext( $context_postId, $context_featured ) );
 		$items = self::haxe_items( $result );
 		if ( null === $items ) {
 			return null;

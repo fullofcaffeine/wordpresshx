@@ -2738,6 +2738,20 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "optional, but the block always passes its attributes. Fix: Remove the `?` or the default value of "
         "`card`.",
     ),
+    "LoaderOptionalContext": (
+        19,
+        "LoaderOptionalContext.posts",
+        "WPHX7034: `hook-tracer/card` loader `negative.LoaderOptionalContext.posts` parameter `context` is "
+        "optional, but the block always passes its context. Fix: Remove the `?` or the default value of `context`.",
+    ),
+    "LoaderContextFirst": (
+        19,
+        "LoaderContextFirst.posts",
+        "WPHX7033: `hook-tracer/card` loader `negative.LoaderContextFirst.posts` parameter `context` has type "
+        "`negative.blocks.CardContext`, but a block's loader takes only the attributes class `Card`, its context "
+        "`CardContext` immediately after the attributes, and settings classes. Fix: Remove `context` from "
+        "`negative.LoaderContextFirst.posts`.",
+    ),
     "LoaderReturnsVoid": (
         16,
         "LoaderReturnsVoid.nothing",
@@ -8708,6 +8722,18 @@ namespace Acme\Probe\Runtime {
         }
     }
 
+    final class ShelfContext
+    {
+        public $postId;
+        public $featured;
+
+        public function __construct(int $postId, bool $featured)
+        {
+            $this->postId = $postId;
+            $this->featured = $featured;
+        }
+    }
+
     // The loaders: each returns what the scenario in $mode asks for, as stock
     // Haxe would hand it over (an Array_hx of anonymous objects), or a value
     // that breaks the declared type.
@@ -8717,6 +8743,13 @@ namespace Acme\Probe\Runtime {
         public static $mode = 'ok';
         /** @var list<string> */
         public static $calls = array();
+
+        /** @return mixed */
+        public static function inContext(Shelf $shelf, ShelfContext $context)
+        {
+            self::$calls[] = 'context(' . $context->postId . ',' . ($context->featured ? 'yes' : 'no') . ')';
+            return self::newest($shelf);
+        }
 
         /** @return mixed */
         public static function newest(Shelf $shelf)
@@ -9193,7 +9226,7 @@ LOADER_ADAPTER_BEHAVIOR = {
         "html": '<section class="framed">'
         + html.escape('{"shelf":{"size":2,"label":"Top"},"context":{"postId":42,"featured":true},"content":"<p>Inner</p>","posts":2}')
         + "</section>",
-        "calls": ["newest(2,Top)"],
+        "calls": ["context(42,yes)", "newest(2,Top)"],
         "reports": [],
     },
     # No WP_Block: each context value takes its default.
@@ -9201,7 +9234,7 @@ LOADER_ADAPTER_BEHAVIOR = {
         "html": '<section class="framed">'
         + html.escape('{"shelf":{"size":3,"label":"Shelf"},"context":{"postId":0,"featured":false},"content":"","posts":2}')
         + "</section>",
-        "calls": ["newest(3,Shelf)"],
+        "calls": ["context(0,no)", "newest(3,Shelf)"],
         "reports": [],
     },
     # A mistyped context value or inner content renders nothing, before the loader runs, and is reported.

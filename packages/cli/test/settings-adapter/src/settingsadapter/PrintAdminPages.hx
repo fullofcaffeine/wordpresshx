@@ -111,6 +111,7 @@ final class PrintAdminPages {
 						className: "probe.Tasks",
 						methodName: "open",
 						attributesName: null,
+						contextName: null,
 						settings: [],
 						result: ResponseList(ResponseRecord([
 							{name: "id", type: ResponseValue(HookInt)},
@@ -134,6 +135,7 @@ final class PrintAdminPages {
 								className: "probe.Tasks",
 								methodName: "reschedule",
 								attributesName: "form",
+								contextName: null,
 								settings: [settings],
 								result: PluginPlanRules.ACTION_RESULT,
 								parameter: "result",
@@ -149,6 +151,7 @@ final class PrintAdminPages {
 								className: "probe.Tasks",
 								methodName: "archive",
 								attributesName: "form",
+								contextName: null,
 								settings: [],
 								result: PluginPlanRules.ACTION_RESULT,
 								parameter: "result",

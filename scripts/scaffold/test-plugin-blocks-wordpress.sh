@@ -379,6 +379,8 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
     renders = dict(document.get("renders") or {})
     supports = renders.pop("supports", None)
     hostile_supports = renders.pop("hostileSupports", None)
+    # The two identical "Listed" attributes must resolve to the two post titles through Posts.find
+    # in the private loader. The card beside the Post Template keeps its own title.
     # The Query Loop, through WordPress's own core/query and core/post-template render functions: the
     # Post Template gives each card of its items that item's post (render_block_context, in
     # wp-includes/blocks/post-template.php) and nothing of the Query Loop's context, and the Query Loop
@@ -390,8 +392,8 @@ def check_dynamic(slug: str, block_name: str, version: str, document: dict[str, 
         raise SystemExit(f"no Query Loop render: {query_loop!r} {probe_posts!r}")
     loop_cards = re.findall(r'<section class="typed-card[^"]*"[^>]*>.*?</section>', str(query_loop["html"]))
     expected_loop_cards = [
-        card("Listed", 3, False, "post", int(probe_posts[0])),
-        card("Listed", 3, False, "post", int(probe_posts[1])),
+        card("Context probe A", 3, False, "post", int(probe_posts[0])),
+        card("Context probe B", 3, False, "post", int(probe_posts[1])),
         card("Beside", 3, False, "", 0, 7),
     ]
     if loop_cards != expected_loop_cards:

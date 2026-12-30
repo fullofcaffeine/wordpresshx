@@ -20,7 +20,7 @@ import wordpresshx.plan.PluginPlan;
 	`probe-plugin/shelf`, whose loader takes the attributes record and
 	returns a list of records with an enum abstract field;
 	`probe-plugin/note`, whose loader takes nothing and returns one
-	record; and `probe-plugin/framed-shelf`, the shelf's loader again,
+	record; and `probe-plugin/framed-shelf`, whose loader takes the context,
 	whose render function also takes the block's context and inner
 	content before the loader's result; `probe-plugin/titles`, whose
 	loader returns an `Array<String>`; `probe-plugin/links`, whose loader
@@ -36,6 +36,7 @@ final class PrintLoaderAdapters {
 			className: "probe.Shelves",
 			methodName: "newest",
 			attributesName: "shelf",
+			contextName: null,
 			settings: [],
 			result: ResponseList(ResponseRecord([
 				{name: "id", type: ResponseValue(HookInt)},
@@ -49,6 +50,7 @@ final class PrintLoaderAdapters {
 			className: "probe.Shelves",
 			methodName: "note",
 			attributesName: null,
+			contextName: null,
 			settings: [],
 			result: ResponseRecord([
 				{name: "title", type: ResponseValue(HookString)},
@@ -61,6 +63,7 @@ final class PrintLoaderAdapters {
 			className: "probe.Shelves",
 			methodName: "titles",
 			attributesName: null,
+			contextName: null,
 			settings: [],
 			result: ResponseList(ResponseValue(HookString)),
 			parameter: "titles",
@@ -70,6 +73,7 @@ final class PrintLoaderAdapters {
 			className: "probe.Shelves",
 			methodName: "links",
 			attributesName: null,
+			contextName: null,
 			settings: [],
 			result: ResponseList(ResponseRecord([
 				{name: "title", type: ResponseValue(HookString)},
@@ -138,7 +142,16 @@ final class PrintLoaderAdapters {
 			},
 			takesContent: true,
 			settings: [],
-			loader: shelfLoader
+			loader: {
+				className: shelfLoader.className,
+				methodName: "inContext",
+				attributesName: "shelf",
+				contextName: "context",
+				settings: [],
+				result: shelfLoader.result,
+				parameter: "posts",
+				location: range(19, 2, 21, 3)
+			}
 		};
 		final picked:PluginBlockRender = {
 			className: "probe.markup.ShelfView",
