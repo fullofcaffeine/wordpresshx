@@ -14,6 +14,13 @@ final class Main {
 			edit: CalloutBlock.edit,
 			save: CalloutBlock.save,
 			deprecations: [
+				// Same save view, different wrapper classes in the stored HTML.
+				StaticBlock.deprecated(LegacyCalloutAttributes, {
+					version: "0.9.1",
+					apiVersion: 3,
+					save: CalloutBlock.legacySave,
+					migrate: CalloutBlock.migrate
+				}),
 				StaticBlock.deprecated(LegacyCalloutAttributes, {
 					version: "0.9.0",
 					save: CalloutBlock.legacySave,

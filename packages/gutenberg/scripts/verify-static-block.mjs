@@ -115,8 +115,10 @@ assert.deepEqual(workMetadata, expected.blockMetadata);
 assert.deepEqual(replayMetadata, expected.blockMetadata);
 assert.equal(workPlan.blocks[0].name, workMetadata.name);
 assert.deepEqual(workPlan.blocks[0].attributes, workMetadata.attributes);
-assert.equal(workPlan.blocks[0].deprecations.length, 1);
-assert.equal(workPlan.blocks[0].deprecations[0].version, "0.9.0");
+assert.deepEqual(
+  workPlan.blocks[0].deprecations.map(({ version, apiVersion }) => [version, apiVersion]),
+  [["0.9.1", 3], ["0.9.0", undefined]],
+);
 
 const generatedIgnored = new Set([
   "build",

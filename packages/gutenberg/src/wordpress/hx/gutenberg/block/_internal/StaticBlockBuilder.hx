@@ -17,6 +17,10 @@ import wordpress.hx.gutenberg.block._internal.BlockTransforms.BlockTransform;
 
 private typedef StaticDeprecation = {
 	final version:String;
+
+	/** WordPress drops the current API version when validating an old save. Omission keeps its legacy wrapper behavior. */
+	final apiVersion:Null<Int>;
+
 	final attributes:Array<BlockAttribute>;
 	final save:Expr;
 
@@ -61,7 +65,7 @@ class StaticBlockBuilder {
 	static final REGISTER_REQUIRED = ["name", "title", "category", "edit", "save"];
 	static final REGISTER_FIELDS = BlockOptions.METADATA_FIELDS.concat(BlockOptions.REGISTERED_ASSET_FIELDS)
 		.concat(["edit", "save", "deprecations", "transforms"]);
-	static final DEPRECATION_FIELDS = ["version", "save", "migrate", "isEligible"];
+	static final DEPRECATION_FIELDS = ["version", "apiVersion", "save", "migrate", "isEligible"];
 	static final DYNAMIC_REQUIRED = ["name", "title", "category", "edit"];
 	static final DYNAMIC_FIELDS = BlockOptions.METADATA_FIELDS.concat(BlockOptions.REGISTERED_ASSET_FIELDS).concat(["edit"]);
 	static final DYNAMIC_TYPES = ["string", "integer", "boolean"];
@@ -255,6 +259,11 @@ class StaticBlockBuilder {
 				Context.error('WPX6114: deprecation version ${version} must be unique semantic version text.', fields.get("version").pos);
 			}
 			versions.set(version, true);
+			final apiVersion:Null<Int> = switch fields.get("apiVersion") {
+				case null: null;
+				case {expr: EConst(CInt("3", null))}: 3;
+				case invalid: Context.error("WPX6114: deprecation apiVersion must be the integer literal 3. Omit it for legacy wrapper classes.", invalid.pos);
+			};
 			final written = fields.get("save");
 			final writtenMigrate = fields.get("migrate");
 			final writtenEligibility = fields.get("isEligible");
@@ -273,6 +282,7 @@ class StaticBlockBuilder {
 			}
 			result.push({
 				version: version,
+				apiVersion: apiVersion,
 				attributes: oldAttributes,
 				save: save,
 				savePath: typedStaticFunctionPath(typedSave),
@@ -377,6 +387,9 @@ class StaticBlockBuilder {
 				expr: EnumAttributeValues.mapped(deprecation.migrate, deprecation.attributes, currentAttributes, false, position)
 			}
 		];
+		if (deprecation.apiVersion != null) {
+			fields.push({field: "apiVersion", expr: macro @:pos(position) $v{deprecation.apiVersion}});
+		}
 		if (deprecation.isEligible != null) {
 			fields.push({field: "isEligible", expr: deprecation.isEligible});
 		}
@@ -487,19 +500,24 @@ class StaticBlockBuilder {
 		return loaded;
 	}
 
+	static function deprecationValue(deprecation:StaticDeprecation):JsonValue {
+		final fields = [
+			field("version", StringValue(deprecation.version)),
+			field("attributes", BlockSchema.value(deprecation.attributes)),
+			field("hasEligibility", BoolValue(deprecation.isEligible != null))
+		];
+		if (deprecation.apiVersion != null) {
+			fields.push(field("apiVersion", NumberValue(Std.string(deprecation.apiVersion))));
+		}
+		return ObjectValue(fields);
+	}
+
 	static function planValue(plan:StaticPlan):JsonValue {
 		final fields = [
 			field("name", StringValue(plan.name)),
 			field("sourcePath", StringValue(plan.sourcePath)),
 			field("attributes", BlockSchema.value(plan.attributes)),
-			field("deprecations", ArrayValue([
-				for (deprecation in plan.deprecations)
-					ObjectValue([
-						field("version", StringValue(deprecation.version)),
-						field("attributes", BlockSchema.value(deprecation.attributes)),
-						field("hasEligibility", BoolValue(deprecation.isEligible != null))
-					])
-			]))
+			field("deprecations", ArrayValue([for (deprecation in plan.deprecations) deprecationValue(deprecation)]))
 		];
 		fields.push(field("kind", StringValue(plan.isDynamic ? "dynamic" : "static")));
 		fields.push(field("attributesClass", StringValue(plan.attributesClass)));

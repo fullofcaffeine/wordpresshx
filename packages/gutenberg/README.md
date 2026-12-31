@@ -578,6 +578,26 @@ migration, and optional typed eligibility predicate. The generated browser
 registration and generated `block.json` must agree on the block name and full
 attribute schema before publication.
 
+WordPress validates each old save with its own block API version. When
+the old block used API v3, declare that on its deprecation so a plain
+element keeps the wrapper classes the author wrote.
+
+```haxe
+StaticBlock.deprecated(LegacyCalloutAttributes, {
+  version: "0.9.1",
+  apiVersion: 3,
+  save: CalloutBlock.legacySave,
+  migrate: CalloutBlock.migrate
+})
+```
+
+Here `version` names the saved format. The optional `apiVersion` accepts
+the literal `3` in this profile. Omitting it keeps WordPress's older
+behavior, which can add the default block class to a plain element. If
+both formats shipped, list both deprecations, newest first, with their
+own version strings. The [callout example](test/static-block-fixture/README.md)
+shows how the two forms can share a save view and migration.
+
 `StaticBlock.register` is the block's one declaration. Besides `name`, `edit`,
 `save`, and the optional ordered `deprecations`, it takes the same `block.json`
 metadata as `Block.define` (`title` and `category` are required), except

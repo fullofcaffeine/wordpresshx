@@ -34,6 +34,8 @@ const expectedCurrent =
   '<!-- wp:wordpresshx/callout -->\n<aside class="wp-block-wordpresshx-callout wphx-callout"><span class="wphx-callout__label">SHIP READY</span><p class="wphx-callout__message">Typed editor round trip.</p></aside>\n<!-- /wp:wordpresshx/callout -->';
 const expectedLegacy =
   '<!-- wp:wordpresshx/callout -->\n<div class="wp-block-wordpresshx-callout wphx-callout-legacy"><p class="wphx-callout__message">Legacy bytes.</p></div>\n<!-- /wp:wordpresshx/callout -->';
+const expectedLegacyV3 =
+  '<!-- wp:wordpresshx/callout -->\n<div class="wphx-callout-legacy"><p class="wphx-callout__message">Legacy bytes.</p></div>\n<!-- /wp:wordpresshx/callout -->';
 const expectedMigrated =
   '<!-- wp:wordpresshx/callout -->\n<aside class="wp-block-wordpresshx-callout wphx-callout"><span class="wphx-callout__label">NOTE</span><p class="wphx-callout__message">Legacy bytes.</p></aside>\n<!-- /wp:wordpresshx/callout -->';
 
@@ -240,6 +242,21 @@ assert.equal(
 assert.equal(await currentFrontend.locator("textarea").count(), 0);
 
 await openEditor(legacyPostId);
+// Check the second historical form with the production registration, without
+// changing the real post used for the edit and persistence check below.
+const v3 = await page.evaluate((input) => {
+  const { parse, serialize } = window.wp.blocks;
+  const [block] = parse(input);
+  const migrated = serialize([block]);
+  const [replayed] = parse(migrated);
+  return { valid: block.isValid, migrated, replayValid: replayed.isValid, replay: serialize([replayed]) };
+}, expectedLegacyV3);
+assert.deepEqual(v3, {
+  valid: true,
+  migrated: expectedMigrated,
+  replayValid: true,
+  replay: expectedMigrated,
+});
 const legacyLabelInput = await editorControl("Callout label");
 const legacyMessageInput = await editorControl("Callout message");
 await legacyMessageInput.waitFor({ state: "visible" });
