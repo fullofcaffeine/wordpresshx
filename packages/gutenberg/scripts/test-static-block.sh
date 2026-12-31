@@ -504,7 +504,7 @@ import wordpress.hx.gutenberg.block.StaticBlock;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 '
 weak_main() {
-  printf '\tstatic function main():Void {\n\t\tStaticBlock.register(CalloutAttributes, {name: "wordpresshx/weak-%s", title: "Negative fixture", category: BlockCategory.Text, edit: CalloutBlock.edit, save: save});\n\t}\n}\n' "$1"
+  printf '\tstatic function main():Void {\n\t\tStaticBlock.register(CalloutAttributes, {name: "wordpresshx/weak-%s", title: "Negative fixture", category: BlockCategory.Text, edit: CalloutBlock.edit, save: %s});\n\t}\n}\n' "$1" "${2:-save}"
 }
 # usage: expect_weak_failure <name> <diagnostic>, with the fixture's Main.hx on stdin
 expect_weak_failure() {
@@ -561,6 +561,17 @@ expect_weak_failure() {
   printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal value:Float = cast props.attributes;\n\t\tfinal known = Math.isNaN(value);\n\t\treturn <p>{known ? "yes" : "no"}</p>;\n\t}\n\n'
   weak_main numeric-conversion
 } | expect_weak_failure numeric_conversion "Main.hx:11: characters 28-33 : WPX6122: The save view \`Main.save\` tests a number whose conversion could run user code."
+
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal alias:Dynamic = props.attributes;\n\t\tfinal value:Float = alias;\n\t\tfinal known = Math.isNaN(value);\n\t\treturn <p>{known ? "yes" : "no"}</p>;\n\t}\n\n'
+  weak_main numeric-alias
+} | expect_weak_failure numeric_alias "Main.hx:12: characters 28-33 : WPX6122: The save view \`Main.save\` tests a number whose conversion could run user code."
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\tstatic function save(value:Float):BrowserNode {\n\t\treturn <p>{Math.isFinite(value) ? "yes" : "no"}</p>;\n\t}\n\n'
+  weak_main callback-conversion '((cast save) : SaveProps<CalloutAttributes>->BrowserNode)'
+} | expect_weak_failure callback_conversion "Main.hx:14: characters 178-235 : WPX6122: The save view of \`wordpresshx/weak-callback-conversion\` has a conversion that can hide its parameter type."
 
 # Save views that the effect check admits, each beside a refused case: an
 # override of an abstract method, a list type that names itself, a helper

@@ -341,7 +341,9 @@ class SaveEffects {
 	}
 
 	static function add(view:TypedExpr, position:Position, role:Role, block:String, of:String):Expr {
-		final typed = unwrap(view);
+		// The builder checked the visible signature. A conversion could hide
+		// a different parameter type on the function WordPress actually calls.
+		final typed = unwrap(view, false);
 		final expression = {pos: position};
 		final noun = callback(role);
 		final example = switch role {
@@ -350,6 +352,10 @@ class SaveEffects {
 			case Eligible: "isEligible: Views.isEligible";
 		};
 		switch typed.expr {
+			case TCast(_, _):
+				fail(code(role),
+					'The ${noun}${of} of `${block}` has a conversion that can hide its parameter type. Fix: Pass the function directly, as `${example}`.',
+					expression.pos);
 			case TField(_, FStatic(owner, field)) if (owner.get().isExtern || field.get().isExtern):
 				fail(code(role),
 					'The ${noun} `${path(owner.get())}.${field.get().name}`${of} is an extern function, whose code the compiler cannot see. Fix: Write the ${noun} as a Haxe function.',
@@ -1420,7 +1426,7 @@ class SaveEffects {
 					}
 				case TBinop(OpAssign, {expr: TLocal(v)}, value):
 					assign(v, value);
-				case TBinop(OpAssignOp(_), {expr: TLocal(v)}, _) | TUnop(_, _, {expr: TLocal(v)}):
+				case TBinop(OpAssignOp(_), {expr: TLocal(v)}, _) | TUnop(OpIncrement | OpDecrement, _, {expr: TLocal(v)}):
 					assign(v, expression);
 				case _:
 			}
@@ -1776,9 +1782,10 @@ class SaveEffects {
 		return false;
 	}
 
-	static function unwrap(expression:TypedExpr):TypedExpr {
+	static function unwrap(expression:TypedExpr, conversions:Bool = true):TypedExpr {
 		return switch expression.expr {
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null): unwrap(inner);
+			case TMeta(_, inner) | TParenthesis(inner): unwrap(inner, conversions);
+			case TCast(inner, null) if (conversions): unwrap(inner);
 			case _: expression;
 		};
 	}

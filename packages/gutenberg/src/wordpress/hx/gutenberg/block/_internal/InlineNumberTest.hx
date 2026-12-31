@@ -69,6 +69,14 @@ private function fromMath(marker:MetadataEntry, name:String):Bool {
 function blockNumber(input:TypedExpr, parameter:Null<Int>, values:Map<Int, Array<TypedExpr>>):Bool {
 	final known:Map<Int, Bool> = [];
 	function derived(value:TypedExpr):Bool {
+		// Check every link. Assigning a value of unknown type to a Float
+		// can leave no conversion node between the two locals.
+		switch Context.follow(value.t) {
+			case TAbstract(_.get() => {pack: [], name: "Int" | "Float"}, []):
+			case TInst(_, _) | TAnonymous(_):
+			case _:
+				return false;
+		}
 		return switch value.expr {
 			case TConst(TInt(_) | TFloat(_)): true;
 			case TParenthesis(inner): derived(inner);

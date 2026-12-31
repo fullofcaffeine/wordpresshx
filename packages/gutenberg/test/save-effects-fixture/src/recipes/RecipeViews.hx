@@ -30,7 +30,8 @@ final class RecipeViews {
 		final ordered = tags.ordered();
 		final total:Minutes = PREP + (card.minutes : Minutes);
 		final perServing = card.minutes / card.servings;
-		final portions = if (Math.isNaN(perServing)) {
+		// Negating the ratio leaves NaN unchanged and must count as a read of the local.
+		final portions = if (Math.isNaN(-perServing)) {
 			"no estimate";
 		} else if (Math.isFinite(perServing)) {
 			Std.string(new Serving(card.servings));
