@@ -7,6 +7,7 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 
 final class Legacy {
 	@:native("message")
+	@:native("text")
 	public final text:String = "";
 }
 

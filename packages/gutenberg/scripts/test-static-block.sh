@@ -292,6 +292,7 @@ expect_compile_failure leading_digit_name WPX6111
 
 # Current and deprecated schemas must use the same keys as their generated reads.
 expect_compile_failure save_effect_numeric_native 'test-negative-static-block/save_effect_numeric_native/Main.hx:10: characters 2-10 : WPX6011: WordPress stores attribute `minutes`, but JavaScript reads `notRegistered`. Fix: Remove @:native from this field.'
+# A later matching @:native cannot undo the first rename in the legacy schema.
 expect_compile_failure renamed_legacy_attribute 'test-negative-static-block/renamed_legacy_attribute/Main.hx:9: characters 2-10 : WPX6011: WordPress stores attribute `text`, but JavaScript reads `message`. Fix: Remove @:native from this field.'
 
 # A save view, current or deprecated, may only read its props and build
