@@ -752,7 +752,8 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | writes a static field | Keep the value in a block attribute that the edit view sets. |
 | writes a variable of the code around a function literal | Declare the variable inside the function. |
 | reads a variable of the code around a function literal | Write the save view as a static function, and read the value from `props.attributes`. |
-| changes an array or an object that it did not make, such as `props.attributes.tags.sort(...)` | Change a copy made in the function, such as `values.copy()`. |
+| changes an array that it did not make, such as `props.attributes.tags.sort(...)` | Sort or update a local copy made with `values.copy()`. |
+| writes a field of an object it did not make, such as `rows[i].label = text` after `rows = items.copy()` | An array copy shares its objects. Build new records with the fields you need, such as `final rows = [for (item in items) {label: item.label}];`. |
 | reads a static `var` | Make it a `static final` of a type that cannot change, or a block attribute. |
 | reads a `static final` whose type lets other code change it (`Array`, `Map`, a class with a `var` field, or a class with a subclass that has one) | Give it a type that cannot change, such as `haxe.ds.ReadOnlyArray<String>`. |
 | calls or renders a function that a static field holds, which may keep state between saves | Call a static function by name. |

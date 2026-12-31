@@ -6,6 +6,10 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Fixed
 
+- When a block save view or migration changes a field on a shared object,
+  the compiler now explains why copying the array leaves the object shared
+  and suggests creating a new object with the fields you need.
+
 - Block save views and migrations can update `rows[i].label` when a local
   array comprehension builds each row as a new record and the array stays
   local with its elements in place. Copying a list of existing records
