@@ -11,7 +11,7 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 /**
 	Save views that the effect check must admit, each beside a case that it
 	refuses: an override of an abstract method, a list type that names itself,
-	a helper that uses a function literal to fill an array its caller made,
+	a literal that fills a caller’s array, a local function called twice,
 	an `@:arrayAccess` write on an array the call made, and a save view and
 	a migration written in place that call a macro, which the builder expands once.
 **/
@@ -26,12 +26,18 @@ final class Main {
 
 	static function view(props:SaveProps<CalloutAttributes>, label:String):BrowserNode {
 		final shape:Shape = new Square();
-		final words = [];
-		addWords(words, props.attributes.message);
+		final markedWords = () -> {
+			final words = [];
+			final mark = (target:Array<String>) -> target.push(label);
+			mark(words);
+			addWords(words, props.attributes.message);
+			mark(words);
+			return words.join(",");
+		};
 		final first:Words = props.attributes.label.split(" ");
 		first[0] = "label";
 		final next = CHAIN.next;
-		return <p className={shape.name() + " " + first[0] + " " + (next == null ? "" : next.label)}>{words.join(",") + label}</p>;
+		return <p className={shape.name() + " " + first[0] + " " + (next == null ? "" : next.label)}>{markedWords()}</p>;
 	}
 
 	public static function main():Void {
