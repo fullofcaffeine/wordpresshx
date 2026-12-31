@@ -24,6 +24,8 @@ final class RecipeViews {
 
 	public static function save(props:SaveProps<RecipeCard>):BrowserNode {
 		final card = props.attributes;
+		// Neither alternative can hide an object with its own toString.
+		final title:haxe.extern.EitherType<String, Int> = card.title;
 		final tags = new TagList(card.tags);
 		final ordered = tags.ordered();
 		final total:Minutes = PREP + (card.minutes : Minutes);
@@ -36,7 +38,7 @@ final class RecipeViews {
 			items[index].index = index;
 		}
 		return <article {...BlockProps.save({className: classes.join(" ")})}>
-			<h2 class={BLOCK + "__title"}>{card.title.titled()}</h2>
+			<h2 class={BLOCK + "__title"}>{Text.titled(title)}</h2>
 			<p class={BLOCK + "__meta"}>{(total : String) + " · " + new Serving(card.servings)}</p>
 			<if {tags.count > 0}>
 				<ul class={BLOCK + "__tags"}>

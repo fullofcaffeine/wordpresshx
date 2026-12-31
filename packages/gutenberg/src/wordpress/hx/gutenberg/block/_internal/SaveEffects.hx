@@ -61,6 +61,7 @@ private enum Effect {
 	Interface(name:String);
 	FunctionFromValue(name:String);
 	OpaqueIterator(type:String);
+	OpaqueEither;
 	TextConversion(type:String);
 	EnumText(type:String);
 	EditorComponent(name:String);
@@ -558,6 +559,11 @@ class SaveEffects {
 				};
 			case OpaqueIterator(type):
 				{what: 'loops over `${type}`, whose `next` the compiler cannot see', fix: "Loop over an `Array`."};
+			case OpaqueEither:
+				{
+					what: "uses an `EitherType` that can hide an object behind a different type",
+					fix: "Use a concrete type or handle each case of an enum with a `switch`."
+				};
 			case TextConversion(type):
 				{what: 'turns a `${type}` into text, which runs code the compiler cannot follow', fix: "Build the text from its fields."};
 			case EnumText(type):
@@ -586,6 +592,9 @@ class SaveEffects {
 	}
 
 	static function walk(expression:TypedExpr, scope:Scope):Void {
+		if (opaqueEither(expression.t)) {
+			report(OpaqueEither, scope, expression.pos);
+		}
 		switch expression.expr {
 			case TIdent(name):
 				report(name == "`trace" ? Trace : JavaScript, scope, expression.pos);
@@ -1636,6 +1645,19 @@ class SaveEffects {
 					}
 				}
 				all;
+			case _: false;
+		};
+	}
+
+	/**
+		Haxe can pass either alternative as the other without a conversion node.
+		Check the value while its union is visible. By the time a String local
+		or parameter is read, an object's `toString` can be invisible to `text`.
+	**/
+	static function opaqueEither(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TAbstract(reference, [inner]) if (path(reference.get()) == "Null"): opaqueEither(inner);
+			case TAbstract(reference, [left, right]) if (path(reference.get()) == "haxe.extern.EitherType"): !basic(Context.followWithAbstracts(left)) || !basic(Context.followWithAbstracts(right));
 			case _: false;
 		};
 	}

@@ -6,6 +6,11 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Fixed
 
+- The block compiler now flags `EitherType` values that can hide an object
+  in a save view or migration. For example, passing a `Stamp` to a string
+  helper through `EitherType<String, Stamp>` could run `Stamp.toString()`
+  each time WordPress saved the same block. Use a concrete type or an enum.
+
 - When a block save view or migration changes a field on a shared object,
   the compiler now explains why copying the array leaves the object shared
   and suggests creating a new object with the fields you need.
