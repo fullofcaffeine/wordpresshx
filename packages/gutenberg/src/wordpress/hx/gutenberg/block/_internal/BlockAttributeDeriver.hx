@@ -359,6 +359,13 @@ class BlockAttributeDeriver {
 	}
 
 	static function validateMetadata(field:ClassField):Void {
+		// Genes uses a single literal @:native as the JavaScript property name.
+		// The standalone block.json compiler runs without Genes on its class path.
+		switch field.meta.extract(":native") {
+			case [{params: [{expr: EConst(CString(name, _))}], pos: position}] if (name != field.name):
+				fail("WPX6011", 'WordPress stores attribute `${field.name}`, but JavaScript reads `${name}`. Fix: Remove @:native from this field.', position);
+			case _:
+		}
 		final allowed = [":wpSource", ":wpSelector", ":wpAttribute", ":wpRole", ":wpDefault"];
 		for (entry in field.meta.get()) {
 			if (StringTools.startsWith(entry.name, ":wp") && !allowed.contains(entry.name)) {

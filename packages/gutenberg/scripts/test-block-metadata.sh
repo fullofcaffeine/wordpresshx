@@ -102,6 +102,7 @@ expect_compile_failure() {
 
 expect_compile_failure unknown_metadata WPX6020
 expect_compile_failure forward_metadata WPX6021
+expect_compile_failure renamed_attribute 'test-negative-block/renamed_attribute/Main.hx:5: characters 2-10 : WPX6011: WordPress stores attribute `minutes`, but JavaScript reads `duration`. Fix: Remove @:native from this field.'
 expect_compile_failure wrong_default WPX6018
 expect_compile_failure wrong_source WPX6012
 expect_compile_failure wrong_role WPX6014
