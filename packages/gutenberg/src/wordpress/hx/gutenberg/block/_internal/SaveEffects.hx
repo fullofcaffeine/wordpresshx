@@ -7,6 +7,7 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
+import wordpress.hx.gutenberg.block._internal.InlineNumberTest;
 
 /** The code of a save view that the check reads after typing. */
 private enum SaveCode {
@@ -62,6 +63,7 @@ private enum Effect {
 	FunctionFromValue(name:String);
 	OpaqueIterator(type:String);
 	OpaqueEither;
+	UnprovedNumber;
 	TextConversion(type:String);
 	EnumText(type:String);
 	EditorComponent(name:String);
@@ -92,6 +94,9 @@ private typedef Scope = {
 
 	/** Every value assigned to each local. The function itself stands for an unknown parameter. */
 	final values:Map<Int, Array<TypedExpr>>;
+
+	/** The original WordPress callback parameter. Helpers receive arbitrary arguments. */
+	final blockInput:Null<Int>;
 
 	/** Whether `this` was made during the call: in a constructor run by `new`, or a method called on such a value. */
 	final thisFresh:Bool;
@@ -559,6 +564,11 @@ class SaveEffects {
 				};
 			case OpaqueIterator(type):
 				{what: 'loops over `${type}`, whose `next` the compiler cannot see', fix: "Loop over an `Array`."};
+			case UnprovedNumber:
+				{
+					what: "tests a number whose conversion could run user code",
+					fix: "Use a numeric block attribute or arithmetic on numeric attributes and literals."
+				};
 			case OpaqueEither:
 				{
 					what: "uses an `EitherType` that can hide an object behind a different type",
@@ -637,6 +647,16 @@ class SaveEffects {
 				}), scope, expression.pos);
 			case TArray(receiver, index) if (unknown(receiver.t)):
 				report(UnknownField("[]"), scope, expression.pos);
+			case TMeta(marker, body):
+				final input = numberTestInput(marker, body);
+				if (input == null) {
+					walk(body, scope);
+				} else {
+					walk(input, scope);
+					if (!blockNumber(input, scope.blockInput, scope.values)) {
+						report(UnprovedNumber, scope, input.pos);
+					}
+				}
 			case TCast(inner, null) if (lies(inner, expression.t)):
 				report(UncheckedConversion(TypeTools.toString(inner.t), TypeTools.toString(expression.t)), scope, expression.pos);
 			case TTry(_, _):
@@ -1443,6 +1463,10 @@ class SaveEffects {
 			recordArrays: recordArrays,
 			fresh: fresh,
 			values: values,
+			blockInput: switch body.expr {
+				case TFunction({args: [argument]}) if (hops.length == 0): argument.v.id;
+				case _: null;
+			},
 			thisFresh: thisFresh,
 			owner: owner,
 			hops: hops

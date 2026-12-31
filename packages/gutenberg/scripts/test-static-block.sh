@@ -405,6 +405,7 @@ expect_compile_failure migrate_effect_local_early "test-negative-static-block/mi
 expect_compile_failure migrate_effect_local_escape "test-negative-static-block/migrate_effect_local_escape/Main.hx:22: characters 44-62 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Array.push\` on an array that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Change a copy made in the function, such as \`values.copy()\`."
 expect_compile_failure migrate_effect_local_store "test-negative-static-block/migrate_effect_local_store/Main.hx:11: characters 3-20 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 writes the static field \`previous\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_not_function "test-negative-static-block/migrate_effect_not_function/Main.hx:24: characters 15-28 : WPX6123: The migration of deprecation 0.9.0 of \`wordpresshx/migrate-effect-not-function\` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as \`migrate: Views.migrate\`."
+expect_compile_failure migrate_effect_numeric_argument "test-negative-static-block/migrate_effect_numeric_argument/Main.hx:9: characters 48-61 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_random "test-negative-static-block/migrate_effect_random/Main.hx:9: characters 37-50 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_record_nested "test-negative-static-block/migrate_effect_record_nested/Main.hx:23: characters 3-29 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Array.push\` on an array that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Change a copy made in the function, such as \`values.copy()\`."
 expect_compile_failure migrate_effect_record_shallow "test-negative-static-block/migrate_effect_record_shallow/Main.hx:20: characters 3-27 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 writes the field \`labels\` of an object that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Build a new object with the fields you need. An array copy still shares the original objects."
@@ -478,10 +479,12 @@ expect_compile_failure update_enum_item_null "test-negative-static-block/update_
 expect_compile_failure update_enum_item_other "test-negative-static-block/update_enum_item_other/Main.hx:27: characters 91-100 : Mood should be Tone"
 expect_compile_failure update_enum_misspelt "test-negative-static-block/update_enum_misspelt/Main.hx:23: characters 83-89 : Identifier 'Warnin' is not part of Tone (Suggestion: Warning)"
 wait_for_checks
-if [[ -e "${negative_root}/migrate_effect_record_shallow.json" ]]; then
-  echo "the rejected migration through a shallow copy still emitted a block plan" >&2
-  exit 1
-fi
+for fixture in migrate_effect_record_shallow migrate_effect_numeric_argument; do
+  if [[ -e "${negative_root}/${fixture}.json" ]]; then
+    echo "rejected migration still emitted a block plan: ${fixture}" >&2
+    exit 1
+  fi
+done
 if grep -F -- "For function argument" "${negative_root}"/update_enum_*.txt; then
   echo "an enum attribute error names a parameter of the emitted call" >&2
   exit 1
@@ -519,6 +522,10 @@ expect_weak_failure() {
     echo "weak save effect fixture unexpectedly compiled: ${name}" >&2
     exit 1
   fi
+  if [[ -e "${root}/plan.json" ]]; then
+    echo "weak save effect fixture emitted a block plan: ${name}" >&2
+    exit 1
+  fi
   if ! grep -F -- "${root}/${diagnostic}" "${root}.txt" >/dev/null; then
     echo "weak save effect fixture failed for the wrong reason: ${name}" >&2
     sed -n '1,40p' "${root}.txt" >&2
@@ -542,6 +549,18 @@ expect_weak_failure() {
   printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal shout:Dynamic = props.attributes;\n\t\treturn <p>{shout.message.toUpperCase()}</p>;\n\t}\n\n'
   weak_main unknown-call
 } | expect_weak_failure unknown_call "Main.hx:11: characters 14-27 : WPX6122: The save view \`Main.save\` uses the field \`message\` of a value whose type the compiler does not know."
+# A user-defined inline helper can produce the same call and purity marker as Math.isFinite.
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\t@:pure static inline function matches(v:Float):Bool return js.Syntax.code("isFinite")(v);\n'
+  printf '\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal known = matches(0.5);\n\t\treturn <p>{known ? "yes" : "no"}</p>;\n\t}\n\n'
+  weak_main inline-number
+} | expect_weak_failure inline_number "Main.hx:11: characters 17-29 : WPX6122: The save view \`Main.save\` uses the field \`()\` of a value whose type the compiler does not know."
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal value:Float = cast props.attributes;\n\t\tfinal known = Math.isNaN(value);\n\t\treturn <p>{known ? "yes" : "no"}</p>;\n\t}\n\n'
+  weak_main numeric-conversion
+} | expect_weak_failure numeric_conversion "Main.hx:11: characters 28-33 : WPX6122: The save view \`Main.save\` tests a number whose conversion could run user code."
 
 # Save views that the effect check admits, each beside a refused case: an
 # override of an abstract method, a list type that names itself, a helper

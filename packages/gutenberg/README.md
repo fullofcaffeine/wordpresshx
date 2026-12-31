@@ -726,6 +726,13 @@ That code may:
   including a value it stored once in an `EnumValue` local during inlining.
   An extern enum or an `EnumValue` parameter gives too little information.
   The check still examines the code that picks the constructor.
+- use `Math.isFinite` and `Math.isNaN` on an `Int` or `Float` from the
+  block's attributes, numeric literals or arithmetic on those values. For
+  example, `final rate = card.minutes / card.servings;` lets the save view
+  check `Math.isNaN(rate)` for zero divided by zero and `Math.isFinite(rate)`
+  before displaying a rate. Keep each local assigned once. An unchecked
+  conversion or a helper parameter hides where the value came from, so
+  test the number in the callback before passing it to a helper.
 - call the project's Haxe functions that keep to the same rules;
 - call these functions of Haxe 4.3.7: the methods of `String`; the methods of
   `Array`, where the ones that change the array (`push`, `pop`, `shift`,
@@ -767,7 +774,7 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | calls `trace` | Remove the `trace` call. |
 | calls an extern, also one with `@:native` | Call it in the edit view and keep the result in a block attribute. |
 | is itself an extern function | Write the save view as a Haxe function. |
-| uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Math.isNaN`, `Math.isFinite`, `Std.parseFloat` and `Std.isOfType` | Do it in the edit view, and keep the result in a block attribute. |
+| uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Std.parseFloat` and `Std.isOfType` | Do it in the edit view, and keep the result in a block attribute. |
 | calls a `dynamic` function | Remove `dynamic` from the function. |
 | calls a method through an interface | Call the method on a class type. |
 | uses a class as a value, as reflection (`Type`, `Reflect`) does | Call the class's functions by name. |
