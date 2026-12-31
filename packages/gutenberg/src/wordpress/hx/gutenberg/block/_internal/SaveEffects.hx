@@ -1415,6 +1415,9 @@ class SaveEffects {
 					any = true;
 					if (value == null || !isFresh(value, scope.fresh)) {
 						all = false;
+					} else {
+						// A block or condition can return early before producing its final value.
+						returns(value);
 					}
 				case TFunction(_):
 					// A function written inside returns its own values.
