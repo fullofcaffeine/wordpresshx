@@ -66,7 +66,8 @@ globalThis.getComputedStyle = dom.window.getComputedStyle;
 
 fs.writeFileSync(
   probePath,
-  `import fs from "node:fs";
+  `import assert from "node:assert/strict";
+import fs from "node:fs";
 import {
   createBlock,
   getBlockType,
@@ -83,6 +84,7 @@ import { RecipeViews } from "./save-effects/recipes/RecipeViews";
 import { Migrations } from "./save-effects/recipes/Migrations";
 import { NoteViews } from "./save-effects/recipes/NoteViews";
 import { Reads } from "./comment-reads/comments/Reads";
+import { CommentValues } from "./comment-reads/wordpress/hx/gutenberg/block/_internal/CommentValues";
 import { BadgeViews } from "./enum-attributes/panels/BadgeViews";
 import { Main as EnumMain } from "./enum-attributes/panels/Main";
 
@@ -210,6 +212,13 @@ unregisterBlockType(noteCases.block);
 const commentCases = JSON.parse(fs.readFileSync(process.argv[6], "utf8"));
 const commentReads = commentCases.cases.map((entry) => {
   const read = Reads.decode(entry.comment);
+  // A caller can supply its own fallback, then edit the list it receives.
+  const fallback = ["none"];
+  const editable = CommentValues.strings(entry.comment, "tags", fallback);
+  editable.push("changed");
+  assert.deepEqual(fallback, ["none"], entry.name + " comment: unchanged fallback");
+  assert.deepEqual(CommentValues.strings(entry.comment, "tags", fallback), entry.read.tags,
+    entry.name + " comment: independent repeat read");
   return {
     name: entry.name,
     read,
