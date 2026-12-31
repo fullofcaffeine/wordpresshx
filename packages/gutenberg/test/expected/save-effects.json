@@ -20,6 +20,23 @@
       "serialized": "<!-- wp:wordpresshx/recipe-card {\"heat\":2,\"minutes\":60,\"servings\":4,\"tags\":[\"spicy\",\"_draft\",\"quick\",\"beans\",\"vegan\"],\"title\":\"Chili con carne \"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--chili-con-carne recipe-card--hot\"><h2 class=\"recipe-card__title\">Chili Con Carne</h2><p class=\"recipe-card__meta\">1 h 15 min · serves 4</p><ul class=\"recipe-card__tags\"><li class=\"recipe-card__tag recipe-card__tag--0\">vegan</li><li class=\"recipe-card__tag recipe-card__tag--1\">quick</li><li class=\"recipe-card__tag recipe-card__tag--2\">beans</li><li class=\"recipe-card__tag recipe-card__tag--3\">spicy</li></ul><span class=\"recipe-card__heat\">*+</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
     },
     {
+      "name": "zero minutes and zero servings",
+      "attributes": {
+        "title": "Tea",
+        "servings": 0
+      },
+      "serialized": "<!-- wp:wordpresshx/recipe-card {\"servings\":0,\"title\":\"Tea\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--tea\"><h2 class=\"recipe-card__title\">Tea</h2><p class=\"recipe-card__meta\">15 min · no estimate</p><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
+    },
+    {
+      "name": "nonzero minutes and zero servings",
+      "attributes": {
+        "title": "Soup",
+        "minutes": 5,
+        "servings": 0
+      },
+      "serialized": "<!-- wp:wordpresshx/recipe-card {\"minutes\":5,\"servings\":0,\"title\":\"Soup\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--soup\"><h2 class=\"recipe-card__title\">Soup</h2><p class=\"recipe-card__meta\">20 min · servings unknown</p><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
+    },
+    {
       "name": "defaults",
       "attributes": {
         "title": "Toast"

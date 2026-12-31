@@ -100,7 +100,7 @@ class StaticBlockBuilder {
 		// Typed once: the effect check reads this code, and the registration runs it.
 		final typedSave = Context.typeExpr(written);
 		validateViewType(typedSave.t, written.pos, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
-		final save = SaveEffects.record(typedSave, written.pos, name, null);
+		final save = SaveEffects.record(typedSave, written.pos, name, null, currentAttributes);
 		final deprecationsExpression = fields.exists("deprecations") ? fields.get("deprecations") : macro @:pos(options.pos) [];
 		final deprecations = parseDeprecations(deprecationsExpression, currentOwner, name);
 		final transformsExpression = fields.get("transforms");
@@ -261,10 +261,10 @@ class StaticBlockBuilder {
 			// Each callback is typed once: the effect check reads this code, and the registration runs it.
 			final typedSave = Context.typeExpr(written);
 			validateViewType(typedSave.t, written.pos, "wordpress.hx.gutenberg.block.SaveProps", oldOwner, "deprecated save", "WPX6115");
-			final save = SaveEffects.record(typedSave, written.pos, block, version);
+			final save = SaveEffects.record(typedSave, written.pos, block, version, oldAttributes);
 			final typedMigrate = Context.typeExpr(writtenMigrate);
 			validateMigration(typedMigrate.t, writtenMigrate.pos, oldOwner, currentOwner);
-			final migrate = SaveEffects.recordMigration(typedMigrate, writtenMigrate.pos, block, version);
+			final migrate = SaveEffects.recordMigration(typedMigrate, writtenMigrate.pos, block, version, oldAttributes);
 			var isEligible:Null<Expr> = null;
 			if (writtenEligibility != null) {
 				final typedEligibility = Context.typeExpr(writtenEligibility);

@@ -14,7 +14,7 @@ final class Migrations {
 		return {
 			title: old.title,
 			tags: tags,
-			minutes: old.minutes,
+			minutes: Math.isFinite(old.minutes) ? old.minutes : 0,
 			servings: 1,
 			heat: tags.contains("spicy") ? 1 : 0
 		};

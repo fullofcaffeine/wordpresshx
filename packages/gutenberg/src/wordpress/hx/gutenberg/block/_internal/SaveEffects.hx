@@ -7,6 +7,8 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
+import wordpress.hx.gutenberg.block._internal.InlineNumberTest;
 
 /** The code of a save view that the check reads after typing. */
 private enum SaveCode {
@@ -33,6 +35,7 @@ private enum Role {
 private typedef SaveRoot = {
 	final label:String;
 	final role:Role;
+	final attributes:Array<BlockAttribute>;
 	final code:SaveCode;
 }
 
@@ -62,6 +65,7 @@ private enum Effect {
 	FunctionFromValue(name:String);
 	OpaqueIterator(type:String);
 	OpaqueEither;
+	UnprovedNumber;
 	TextConversion(type:String);
 	EnumText(type:String);
 	EditorComponent(name:String);
@@ -92,6 +96,9 @@ private typedef Scope = {
 
 	/** Every value assigned to each local. The function itself stands for an unknown parameter. */
 	final values:Map<Int, Array<TypedExpr>>;
+
+	/** The original WordPress callback parameter. Helpers receive arbitrary arguments. */
+	final blockInput:Null<Int>;
 
 	/** Whether `this` was made during the call: in a constructor run by `new`, or a method called on such a value. */
 	final thisFresh:Bool;
@@ -321,22 +328,24 @@ class SaveEffects {
 		once, when the block is registered, and may return a function that keeps
 		state between saves.
 	**/
-	public static function record(view:TypedExpr, position:Position, block:String, deprecation:Null<String>):Expr {
-		return add(view, position, Save, block, deprecation == null ? "" : ' of deprecation ${deprecation}');
+	public static function record(view:TypedExpr, position:Position, block:String, deprecation:Null<String>, attributes:Array<BlockAttribute>):Expr {
+		return add(view, position, Save, block, deprecation == null ? "" : ' of deprecation ${deprecation}', attributes);
 	}
 
 	/** Records the `migrate` of deprecation `version`, as `record` does a save view. */
-	public static function recordMigration(view:TypedExpr, position:Position, block:String, version:String):Expr {
-		return add(view, position, Migrate, block, ' of deprecation ${version}');
+	public static function recordMigration(view:TypedExpr, position:Position, block:String, version:String, attributes:Array<BlockAttribute>):Expr {
+		return add(view, position, Migrate, block, ' of deprecation ${version}', attributes);
 	}
 
 	/** Records the `isEligible` of deprecation `version`, as `record` does a save view. */
 	public static function recordEligibility(view:TypedExpr, position:Position, block:String, version:String):Expr {
-		return add(view, position, Eligible, block, ' of deprecation ${version}');
+		return add(view, position, Eligible, block, ' of deprecation ${version}', []);
 	}
 
-	static function add(view:TypedExpr, position:Position, role:Role, block:String, of:String):Expr {
-		final typed = unwrap(view);
+	static function add(view:TypedExpr, position:Position, role:Role, block:String, of:String, attributes:Array<BlockAttribute>):Expr {
+		// The builder checked the visible signature. A conversion could hide
+		// a different parameter type on the function WordPress actually calls.
+		final typed = unwrap(view, false);
 		final expression = {pos: position};
 		final noun = callback(role);
 		final example = switch role {
@@ -345,6 +354,10 @@ class SaveEffects {
 			case Eligible: "isEligible: Views.isEligible";
 		};
 		switch typed.expr {
+			case TCast(_, _):
+				fail(code(role),
+					'The ${noun}${of} of `${block}` has a conversion that can hide its parameter type. Fix: Pass the function directly, as `${example}`.',
+					expression.pos);
 			case TField(_, FStatic(owner, field)) if (owner.get().isExtern || field.get().isExtern):
 				fail(code(role),
 					'The ${noun} `${path(owner.get())}.${field.get().name}`${of} is an extern function, whose code the compiler cannot see. Fix: Write the ${noun} as a Haxe function.',
@@ -357,14 +370,24 @@ class SaveEffects {
 							'The ${noun} `${name}`${of} is a `dynamic` function, which other code can replace. Fix: Remove `dynamic` from the function.',
 							expression.pos);
 					case FMethod(_):
-						roots.push({label: 'The ${noun} `${name}`${of}', role: role, code: StaticFunction(owner, field)});
+						roots.push({
+							label: 'The ${noun} `${name}`${of}',
+							role: role,
+							attributes: attributes,
+							code: StaticFunction(owner, field)
+						});
 					case FVar(_, _):
 						fail(code(role),
 							'The ${noun}${of} of `${block}` is the static field `${name}`, whose function may keep state between ${calls(role)}. Fix: Pass a static function by name, as `${example}`.',
 							expression.pos);
 				}
 			case TFunction(_):
-				roots.push({label: 'The ${noun}${of} of `${block}`', role: role, code: Literal(typed)});
+				roots.push({
+					label: 'The ${noun}${of} of `${block}`',
+					role: role,
+					attributes: attributes,
+					code: Literal(typed)
+				});
 			case _:
 				fail(code(role),
 					'The ${noun}${of} of `${block}` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as `${example}`.',
@@ -559,6 +582,11 @@ class SaveEffects {
 				};
 			case OpaqueIterator(type):
 				{what: 'loops over `${type}`, whose `next` the compiler cannot see', fix: "Loop over an `Array`."};
+			case UnprovedNumber:
+				{
+					what: "tests a number whose conversion could run user code",
+					fix: "Read a numeric attribute directly from the callback input, or use arithmetic on those numbers and literals."
+				};
 			case OpaqueEither:
 				{
 					what: "uses an `EitherType` that can hide an object behind a different type",
@@ -589,6 +617,34 @@ class SaveEffects {
 					fix: "Check the value before using it, instead of catching the error."
 				};
 		};
+	}
+
+	/**
+		The builder checked the callback parameter against the current or
+		deprecated schema. Only trust a direct field of that input. An alias
+		of the container can change its type arguments, and a private field
+		of the class is absent from the object WordPress supplies. Genes
+		reads the native property name while the schema keeps the Haxe name.
+	**/
+	static function numericAttribute(receiver:TypedExpr, field:ClassField, scope:Scope):Bool {
+		if (current == null || scope.blockInput == null || !field.isPublic || emittedName(field) != field.name) {
+			return false;
+		}
+		final input = switch [current.role, receiver.expr] {
+			case [Save, TField({expr: TLocal(v)}, FInstance(owner, _, prop))]
+				if (owner.get().module == "wordpress.hx.gutenberg.block.SaveProps" && prop.get().name == "attributes"): v;
+			case [Migrate, TLocal(v)]: v;
+			case _: return false;
+		};
+		if (input.id != scope.blockInput || scope.values.get(input.id).length != 1) {
+			return false;
+		}
+		for (attribute in current.attributes) {
+			if (attribute.name == field.name) {
+				return attribute.typeName == "integer" || attribute.typeName == "number";
+			}
+		}
+		return false;
 	}
 
 	static function walk(expression:TypedExpr, scope:Scope):Void {
@@ -637,6 +693,16 @@ class SaveEffects {
 				}), scope, expression.pos);
 			case TArray(receiver, index) if (unknown(receiver.t)):
 				report(UnknownField("[]"), scope, expression.pos);
+			case TMeta(marker, body):
+				final input = numberTestInput(marker, body);
+				if (input == null) {
+					walk(body, scope);
+				} else {
+					walk(input, scope);
+					if (!blockNumber(input, scope.values, (receiver, field) -> numericAttribute(receiver, field, scope))) {
+						report(UnprovedNumber, scope, input.pos);
+					}
+				}
 			case TCast(inner, null) if (lies(inner, expression.t)):
 				report(UncheckedConversion(TypeTools.toString(inner.t), TypeTools.toString(expression.t)), scope, expression.pos);
 			case TTry(_, _):
@@ -1400,7 +1466,7 @@ class SaveEffects {
 					}
 				case TBinop(OpAssign, {expr: TLocal(v)}, value):
 					assign(v, value);
-				case TBinop(OpAssignOp(_), {expr: TLocal(v)}, _) | TUnop(_, _, {expr: TLocal(v)}):
+				case TBinop(OpAssignOp(_), {expr: TLocal(v)}, _) | TUnop(OpIncrement | OpDecrement, _, {expr: TLocal(v)}):
 					assign(v, expression);
 				case _:
 			}
@@ -1443,6 +1509,10 @@ class SaveEffects {
 			recordArrays: recordArrays,
 			fresh: fresh,
 			values: values,
+			blockInput: switch body.expr {
+				case TFunction({args: [argument]}) if (hops.length == 0): argument.v.id;
+				case _: null;
+			},
 			thisFresh: thisFresh,
 			owner: owner,
 			hops: hops
@@ -1676,7 +1746,7 @@ class SaveEffects {
 		};
 	}
 
-	/** The name JavaScript calls a method by: its `@:native` name, or its own. */
+	/** The name JavaScript uses for a field or method: its `@:native` name, or its own. */
 	static function emittedName(field:ClassField):String {
 		for (entry in field.meta.extract(":native")) {
 			if (entry.params != null && entry.params.length == 1) {
@@ -1752,9 +1822,10 @@ class SaveEffects {
 		return false;
 	}
 
-	static function unwrap(expression:TypedExpr):TypedExpr {
+	static function unwrap(expression:TypedExpr, conversions:Bool = true):TypedExpr {
 		return switch expression.expr {
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null): unwrap(inner);
+			case TMeta(_, inner) | TParenthesis(inner): unwrap(inner, conversions);
+			case TCast(inner, null) if (conversions): unwrap(inner);
 			case _: expression;
 		};
 	}

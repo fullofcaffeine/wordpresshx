@@ -29,6 +29,15 @@ final class RecipeViews {
 		final tags = new TagList(card.tags);
 		final ordered = tags.ordered();
 		final total:Minutes = PREP + (card.minutes : Minutes);
+		final perServing = props.attributes.minutes / props.attributes.servings;
+		// Negating the ratio leaves NaN unchanged and must count as a read of the local.
+		final portions = if (Math.isNaN(-perServing)) {
+			"no estimate";
+		} else if (Math.isFinite(perServing)) {
+			Std.string(new Serving(card.servings));
+		} else {
+			"servings unknown";
+		};
 		final classes = [BLOCK, BLOCK + "--" + card.title.slug()];
 		if (heat(card.heat) != Mild) {
 			((target:Array<String>) -> target.push(BLOCK + "--hot"))(classes);
@@ -39,7 +48,7 @@ final class RecipeViews {
 		}
 		return <article {...BlockProps.save({className: classes.join(" ")})}>
 			<h2 class={BLOCK + "__title"}>{Text.titled(title)}</h2>
-			<p class={BLOCK + "__meta"}>{(total : String) + " · " + new Serving(card.servings)}</p>
+			<p class={BLOCK + "__meta"}>{(total : String) + " · " + portions}</p>
 			<if {tags.count > 0}>
 				<ul class={BLOCK + "__tags"}>
 					<for {item in items}><Tag name={item.name} index={item.index} /></for>

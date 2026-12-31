@@ -726,6 +726,18 @@ That code may:
   including a value it stored once in an `EnumValue` local during inlining.
   An extern enum or an `EnumValue` parameter gives too little information.
   The check still examines the code that picks the constructor.
+- use `Math.isFinite` and `Math.isNaN` on numeric literals, registered
+  `Int` or `Float` attributes and arithmetic on those values. Read the
+  field directly, as in `props.attributes.minutes` in a save view or
+  `old.minutes` in a migration. Keep the emitted field name the same as
+  the registered name. Renaming it with `@:native` can make JavaScript
+  read a different property. For example, after
+  `final rate = props.attributes.minutes / props.attributes.servings;`,
+  `Math.isNaN(rate)` detects zero divided by zero and
+  `Math.isFinite(rate)` tells you whether you can display the rate.
+  You can store the number in a local assigned once. An alias of the
+  attributes object, an unchecked conversion or a helper parameter
+  prevents the check from verifying which number WordPress supplies.
 - call the project's Haxe functions that keep to the same rules;
 - call these functions of Haxe 4.3.7: the methods of `String`; the methods of
   `Array`, where the ones that change the array (`push`, `pop`, `shift`,
@@ -767,7 +779,7 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | calls `trace` | Remove the `trace` call. |
 | calls an extern, also one with `@:native` | Call it in the edit view and keep the result in a block attribute. |
 | is itself an extern function | Write the save view as a Haxe function. |
-| uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Math.isNaN`, `Math.isFinite`, `Std.parseFloat` and `Std.isOfType` | Do it in the edit view, and keep the result in a block attribute. |
+| uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Std.parseFloat` and `Std.isOfType` | Do it in the edit view, and keep the result in a block attribute. |
 | calls a `dynamic` function | Remove `dynamic` from the function. |
 | calls a method through an interface | Call the method on a class type. |
 | uses a class as a value, as reflection (`Type`, `Reflect`) does | Call the class's functions by name. |

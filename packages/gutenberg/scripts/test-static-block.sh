@@ -339,6 +339,8 @@ expect_compile_failure save_effect_mutable_static "test-negative-static-block/sa
 expect_compile_failure save_effect_mutable_static_final "test-negative-static-block/save_effect_mutable_static_final/Main.hx:12: characters 24-29 : WPX6122: The save view \`Main.save\` reads \`Main.TONES\`, whose type \`Array<String>\` lets other code change it. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Give it a type that cannot change, such as \`haxe.ds.ReadOnlyArray<String>\` for an array."
 expect_compile_failure save_effect_native_extern "test-negative-static-block/save_effect_native_extern/Main.hx:15: characters 3-52 : WPX6122: The save view \`Main.save\` calls \`Storage.setItem\`, whose code the compiler cannot see. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Call it in the edit view and keep the result in a block attribute."
 expect_compile_failure save_effect_not_function "test-negative-static-block/save_effect_not_function/Main.hx:20: characters 10-20 : WPX6122: The save view of \`wordpresshx/save-effect-not-function\` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as \`save: Views.save\`."
+expect_compile_failure save_effect_numeric_native "test-negative-static-block/save_effect_numeric_native/Main.hx:18: characters 28-52 : WPX6122: The save view \`Main.save\` tests a number whose conversion could run user code. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Read a numeric attribute directly from the callback input, or use arithmetic on those numbers and literals."
+expect_compile_failure save_effect_numeric_private "test-negative-static-block/save_effect_numeric_private/Main.hx:17: characters 28-51 : WPX6122: The save view \`Main.save\` tests a number whose conversion could run user code. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Read a numeric attribute directly from the callback input, or use arithmetic on those numbers and literals."
 expect_compile_failure save_effect_operator "test-negative-static-block/save_effect_operator/Score.hx:5: characters 3-14 : WPX6122: The save view \`Main.save\` calls \`Score.add\`, which writes the static field \`Score.additions\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
 expect_compile_failure save_effect_random "test-negative-static-block/save_effect_random/Main.hx:10: characters 45-58 : WPX6122: The save view \`Main.save\` calls \`Math.random\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Choose the value in the edit view and keep it in a block attribute."
 expect_compile_failure save_effect_record_alias "test-negative-static-block/save_effect_record_alias/Main.hx:20: characters 3-24 : WPX6122: The save view \`Main.save\` writes the field \`label\` of an object that it did not make. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Build a new object with the fields you need. An array copy still shares the original objects."
@@ -405,6 +407,7 @@ expect_compile_failure migrate_effect_local_early "test-negative-static-block/mi
 expect_compile_failure migrate_effect_local_escape "test-negative-static-block/migrate_effect_local_escape/Main.hx:22: characters 44-62 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Array.push\` on an array that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Change a copy made in the function, such as \`values.copy()\`."
 expect_compile_failure migrate_effect_local_store "test-negative-static-block/migrate_effect_local_store/Main.hx:11: characters 3-20 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 writes the static field \`previous\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_not_function "test-negative-static-block/migrate_effect_not_function/Main.hx:24: characters 15-28 : WPX6123: The migration of deprecation 0.9.0 of \`wordpresshx/migrate-effect-not-function\` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as \`migrate: Views.migrate\`."
+expect_compile_failure migrate_effect_numeric_argument "test-negative-static-block/migrate_effect_numeric_argument/Main.hx:9: characters 48-61 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_random "test-negative-static-block/migrate_effect_random/Main.hx:9: characters 37-50 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_record_nested "test-negative-static-block/migrate_effect_record_nested/Main.hx:23: characters 3-29 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Array.push\` on an array that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Change a copy made in the function, such as \`values.copy()\`."
 expect_compile_failure migrate_effect_record_shallow "test-negative-static-block/migrate_effect_record_shallow/Main.hx:20: characters 3-27 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 writes the field \`labels\` of an object that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Build a new object with the fields you need. An array copy still shares the original objects."
@@ -478,10 +481,12 @@ expect_compile_failure update_enum_item_null "test-negative-static-block/update_
 expect_compile_failure update_enum_item_other "test-negative-static-block/update_enum_item_other/Main.hx:27: characters 91-100 : Mood should be Tone"
 expect_compile_failure update_enum_misspelt "test-negative-static-block/update_enum_misspelt/Main.hx:23: characters 83-89 : Identifier 'Warnin' is not part of Tone (Suggestion: Warning)"
 wait_for_checks
-if [[ -e "${negative_root}/migrate_effect_record_shallow.json" ]]; then
-  echo "the rejected migration through a shallow copy still emitted a block plan" >&2
-  exit 1
-fi
+for fixture in migrate_effect_record_shallow migrate_effect_numeric_argument save_effect_numeric_private save_effect_numeric_native; do
+  if [[ -e "${negative_root}/${fixture}.json" ]]; then
+    echo "rejected callback still emitted a block plan: ${fixture}" >&2
+    exit 1
+  fi
+done
 if grep -F -- "For function argument" "${negative_root}"/update_enum_*.txt; then
   echo "an enum attribute error names a parameter of the emitted call" >&2
   exit 1
@@ -501,7 +506,7 @@ import wordpress.hx.gutenberg.block.StaticBlock;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 '
 weak_main() {
-  printf '\tstatic function main():Void {\n\t\tStaticBlock.register(CalloutAttributes, {name: "wordpresshx/weak-%s", title: "Negative fixture", category: BlockCategory.Text, edit: CalloutBlock.edit, save: save});\n\t}\n}\n' "$1"
+  printf '\tstatic function main():Void {\n\t\tStaticBlock.register(CalloutAttributes, {name: "wordpresshx/weak-%s", title: "Negative fixture", category: BlockCategory.Text, edit: CalloutBlock.edit, save: %s});\n\t}\n}\n' "$1" "${2:-save}"
 }
 # usage: expect_weak_failure <name> <diagnostic>, with the fixture's Main.hx on stdin
 expect_weak_failure() {
@@ -517,6 +522,10 @@ expect_weak_failure() {
       -D "wordpress_hx_static_block_plan=${root}/plan.json" -js "${root}/out/editor.tsx"
   ) >"${root}.txt" 2>&1; then
     echo "weak save effect fixture unexpectedly compiled: ${name}" >&2
+    exit 1
+  fi
+  if [[ -e "${root}/plan.json" ]]; then
+    echo "weak save effect fixture emitted a block plan: ${name}" >&2
     exit 1
   fi
   if ! grep -F -- "${root}/${diagnostic}" "${root}.txt" >/dev/null; then
@@ -542,6 +551,34 @@ expect_weak_failure() {
   printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal shout:Dynamic = props.attributes;\n\t\treturn <p>{shout.message.toUpperCase()}</p>;\n\t}\n\n'
   weak_main unknown-call
 } | expect_weak_failure unknown_call "Main.hx:11: characters 14-27 : WPX6122: The save view \`Main.save\` uses the field \`message\` of a value whose type the compiler does not know."
+# A user-defined inline helper can produce the same call and purity marker as Math.isFinite.
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\t@:pure static inline function matches(v:Float):Bool return js.Syntax.code("isFinite")(v);\n'
+  printf '\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal known = matches(0.5);\n\t\treturn <p>{known ? "yes" : "no"}</p>;\n\t}\n\n'
+  weak_main inline-number
+} | expect_weak_failure inline_number "Main.hx:11: characters 17-29 : WPX6122: The save view \`Main.save\` uses the field \`()\` of a value whose type the compiler does not know."
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal value:Float = cast props.attributes;\n\t\tfinal known = Math.isNaN(value);\n\t\treturn <p>{known ? "yes" : "no"}</p>;\n\t}\n\n'
+  weak_main numeric-conversion
+} | expect_weak_failure numeric_conversion "Main.hx:11: characters 28-33 : WPX6122: The save view \`Main.save\` tests a number whose conversion could run user code."
+
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal alias:Dynamic = props.attributes;\n\t\tfinal value:Float = alias;\n\t\tfinal known = Math.isNaN(value);\n\t\treturn <p>{known ? "yes" : "no"}</p>;\n\t}\n\n'
+  weak_main numeric-alias
+} | expect_weak_failure numeric_alias "Main.hx:12: characters 28-33 : WPX6122: The save view \`Main.save\` tests a number whose conversion could run user code."
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\tstatic function save(value:Float):BrowserNode {\n\t\treturn <p>{Math.isFinite(value) ? "yes" : "no"}</p>;\n\t}\n\n'
+  weak_main callback-conversion '((cast save) : SaveProps<CalloutAttributes>->BrowserNode)'
+} | expect_weak_failure callback_conversion "Main.hx:14: characters 178-235 : WPX6122: The save view of \`wordpresshx/weak-callback-conversion\` has a conversion that can hide its parameter type."
+{
+  printf '%s\n' "${weak_header}"
+  printf 'class Main {\n\tstatic function save(props:SaveProps<CalloutAttributes>):BrowserNode {\n\t\tfinal loose:{final attributes:Dynamic;} = props;\n\t\tfinal narrowed:{final attributes:Float;} = loose;\n\t\tfinal known = Math.isNaN(narrowed.attributes);\n\t\treturn <p>{known ? "yes" : "no"}</p>;\n\t}\n\n'
+  weak_main numeric-container
+} | expect_weak_failure numeric_container "Main.hx:12: characters 28-47 : WPX6122: The save view \`Main.save\` tests a number whose conversion could run user code."
 
 # Save views that the effect check admits, each beside a refused case: an
 # override of an abstract method, a list type that names itself, a helper
