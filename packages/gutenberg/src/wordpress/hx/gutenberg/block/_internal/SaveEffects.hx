@@ -10,6 +10,7 @@ import haxe.macro.TypedExprTools;
 import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
 import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
 import wordpress.hx.gutenberg.block._internal.InlineNumberTest;
+import wordpress.hx.gutenberg.block._internal.LocalMembershipMap;
 
 /** The code of a save view that the check reads after typing. */
 private enum SaveCode {
@@ -95,6 +96,9 @@ private typedef Scope = {
 
 	/** Local arrays of new records with no array aliases or element replacements. */
 	final recordArrays:Map<Int, Bool>;
+
+	/** Local string maps used only for membership tests and insertions. */
+	final membershipMaps:Map<Int, Bool>;
 
 	/** Every value assigned to each local. The function itself stands for an unknown parameter. */
 	final values:Map<Int, Array<TypedExpr>>;
@@ -1089,6 +1093,13 @@ class SaveEffects {
 	static function instanceCall(c:ClassType, f:ClassField, receiver:TypedExpr, arguments:Array<TypedExpr>, scope:Scope, position:Position):Void {
 		final name = '${path(c)}.${f.name}';
 		if (c.isInterface) {
+			// The receiver and arguments have already been checked. Only these
+			// locals have every use accounted for by localMembershipMap.
+			switch receiver.expr {
+				case TCast({expr: TLocal(v)}, null) if (scope.membershipMaps.exists(v.id)):
+					return;
+				case _:
+			}
 			report(Interface('${display(c)}.${f.name}'), scope, position);
 		}
 		if (path(c) == "Date") {
@@ -1465,6 +1476,7 @@ class SaveEffects {
 
 	static function scopeOf(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>, freshParameters:Array<Bool>):Scope {
 		final declared:Map<Int, Bool> = [];
+		final membershipMaps:Map<Int, Bool> = [];
 		final recordArrays:Map<Int, Bool> = [];
 		final values:Map<Int, Array<TypedExpr>> = [];
 		function assign(v:TVar, value:Null<TypedExpr>):Void {
@@ -1481,6 +1493,9 @@ class SaveEffects {
 				case TVar(v, value):
 					declared.set(v.id, true);
 					assign(v, value);
+					if (value != null && !v.isStatic && localMembershipMap(enclosing, v, value)) {
+						membershipMaps.set(v.id, true);
+					}
 					if (value != null && !v.isStatic && buildsRecords(value) && onlyReadsSlots(enclosing, v)) {
 						recordArrays.set(v.id, true);
 					}
@@ -1568,6 +1583,7 @@ class SaveEffects {
 		}
 		return {
 			declared: declared,
+			membershipMaps: membershipMaps,
 			recordArrays: recordArrays,
 			fresh: fresh,
 			values: values,
