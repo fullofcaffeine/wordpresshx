@@ -81,6 +81,7 @@ import {
 } from "@wordpress/blocks";
 import { Main as CalloutMain } from "./sdk061/fixture/Main";
 import { RecipeViews } from "./save-effects/recipes/RecipeViews";
+import { RecipeTags } from "./save-effects/recipes/RecipeTags";
 import { Migrations } from "./save-effects/recipes/Migrations";
 import { NoteViews } from "./save-effects/recipes/NoteViews";
 import { Reads } from "./comment-reads/comments/Reads";
@@ -225,6 +226,45 @@ const notes = {
   legacy: parseNote(noteCases.legacy.input),
 };
 unregisterBlockType(noteCases.block);
+
+// Exercise the generated tag registration. The old block kept the original
+// case, the migration lowercases it, and only the rendered text is uppercase.
+const tagName = "wordpresshx/recipe-tags";
+const tagPlan = recipePlan.blocks.find((block) => block.name === tagName);
+bootstrapBlocks({
+  [tagName]: { name: tagName, title: "Recipe tags", category: "text", apiVersion: 3, attributes: tagPlan.attributes },
+});
+RecipeTags.register();
+const tagBlock = getBlockType(tagName);
+assert.ok(tagBlock);
+for (const sample of [
+  {
+    input: ["Tea", "tea", "Rice", "Tea"],
+    stored: ["tea", "tea", "rice", "tea"],
+    old: '<!-- wp:wordpresshx/recipe-tags {"previous":["Tea","tea","Rice","Tea"]} -->\\n<aside>Tags</aside>\\n<!-- /wp:wordpresshx/recipe-tags -->',
+    current: '<!-- wp:wordpresshx/recipe-tags {"tags":["tea","tea","rice","tea"]} -->\\n<p>TEA|TEA|RICE|TEA</p>\\n<!-- /wp:wordpresshx/recipe-tags -->',
+  },
+  {
+    input: [],
+    stored: [],
+    old: '<!-- wp:wordpresshx/recipe-tags -->\\n<aside>Tags</aside>\\n<!-- /wp:wordpresshx/recipe-tags -->',
+    current: '<!-- wp:wordpresshx/recipe-tags -->\\n<p></p>\\n<!-- /wp:wordpresshx/recipe-tags -->',
+  },
+]) {
+  const previous = Object.freeze(sample.input);
+  const migrated = tagBlock.deprecated[0].migrate(Object.freeze({ previous }));
+  assert.notEqual(migrated.tags, previous);
+  assert.deepEqual(migrated.tags, sample.stored);
+  const [converted] = parse(sample.old);
+  assert.equal(converted.isValid, true);
+  assert.deepEqual(converted.attributes.tags, sample.stored);
+  Object.freeze(converted.attributes.tags);
+  assert.equal(serialize([converted]), sample.current);
+  const [reparsed] = parse(sample.current);
+  assert.equal(reparsed.isValid, true);
+  assert.equal(serialize([reparsed]), sample.current);
+}
+unregisterBlockType(tagName);
 
 // Every kind of read that isEligible can make from a block comment, on
 // comments that hold each value, values of other types, and no object.

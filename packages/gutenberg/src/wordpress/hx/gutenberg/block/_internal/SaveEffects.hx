@@ -633,25 +633,54 @@ class SaveEffects {
 		of the class is absent from the object WordPress supplies. Genes
 		reads the native property name while the schema keeps the Haxe name.
 	**/
-	static function numericAttribute(receiver:TypedExpr, field:ClassField, scope:Scope):Bool {
+	static function inputAttribute(receiver:TypedExpr, field:ClassField, scope:Scope):Null<BlockAttribute> {
 		if (current == null || scope.blockInput == null || !field.isPublic || emittedName(field) != field.name) {
-			return false;
+			return null;
 		}
 		final input = switch [current.role, receiver.expr] {
 			case [Save, TField({expr: TLocal(v)}, FInstance(owner, _, prop))]
 				if (owner.get().module == "wordpress.hx.gutenberg.block.SaveProps" && prop.get().name == "attributes"): v;
 			case [Migrate, TLocal(v)]: v;
-			case _: return false;
+			case _: return null;
 		};
 		if (input.id != scope.blockInput || scope.values.get(input.id).length != 1) {
-			return false;
+			return null;
 		}
 		for (attribute in current.attributes) {
 			if (attribute.name == field.name) {
-				return attribute.typeName == "integer" || attribute.typeName == "number";
+				return attribute;
 			}
 		}
-		return false;
+		return null;
+	}
+
+	static function numericAttribute(receiver:TypedExpr, field:ClassField, scope:Scope):Bool {
+		final attribute = inputAttribute(receiver, field, scope);
+		return attribute != null && (attribute.typeName == "integer" || attribute.typeName == "number");
+	}
+
+	/**
+		Haxe inlines Lambda.map by assigning its input to an Iterable local.
+		Genes uses an ArrayIterator when the actual value is an array. Only
+		trust that dispatch for a single binding to a registered string array.
+		The binding and loop body still go through the ordinary effect checks.
+	**/
+	static function iteratesInputArray(iterator:TypedExpr, scope:Scope):Bool {
+		final local = switch iterator.expr {
+			case TCall({expr: TField({expr: TLocal(v)}, FAnon(field))},
+				[]) if (field.get().name == "iterator" && !v.isStatic && scope.declared.exists(v.id)): v;
+			case _: return false;
+		};
+		switch local.t {
+			case TType(owner, [item]) if (owner.get().module == "StdTypes" && owner.get().name == "Iterable" && isString(item)):
+			case _:
+				return false;
+		}
+		final attribute = switch scope.values.get(local.id) {
+			case [{expr: TField(receiver, FInstance(_, _, field))}]: inputAttribute(receiver, field.get(), scope);
+			case _: null;
+		};
+		return attribute != null && attribute.typeName == "array" && isStringArray(attribute.fieldType);
 	}
 
 	static function walk(expression:TypedExpr, scope:Scope):Void {
@@ -721,6 +750,8 @@ class SaveEffects {
 					walk(argument, scope);
 				}
 				construct(owner.get(), arguments, scope, expression.pos);
+			case TFor(_, iterator, body) if (iteratesInputArray(iterator, scope)):
+				walk(body, scope);
 			case TFor(_, iterator, body):
 				walk(iterator, scope);
 				walk(body, scope);
@@ -972,13 +1003,16 @@ class SaveEffects {
 		A project can also declare its own Lambda on the class path.
 	**/
 	static function stringArraySearch(field:ClassField, arguments:Array<TypedExpr>):Bool {
-		if (arguments.length != 2 || !isString(arguments[1].t)) {
+		if (arguments.length != 2 || !isString(arguments[1].t) || !isStringArray(arguments[0].t)) {
 			return false;
 		}
-		return switch Context.follow(arguments[0].t) {
-			case TInst(owner, [item]) if (path(owner.get()) == "Array" && isString(item)):
-				final root = Path.directory(Context.resolvePath("StdTypes.hx"));
-				Path.normalize(Context.getPosInfos(field.pos).file) == Path.join([root, "Lambda.hx"]);
+		final root = Path.directory(Context.resolvePath("StdTypes.hx"));
+		return Path.normalize(Context.getPosInfos(field.pos).file) == Path.join([root, "Lambda.hx"]);
+	}
+
+	static function isStringArray(type:Type):Bool {
+		return switch Context.follow(type) {
+			case TInst(owner, [item]): path(owner.get()) == "Array" && isString(item);
 			case _: false;
 		};
 	}
