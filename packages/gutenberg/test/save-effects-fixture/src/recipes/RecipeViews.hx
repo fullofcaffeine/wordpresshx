@@ -33,7 +33,7 @@ final class RecipeViews {
 		// Negating the ratio leaves NaN unchanged and must count as a read of the local.
 		final portions = if (Math.isNaN(-perServing)) {
 			"no estimate";
-		} else if (Math.isFinite(perServing)) {
+		} else if (Math.isFinite(perServing) && Std.isOfType(props.attributes.servings, Int)) {
 			Std.string(new Serving(card.servings));
 		} else {
 			"servings unknown";

@@ -37,6 +37,15 @@
       "serialized": "<!-- wp:wordpresshx/recipe-card {\"minutes\":5,\"servings\":0,\"title\":\"Soup\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--soup\"><h2 class=\"recipe-card__title\">Soup</h2><p class=\"recipe-card__meta\">20 min · servings unknown</p><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
     },
     {
+      "name": "servings exceed the signed Int range",
+      "attributes": {
+        "title": "Rice",
+        "minutes": 5,
+        "servings": 2147483648
+      },
+      "serialized": "<!-- wp:wordpresshx/recipe-card {\"minutes\":5,\"servings\":2147483648,\"title\":\"Rice\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--rice\"><h2 class=\"recipe-card__title\">Rice</h2><p class=\"recipe-card__meta\">20 min · servings unknown</p><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
+    },
+    {
       "name": "defaults",
       "attributes": {
         "title": "Toast"
@@ -47,6 +56,10 @@
   "legacy": {
     "input": "<!-- wp:wordpresshx/recipe-card {\"minutes\":40,\"tags\":\"vegan, quick ,lentils\",\"title\":\"Dal\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card-v1\"><h2>Dal</h2><p>vegan, quick ,lentils</p></article>\n<!-- /wp:wordpresshx/recipe-card -->",
     "migrated": "<!-- wp:wordpresshx/recipe-card {\"minutes\":40,\"tags\":[\"vegan\",\"quick\",\"lentils\"],\"title\":\"Dal\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--dal\"><h2 class=\"recipe-card__title\">Dal</h2><p class=\"recipe-card__meta\">55 min · serves 1</p><ul class=\"recipe-card__tags\"><li class=\"recipe-card__tag recipe-card__tag--0\">vegan</li><li class=\"recipe-card__tag recipe-card__tag--1\">quick</li><li class=\"recipe-card__tag recipe-card__tag--2\">lentils</li></ul><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
+  },
+  "legacyOverflow": {
+    "input": "<!-- wp:wordpresshx/recipe-card {\"minutes\":2147483648,\"title\":\"Rice\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card-v1\"><h2>Rice</h2><p></p></article>\n<!-- /wp:wordpresshx/recipe-card -->",
+    "migrated": "<!-- wp:wordpresshx/recipe-card {\"title\":\"Rice\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--rice\"><h2 class=\"recipe-card__title\">Rice</h2><p class=\"recipe-card__meta\">15 min · serves 1</p><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
   },
   "note": {
     "block": "wordpresshx/recipe-note",

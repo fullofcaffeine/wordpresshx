@@ -14,7 +14,8 @@ final class Migrations {
 		return {
 			title: old.title,
 			tags: tags,
-			minutes: Math.isFinite(old.minutes) ? old.minutes : 0,
+			// A whole number in a WordPress comment can exceed the signed Haxe Int range.
+			minutes: Math.isFinite(old.minutes) && Std.isOfType(old.minutes, Int) ? old.minutes : 0,
 			servings: 1,
 			heat: tags.contains("spicy") ? 1 : 0
 		};

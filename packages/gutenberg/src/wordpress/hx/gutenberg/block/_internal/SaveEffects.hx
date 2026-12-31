@@ -693,10 +693,10 @@ class SaveEffects {
 				}), scope, expression.pos);
 			case TArray(receiver, index) if (unknown(receiver.t)):
 				report(UnknownField("[]"), scope, expression.pos);
-			case TMeta(marker, body):
-				final input = numberTestInput(marker, body);
+			case TMeta(_, _) | TBlock(_):
+				final input = numberTestInput(expression);
 				if (input == null) {
-					walk(body, scope);
+					TypedExprTools.iter(expression, child -> walk(child, scope));
 				} else {
 					walk(input, scope);
 					if (!blockNumber(input, scope.values, (receiver, field) -> numericAttribute(receiver, field, scope))) {

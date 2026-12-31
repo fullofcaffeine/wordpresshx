@@ -765,6 +765,14 @@ That code may:
   You can store the number in a local assigned once. An alias of the
   attributes object, an unchecked conversion or a helper parameter
   prevents the check from verifying which number WordPress supplies.
+- use `Std.isOfType(props.attributes.servings, Int)` in a save view or
+  `Std.isOfType(old.minutes, Int)` in a migration to check that a number
+  fits a signed 32-bit integer. For example, WordPress can store
+  `2147483648` as an integer, but Haxe on JavaScript returns `false` for
+  that value and for `17.5`. Read a registered numeric field directly.
+  The check recognizes Haxe 4.3.7’s typed test with the literal `Int`
+  token. Testing a local can instead produce raw JavaScript operations
+  that the check refuses.
 - call the project's Haxe functions that keep to the same rules;
 - call these functions of Haxe 4.3.7: the methods of `String`; the methods of
   `Array`, where the ones that change the array (`push`, `pop`, `shift`,
@@ -806,7 +814,7 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | calls `trace` | Remove the `trace` call. |
 | calls an extern, also one with `@:native` | Call it in the edit view and keep the result in a block attribute. |
 | is itself an extern function | Write the save view as a Haxe function. |
-| uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Std.parseFloat` and `Std.isOfType` | Do it in the edit view, and keep the result in a block attribute. |
+| uses `js.Browser` or `js.Syntax`, also through a function that Haxe writes as JavaScript text, such as `Std.parseFloat` | Do it in the edit view, and keep the result in a block attribute. |
 | calls a `dynamic` function | Remove `dynamic` from the function. |
 | calls a method through an interface | Call the method on a class type. |
 | uses a class as a value, as reflection (`Type`, `Reflect`) does | Call the class's functions by name. |
