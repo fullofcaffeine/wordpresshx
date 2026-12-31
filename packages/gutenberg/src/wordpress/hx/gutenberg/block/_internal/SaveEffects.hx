@@ -85,6 +85,9 @@ private typedef Scope = {
 	/** Locals that only ever hold a value made during the call. */
 	final fresh:Map<Int, Bool>;
 
+	/** Local arrays of new records with no array aliases or element replacements. */
+	final recordArrays:Map<Int, Bool>;
+
 	/** Every value assigned to each local. The function itself stands for an unknown parameter. */
 	final values:Map<Int, Array<TypedExpr>>;
 
@@ -653,6 +656,9 @@ class SaveEffects {
 				}
 			case TField(_, FStatic(owner, field)):
 				report(WritesStatic('${display(owner.get())}.${field.get().name}'), scope, position);
+			case TField(receiver = {expr: TArray({expr: TLocal(list)}, _)}, FAnon(_)) if (scope.recordArrays.exists(list.id)):
+				// Only the record itself is ours. Its fields may still refer to attributes.
+				walk(receiver, scope);
 			case TField(receiver, FInstance(_, _, field) | FAnon(field)):
 				walk(receiver, scope);
 				if (!madeHere(receiver, scope)) {
@@ -1256,8 +1262,67 @@ class SaveEffects {
 		return directOnly ? inputs : [];
 	}
 
+	/**
+		Haxe lowers a comprehension to an empty array, the code filling it,
+		and that same array. Require every use during construction to push a
+		record literal. Neither a shallow copy nor a borrowed record qualifies.
+	**/
+	static function buildsRecords(value:TypedExpr):Bool {
+		return switch value.expr {
+			case TBlock([{expr: TVar(list, {expr: TArrayDecl([])})}, fill, {expr: TLocal(result)}]) if (!list.isStatic && list.id == result.id):
+				var pushed = false;
+				var safe = true;
+				function visit(expression:TypedExpr):Void {
+					switch expression.expr {
+						case TCall({expr: TField({expr: TLocal(v)}, FInstance(owner, _, field))}, [record = {expr: TObjectDecl(_)}])
+							if (v.id == list.id && path(owner.get()) == "Array" && field.get().name == "push"):
+							pushed = true;
+							visit(record);
+						case TLocal(v) if (v.id == list.id):
+							safe = false;
+						case _:
+							TypedExprTools.iter(expression, visit);
+					}
+				}
+				visit(fill);
+				safe && pushed;
+			case _: false;
+		};
+	}
+
+	/** The finished list may be indexed or measured, never passed on or used to replace an element. */
+	static function onlyReadsSlots(body:TypedExpr, list:TVar):Bool {
+		var safe = true;
+		function slot(target:TypedExpr):Bool {
+			return switch unwrap(target).expr {
+				case TArray({expr: TLocal(v)}, _): v.id == list.id;
+				case _: false;
+			};
+		}
+		function visit(expression:TypedExpr):Void {
+			if (!safe) {
+				return;
+			}
+			switch expression.expr {
+				case TBinop(OpAssign | OpAssignOp(_), target, _) | TUnop(OpIncrement | OpDecrement, _, target) if (slot(target)):
+					safe = false;
+				case TArray({expr: TLocal(v)}, index) if (v.id == list.id):
+					visit(index);
+				case TField({expr: TLocal(v)}, FInstance(owner, _, _.get() => {name: "length"})) if (v.id == list.id && path(owner.get()) == "Array"):
+					// Reading the length does not expose the array.
+				case TLocal(v) if (v.id == list.id):
+					safe = false;
+				case _:
+					TypedExprTools.iter(expression, visit);
+			}
+		}
+		visit(body);
+		return safe;
+	}
+
 	static function scopeOf(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>, freshParameters:Array<Bool>):Scope {
 		final declared:Map<Int, Bool> = [];
+		final recordArrays:Map<Int, Bool> = [];
 		final values:Map<Int, Array<TypedExpr>> = [];
 		function assign(v:TVar, value:Null<TypedExpr>):Void {
 			if (!values.exists(v.id)) {
@@ -1273,6 +1338,9 @@ class SaveEffects {
 				case TVar(v, value):
 					declared.set(v.id, true);
 					assign(v, value);
+					if (value != null && !v.isStatic && buildsRecords(value) && onlyReadsSlots(enclosing, v)) {
+						recordArrays.set(v.id, true);
+					}
 					final literal = value == null || v.isStatic ? null : arrayFunction(value);
 					if (literal != null) {
 						final inputs = localArrayInputs(enclosing, v);
@@ -1357,6 +1425,7 @@ class SaveEffects {
 		}
 		return {
 			declared: declared,
+			recordArrays: recordArrays,
 			fresh: fresh,
 			values: values,
 			thisFresh: thisFresh,

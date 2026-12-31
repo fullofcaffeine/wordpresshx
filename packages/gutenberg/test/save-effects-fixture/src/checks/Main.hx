@@ -12,6 +12,7 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 	Save views that the effect check must admit, each beside a case that it
 	refuses: an override of an abstract method, a list type that names itself,
 	a literal that fills a caller’s array, a local function called twice,
+	a field write on a record created by a comprehension,
 	an `@:arrayAccess` write on an array the call made, and a save view and
 	a migration written in place that call a macro, which the builder expands once.
 **/
@@ -26,9 +27,11 @@ final class Main {
 
 	static function view(props:SaveProps<CalloutAttributes>, label:String):BrowserNode {
 		final shape:Shape = new Square();
+		final labels = [for (text in [label]) {text: text}];
+		labels[0].text = labels[0].text.toUpperCase();
 		final markedWords = () -> {
 			final words = [];
-			final mark = (target:Array<String>) -> target.push(label);
+			final mark = (target:Array<String>) -> target.push(labels[0].text);
 			mark(words);
 			addWords(words, props.attributes.message);
 			mark(words);

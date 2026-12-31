@@ -6,6 +6,11 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Fixed
 
+- Block save views and migrations can update `rows[i].label` when a local
+  array comprehension builds each row as a new record and the array stays
+  local with its elements in place. Copying a list of existing records
+  still leaves those records shared.
+
 - Block save views and migrations can now fill an array they created through
   a function literal with one required array parameter. Call it immediately
   or give it a local name and use that name only for direct calls in the

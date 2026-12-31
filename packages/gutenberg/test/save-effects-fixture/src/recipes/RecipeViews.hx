@@ -31,7 +31,10 @@ final class RecipeViews {
 		if (heat(card.heat) != Mild) {
 			((target:Array<String>) -> target.push(BLOCK + "--hot"))(classes);
 		}
-		final items = [for (index in 0...ordered.length) {name: ordered[index], index: index}];
+		final items = [for (name in ordered) {name: name, index: 0}];
+		for (index in 0...items.length) {
+			items[index].index = index;
+		}
 		return <article {...BlockProps.save({className: classes.join(" ")})}>
 			<h2 class={BLOCK + "__title"}>{card.title.titled()}</h2>
 			<p class={BLOCK + "__meta"}>{(total : String) + " · " + new Serving(card.servings)}</p>

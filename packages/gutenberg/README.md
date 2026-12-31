@@ -705,6 +705,13 @@ That code may:
   `concat` and `split` return, and what a project function returns when it
   always returns one of these; a function that the call passes such an
   object may write it too;
+- write a field directly through an index, as in `rows[i].label = text`,
+  when a local comprehension creates each record, for example
+  `final rows = [for (name in names) {label: name}];`. Only read the array's
+  length and index its elements. Passing the array to a helper, giving it
+  another name or replacing an element prevents this check from proving
+  which record is being changed. A field may still hold a shared value,
+  such as an attribute array, so changing that value requires its own check.
 - pass a local array to a function literal with one required array parameter
   and call it immediately, as in `((out:Array<String>) -> out.push(tag))(tags)`.
   You can also give it a local name with
