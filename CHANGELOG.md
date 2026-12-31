@@ -14,6 +14,11 @@ All notable project changes will be recorded here once versioning policy is acce
   read scaffold plans should expect `init-plugin` or `init-theme` and the
   existing permissions in a managed `.gitignore` update.
 
+- Gutenberg build tools and the Recipe Cards PHP benchmark now use patched
+  versions of `js-yaml` (3.15.3 and 4.3.3) and `ws` (7.5.16 and 8.23.4).
+  The HXX test tools also use `ws` 8.23.4. The next `wphx` build picks up
+  the updated tooling without changing the WordPress 7.0 profile.
+
 - The Gutenberg build tools and the Recipe Cards PHP benchmark now install
   `node-forge` 1.6.0 to address two high-severity advisories. The next
   `wphx` build picks up the updated lock file.
