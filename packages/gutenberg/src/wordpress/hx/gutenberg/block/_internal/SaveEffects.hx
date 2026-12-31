@@ -623,10 +623,11 @@ class SaveEffects {
 		The builder checked the callback parameter against the current or
 		deprecated schema. Only trust a direct field of that input. An alias
 		of the container can change its type arguments, and a private field
-		of the class is absent from the object WordPress supplies.
+		of the class is absent from the object WordPress supplies. Genes
+		reads the native property name while the schema keeps the Haxe name.
 	**/
 	static function numericAttribute(receiver:TypedExpr, field:ClassField, scope:Scope):Bool {
-		if (current == null || scope.blockInput == null || !field.isPublic) {
+		if (current == null || scope.blockInput == null || !field.isPublic || emittedName(field) != field.name) {
 			return false;
 		}
 		final input = switch [current.role, receiver.expr] {
@@ -1745,7 +1746,7 @@ class SaveEffects {
 		};
 	}
 
-	/** The name JavaScript calls a method by: its `@:native` name, or its own. */
+	/** The name JavaScript uses for a field or method: its `@:native` name, or its own. */
 	static function emittedName(field:ClassField):String {
 		for (entry in field.meta.extract(":native")) {
 			if (entry.params != null && entry.params.length == 1) {

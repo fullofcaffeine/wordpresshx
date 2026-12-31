@@ -729,7 +729,9 @@ That code may:
 - use `Math.isFinite` and `Math.isNaN` on numeric literals, registered
   `Int` or `Float` attributes and arithmetic on those values. Read the
   field directly, as in `props.attributes.minutes` in a save view or
-  `old.minutes` in a migration. For example, after
+  `old.minutes` in a migration. Keep the emitted field name the same as
+  the registered name. Renaming it with `@:native` can make JavaScript
+  read a different property. For example, after
   `final rate = props.attributes.minutes / props.attributes.servings;`,
   `Math.isNaN(rate)` detects zero divided by zero and
   `Math.isFinite(rate)` tells you whether you can display the rate.
