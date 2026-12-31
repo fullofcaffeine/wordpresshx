@@ -652,6 +652,7 @@ class DevSession:
         )
         assert self.process.stdout is not None
         assert self.process.stderr is not None
+        self.stdout_complete = threading.Event()
         self.stdout_thread = threading.Thread(
             target=self._read_stdout, args=(self.process.stdout,), daemon=True
         )
@@ -669,6 +670,7 @@ class DevSession:
             if value.get("schema") == "wordpress-hx.cli-event.v1":
                 self.events.append(value)
             self.updates.put(None)
+        self.stdout_complete.set()
 
     def _read_stderr(self, stream) -> None:
         for line in stream:
@@ -921,6 +923,7 @@ class LocalDevSession(DevSession):
         )
         assert self.process.stdout is not None
         assert self.process.stderr is not None
+        self.stdout_complete = threading.Event()
         self.stdout_thread = threading.Thread(
             target=self._read_stdout, args=(self.process.stdout,), daemon=True
         )
@@ -1268,9 +1271,19 @@ def validate_wordpress_compose(path: Path) -> None:
 
 
 def healthy_start_detail(
-    project: Path, events: list[dict[str, object]], service_id: str
+    project: Path, session: DevSession, service_id: str
 ) -> str:
     """Report only known fixture outcomes. An early stop alone cannot establish a port conflict."""
+    # The process can exit while its last events are still in the pipe.
+    # Check EOF before copying so a partial snapshot can never claim completion.
+    complete = session.stdout_complete.is_set()
+    events = session.events.copy()
+
+    def observed(kind: str) -> bool | None:
+        if service_id in service_ids(events, kind):
+            return True
+        return False if complete else None
+
     listen = "unobserved"
     try:
         for row in service_trace(project):
@@ -1290,8 +1303,9 @@ def healthy_start_detail(
     return canonical(
         {
             "waitingFor": service_id,
-            "starting": service_id in service_ids(events, "service-starting"),
-            "stopped": service_id in service_ids(events, "service-stopped"),
+            "stdoutComplete": complete,
+            "starting": observed("service-starting"),
+            "stopped": observed("service-stopped"),
             "listen": listen,
             "runDiagnostic": diagnostic,
         }
@@ -1317,20 +1331,78 @@ def check_service_start_evidence(parent: Path) -> None:
             check=False,
         )
     assert result.returncode != 0
+
+    # Hold the reader until the supervisor has exited and wait_for has reported
+    # its failure. No scheduling delay or port allocation can decide the result.
+    release = threading.Event()
+
+    class DelayedSession(LocalDevSession):
+        def _read_stdout(self, stream) -> None:
+            release.wait()
+            super()._read_stdout(stream)
+
+    events = [
+        {"event": kind, "payload": {"serviceId": service_id}}
+        for service_id in ("api", "frontend")
+        for kind in ("service-starting", "service-stopped")
+    ]
+    events.append(
+        {"event": "diagnostic", "payload": {"diagnostic": {"code": "WPHX2321", "message": "private"}}}
+    )
+    output = "".join(
+        canonical({"schema": "wordpress-hx.cli-event.v1", **item}, newline=True).decode()
+        for item in events
+    )
+    (project / "index.js").write_text(
+        f"process.stdout.write({json.dumps(output)});\n"
+        "process.stderr.write(process.env.WPHX_UNDECLARED_SECRET);\n"
+        "process.exitCode = 9;\n"
+    )
+    session = DelayedSession(runtime=project, evidence=project, project=project, tools=project)
+
+    def report(service_id: str) -> dict[str, object]:
+        try:
+            session.wait_for(
+                "service-ready",
+                failure_detail=lambda: healthy_start_detail(project, session, service_id),
+            )
+        except AssertionError as error:
+            reason, detail = str(error).split("\n", 1)
+            assert reason == "development process exited 9 before service-ready"
+            return json.loads(detail)
+        raise AssertionError("the supervisor exited without reporting readiness")
+
+    with session.process:
+        try:
+            status = session.process.wait(timeout=10)
+            assert status == 9
+            pending = report("api")
+        finally:
+            release.set()
+            session.force_cleanup()
+            for reader in (session.stdout_thread, session.stderr_thread):
+                reader.join(timeout=5)
+                assert not reader.is_alive()
+
+    assert pending == {
+        "waitingFor": "api",
+        "starting": None,
+        "stopped": None,
+        "listen": "EADDRINUSE",
+        "runDiagnostic": None,
+        "stdoutComplete": False,
+    }, pending
     # Only api tried to bind. The same CLI stop for another service is insufficient evidence.
     for service_id, expected in (("api", "EADDRINUSE"), ("frontend", "unobserved")):
-        events = [
-            {"event": "service-starting", "payload": {"serviceId": service_id}},
-            {"event": "service-stopped", "payload": {"serviceId": service_id}},
-            {"event": "diagnostic", "payload": {"diagnostic": {"code": "WPHX2321", "message": "private"}}},
-        ]
-        assert json.loads(healthy_start_detail(project, events, service_id)) == {
+        assert report(service_id) == {
             "waitingFor": service_id,
             "starting": True,
             "stopped": True,
             "listen": expected,
             "runDiagnostic": "WPHX2321",
+            "stdoutComplete": True,
         }
+    assert report("absent")["stopped"] is False
 
 
 def run_healthy_service_case(runtime: Path, parent: Path) -> dict[str, object]:
@@ -1342,13 +1414,13 @@ def run_healthy_service_case(runtime: Path, parent: Path) -> dict[str, object]:
         api_index, api = session.wait_for(
             "service-ready",
             predicate=lambda value: value["payload"].get("serviceId") == "api",
-            failure_detail=lambda: healthy_start_detail(project, session.events, "api"),
+            failure_detail=lambda: healthy_start_detail(project, session, "api"),
         )
         _, frontend = session.wait_for(
             "service-ready",
             after=api_index + 1,
             predicate=lambda value: value["payload"].get("serviceId") == "frontend",
-            failure_detail=lambda: healthy_start_detail(project, session.events, "frontend"),
+            failure_detail=lambda: healthy_start_detail(project, session, "frontend"),
         )
         session.wait_for("watch-ready")
         assert service_ids(session.events, "service-starting") == ["api", "frontend"]
