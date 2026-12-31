@@ -359,6 +359,16 @@ class BlockAttributeDeriver {
 	}
 
 	static function validateMetadata(field:ClassField):Void {
+		// Haxe 4.3.7 applies the first one-argument @:native before Genes
+		// generates field reads, even when more annotations follow it.
+		final native = Lambda.find(field.meta.extract(":native"), entry -> entry.params.length == 1);
+		if (native != null) {
+			final name = literalString(native.params[0], "WPX6011", field.name + " @:native");
+			if (name != field.name) {
+				fail("WPX6011", 'WordPress stores attribute `${field.name}`, but JavaScript reads `${name}`. Fix: Remove @:native from this field.',
+					native.pos);
+			}
+		}
 		final allowed = [":wpSource", ":wpSelector", ":wpAttribute", ":wpRole", ":wpDefault"];
 		for (entry in field.meta.get()) {
 			if (StringTools.startsWith(entry.name, ":wp") && !allowed.contains(entry.name)) {

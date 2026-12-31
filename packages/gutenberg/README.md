@@ -314,8 +314,17 @@ string, finite number, `Bool`, enum constructor or constant, or an array of thes
 (`WPX6019`, reported at the initializer).
 Where Haxe allows no initializer, in an extern class or for a final field that a
 hand-written constructor sets, `@:wpDefault(...)` gives the default instead; a
-field with both is `WPX6017`. Field metadata adds only the WordPress facts Haxe
-cannot infer, such as where saved markup is read from:
+field with both is `WPX6017`.
+
+WordPress uses the Haxe field name as the attribute key, including in older
+versions of a block. For example, `@:native("duration")` on `minutes` would
+make the editor read `duration` while WordPress supplies `minutes`. The
+compiler reports `WPX6011` at the annotation. Remove it so edits, saves and
+migrations all read the stored value. A matching `@:native("minutes")` is
+allowed and unnecessary.
+
+Field metadata adds only the WordPress facts Haxe cannot infer, such as
+where saved markup is read from.
 
 Source and role values use their complete SDK type paths because these
 annotations live on a separate schema class. The macro validates the nominal
@@ -729,9 +738,7 @@ That code may:
 - use `Math.isFinite` and `Math.isNaN` on numeric literals, registered
   `Int` or `Float` attributes and arithmetic on those values. Read the
   field directly, as in `props.attributes.minutes` in a save view or
-  `old.minutes` in a migration. Keep the emitted field name the same as
-  the registered name. Renaming it with `@:native` can make JavaScript
-  read a different property. For example, after
+  `old.minutes` in a migration. For example, after
   `final rate = props.attributes.minutes / props.attributes.servings;`,
   `Math.isNaN(rate)` detects zero divided by zero and
   `Math.isFinite(rate)` tells you whether you can display the rate.
