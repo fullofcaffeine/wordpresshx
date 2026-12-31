@@ -23,8 +23,10 @@ final class Migrations {
 	/** `"vegan, quick ,lentils"` as `["vegan", "quick", "lentils"]`. */
 	static function splitTags(text:String):Array<String> {
 		final tags = [];
-		for (part in text.split(",")) {
-			final tag = StringTools.trim(part).toLowerCase();
+		final parts = [for (part in text.split(",")) {label: part}];
+		for (index in 0...parts.length) {
+			parts[index].label = StringTools.trim(parts[index].label).toLowerCase();
+			final tag = parts[index].label;
 			if (tag != "" && !tags.contains(tag)) {
 				final append = (target:Array<String>) -> target.push(tag);
 				append(tags);
