@@ -1,6 +1,7 @@
 package wordpress.hx.gutenberg.block._internal;
 
 #if macro
+import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
@@ -64,6 +65,7 @@ private enum Effect {
 	Interface(name:String);
 	FunctionFromValue(name:String);
 	OpaqueIterator(type:String);
+	StringArrayMembership;
 	OpaqueEither;
 	UnprovedNumber;
 	TextConversion(type:String);
@@ -580,6 +582,11 @@ class SaveEffects {
 					what: 'uses the function `${name}` of a value that it did not make, so the compiler cannot tell which code runs',
 					fix: "Call a named function instead."
 				};
+			case StringArrayMembership:
+				{
+					what: "calls `Lambda.has`, whose iterator the compiler cannot verify",
+					fix: "Use `values.contains(text)` for an exact match in an `Array<String>`."
+				};
 			case OpaqueIterator(type):
 				{what: 'loops over `${type}`, whose `next` the compiler cannot see', fix: "Loop over an `Array`."};
 			case UnprovedNumber:
@@ -959,7 +966,28 @@ class SaveEffects {
 		}
 	}
 
+	/**
+		Only suggest Array.contains for the standard Lambda.has call with
+		a string array and a string. Other iterables may have no such method.
+		A project can also declare its own Lambda on the class path.
+	**/
+	static function stringArraySearch(field:ClassField, arguments:Array<TypedExpr>):Bool {
+		if (arguments.length != 2 || !isString(arguments[1].t)) {
+			return false;
+		}
+		return switch Context.follow(arguments[0].t) {
+			case TInst(owner, [item]) if (path(owner.get()) == "Array" && isString(item)):
+				final root = Path.directory(Context.resolvePath("StdTypes.hx"));
+				Path.normalize(Context.getPosInfos(field.pos).file) == Path.join([root, "Lambda.hx"]);
+			case _: false;
+		};
+	}
+
 	static function staticCall(c:ClassType, f:ClassField, name:String, arguments:Array<TypedExpr>, scope:Scope, position:Position):Void {
+		// Arguments have already been checked. Report at the call, before following the iterator into Lambda.hx.
+		if (name == "Lambda.has" && c.module == "Lambda" && stringArraySearch(f, arguments)) {
+			report(StringArrayMembership, scope, position);
+		}
 		if (name == "js.Syntax.construct") {
 			switch arguments.length == 0 ? null : unwrap(arguments[0]).expr {
 				case TTypeExpr(TClassDecl(made)) if (path(made.get()) == "Array"):
