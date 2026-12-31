@@ -407,6 +407,7 @@ expect_compile_failure migrate_effect_local_store "test-negative-static-block/mi
 expect_compile_failure migrate_effect_not_function "test-negative-static-block/migrate_effect_not_function/Main.hx:24: characters 15-28 : WPX6123: The migration of deprecation 0.9.0 of \`wordpresshx/migrate-effect-not-function\` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as \`migrate: Views.migrate\`."
 expect_compile_failure migrate_effect_random "test-negative-static-block/migrate_effect_random/Main.hx:9: characters 37-50 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Math.random\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_record_nested "test-negative-static-block/migrate_effect_record_nested/Main.hx:23: characters 3-29 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`Array.push\` on an array that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Change a copy made in the function, such as \`values.copy()\`."
+expect_compile_failure migrate_effect_record_shallow "test-negative-static-block/migrate_effect_record_shallow/Main.hx:20: characters 3-27 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 writes the field \`labels\` of an object that it did not make. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Build a new object with the fields you need. An array copy still shares the original objects."
 expect_compile_failure migrate_effect_static_write "test-negative-static-block/migrate_effect_static_write/Main.hx:11: characters 3-15 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 writes the static field \`Main.migrations\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Compute the result from the old attributes only."
 expect_compile_failure migrate_effect_trace "test-negative-static-block/migrate_effect_trace/Main.hx:9: characters 3-8 : WPX6123: The migration \`Main.migrate\` of deprecation 0.9.0 calls \`trace\`. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Remove the \`trace\` call."
 
@@ -477,6 +478,10 @@ expect_compile_failure update_enum_item_null "test-negative-static-block/update_
 expect_compile_failure update_enum_item_other "test-negative-static-block/update_enum_item_other/Main.hx:27: characters 91-100 : Mood should be Tone"
 expect_compile_failure update_enum_misspelt "test-negative-static-block/update_enum_misspelt/Main.hx:23: characters 83-89 : Identifier 'Warnin' is not part of Tone (Suggestion: Warning)"
 wait_for_checks
+if [[ -e "${negative_root}/migrate_effect_record_shallow.json" ]]; then
+  echo "the rejected migration through a shallow copy still emitted a block plan" >&2
+  exit 1
+fi
 if grep -F -- "For function argument" "${negative_root}"/update_enum_*.txt; then
   echo "an enum attribute error names a parameter of the emitted call" >&2
   exit 1
