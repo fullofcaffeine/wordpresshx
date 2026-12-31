@@ -1210,20 +1210,50 @@ class SaveEffects {
 		walkFunction(body, thisFresh, c, scope.hops.concat([StringTools.endsWith(hop, "constructor") ? hop + " " : hop + ", which "]), freshParameters);
 	}
 
-	/**
-		Only the literal in the call has a known argument here. A function kept
-		in a local or passed as a callback can also run on a shared array.
-	**/
-	static function directArrayFunction(callee:TypedExpr):Null<TFunc> {
-		return switch callee.expr {
-			case TParenthesis(inner): directArrayFunction(inner);
+	/** A literal whose only parameter always comes from one explicit array argument. */
+	static function arrayFunction(value:TypedExpr):Null<TFunc> {
+		return switch value.expr {
+			case TParenthesis(inner): arrayFunction(inner);
 			case TFunction(code) if (code.args.length == 1 && code.args[0].value == null):
-				switch Context.follow(callee.t) {
+				switch Context.follow(value.t) {
 					case TFun([{opt: false, t: Context.follow(_) => TInst(owner, [_])}], _) if (path(owner.get()) == "Array"): code;
 					case _: null;
 				}
 			case _: null;
 		};
+	}
+
+	/**
+		Only direct calls in the enclosing function account for all inputs.
+		A write, alias or capture leaves the literal with unknown callers.
+		Inspect the arguments too, even in a direct call.
+	**/
+	static function localArrayInputs(body:TypedExpr, local:TVar):Array<TypedExpr> {
+		final inputs = [];
+		var directOnly = true;
+		function visit(expression:TypedExpr, nested:Bool):Void {
+			if (!directOnly) {
+				return;
+			}
+			switch expression.expr {
+				case TCall({expr: TLocal(v)}, [input]) if (!nested && v.id == local.id):
+					inputs.push(input);
+					visit(input, false);
+				case TLocal(v) if (v.id == local.id):
+					directOnly = false;
+				case TFunction(code):
+					visit(code.expr, true);
+				case _:
+					TypedExprTools.iter(expression, child -> visit(child, nested));
+			}
+		}
+		switch body.expr {
+			case TFunction(code):
+				visit(code.expr, false);
+			case _:
+				visit(body, false);
+		}
+		return directOnly ? inputs : [];
 	}
 
 	static function scopeOf(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>, freshParameters:Array<Bool>):Scope {
@@ -1242,8 +1272,22 @@ class SaveEffects {
 				case TVar(v, value):
 					declared.set(v.id, true);
 					assign(v, value);
+					final literal = value == null || v.isStatic ? null : arrayFunction(value);
+					if (literal != null) {
+						final inputs = localArrayInputs(body, v);
+						if (inputs.length > 0) {
+							final parameter = literal.args[0].v;
+							declared.set(parameter.id, true);
+							for (input in inputs) {
+								assign(parameter, input);
+							}
+							// The ordinary traversal still collects each argument at its call.
+							collect(literal.expr);
+							return;
+						}
+					}
 				case TCall(callee, [input]):
-					final literal = directArrayFunction(callee);
+					final literal = arrayFunction(callee);
 					if (literal != null) {
 						// Seed the same assignment analysis as a local initialized with input.
 						// Collect both sides so any later assignment can still revoke freshness.
@@ -1322,7 +1366,8 @@ class SaveEffects {
 	static function isFresh(value:TypedExpr, fresh:Map<Int, Bool>):Bool {
 		return switch value.expr {
 			case TArrayDecl(_) | TObjectDecl(_) | TNew(_, _, _): true;
-			case TLocal(v): fresh.get(v.id) == true;
+			// A static local keeps its initializer across saves, even when it starts as [].
+			case TLocal(v): !v.isStatic && fresh.get(v.id) == true;
 			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null): isFresh(inner, fresh);
 			case TBlock(values): values.length > 0 && isFresh(values[values.length - 1], fresh);
 			case TIf(_, yes, no): no != null && isFresh(yes, fresh) && isFresh(no, fresh);

@@ -26,7 +26,8 @@ final class Migrations {
 		for (part in text.split(",")) {
 			final tag = StringTools.trim(part).toLowerCase();
 			if (tag != "" && !tags.contains(tag)) {
-				((target:Array<String>) -> target.push(tag))(tags);
+				final append = (target:Array<String>) -> target.push(tag);
+				append(tags);
 			}
 		}
 		return tags;

@@ -58,7 +58,8 @@ final class RecipeViews {
 			case Mild:
 			case Hot(level):
 				for (step in new Countdown(level)) {
-					marks.push(step == 1 ? "*" : "+");
+					final addMark = (target:Array<String>) -> target.push(step == 1 ? "*" : "+");
+					addMark(marks);
 				}
 		}
 		marks.reverse();

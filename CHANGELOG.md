@@ -7,8 +7,11 @@ All notable project changes will be recorded here once versioning policy is acce
 ### Fixed
 
 - Block save views and migrations can now fill an array they created through
-  an immediately called function literal with one required array parameter.
-  Mutating an attribute array still fails with `WPX6122` or `WPX6123`.
+  a function literal with one required array parameter. Call it immediately
+  or give it a local name and use that name only for direct calls in the
+  same function. The check also recognizes that a local `static var`
+  array survives between calls. Mutating it or an attribute array fails
+  with `WPX6122` or `WPX6123`.
 
 - Run `wphx init plugin [name]` or `wphx init theme [name]` in an existing
   folder to build an installable plugin or classic theme. Without a name the
