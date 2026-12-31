@@ -30,14 +30,15 @@ Start with these files:
 - [`CalloutBlock.hx`](src/sdk061/fixture/CalloutBlock.hx) contains the HXX edit,
   save, legacy-save, and migration functions.
 - [`Main.hx`](src/sdk061/fixture/Main.hx) registers the browser behavior and its
-  ordered immutable deprecation record.
+  ordered deprecation records.
 - [`MetadataMain.hx`](src/sdk061/fixture/MetadataMain.hx) declares native
   WordPress discovery metadata and logical assets.
 
-The old `0.9.0` block stored only `text` and saved a `<div>`. The deprecation
-describes those old bytes exactly, then migrates them into the current
-`label/message` model. Existing posts are readable without weakening the new
-type or silently changing the current save function.
+Both old formats stored only `text` and saved a `<div>`. In `0.9.0` WordPress
+added `wp-block-wordpresshx-callout` beside the view’s own class. With API v3,
+`0.9.1` saved just `wphx-callout-legacy`. The registration gives only the
+second format `apiVersion: 3`. WordPress can then validate each original
+form and migrate its text to `message` with the default label `NOTE`.
 
 ## Run it
 

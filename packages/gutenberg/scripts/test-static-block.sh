@@ -286,6 +286,7 @@ expect_compile_failure save_update WPX6101
 expect_compile_failure wrong_migrate WPX6116
 expect_compile_failure missing_default "test-negative-static-block/missing_default/Main.hx:5: characters 2-30 : WPX6105: static block attribute message has no default; initialize the field, as in \`public final message = ...;\`, or, where Haxe allows no initializer, add @:wpDefault(...)."
 expect_compile_failure spoof_deprecation WPX6114
+expect_compile_failure deprecated_api "test-negative-static-block/deprecated_api/Main.hx:18: characters 18-19 : WPX6114: deprecation apiVersion must be the integer literal 3. Omit it for legacy wrapper classes."
 expect_compile_failure missing_title WPX6110
 expect_compile_failure string_category WPX6027
 expect_compile_failure leading_digit_name WPX6111
@@ -485,7 +486,7 @@ expect_compile_failure update_enum_item_null "test-negative-static-block/update_
 expect_compile_failure update_enum_item_other "test-negative-static-block/update_enum_item_other/Main.hx:27: characters 91-100 : Mood should be Tone"
 expect_compile_failure update_enum_misspelt "test-negative-static-block/update_enum_misspelt/Main.hx:23: characters 83-89 : Identifier 'Warnin' is not part of Tone (Suggestion: Warning)"
 wait_for_checks
-for fixture in migrate_effect_record_shallow migrate_effect_numeric_argument save_effect_numeric_private save_effect_numeric_native renamed_legacy_attribute; do
+for fixture in migrate_effect_record_shallow migrate_effect_numeric_argument save_effect_numeric_private save_effect_numeric_native renamed_legacy_attribute deprecated_api; do
   if [[ -e "${negative_root}/${fixture}.json" ]]; then
     echo "rejected fixture still emitted a block plan: ${fixture}" >&2
     exit 1

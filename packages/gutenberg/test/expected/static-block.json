@@ -54,6 +54,20 @@
         },
         "deprecations": [
           {
+            "apiVersion": 3,
+            "attributes": {
+              "text": {
+                "default": "",
+                "role": "content",
+                "selector": ".wphx-callout__message",
+                "source": "text",
+                "type": "string"
+              }
+            },
+            "hasEligibility": false,
+            "version": "0.9.1"
+          },
+          {
             "attributes": {
               "text": {
                 "default": "",

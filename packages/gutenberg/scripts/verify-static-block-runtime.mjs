@@ -79,7 +79,7 @@ import {
   unregisterBlockType,
   unstable__bootstrapServerSideBlockDefinitions as bootstrapBlocks,
 } from "@wordpress/blocks";
-import { CalloutBlock } from "./sdk061/fixture/CalloutBlock";
+import { Main as CalloutMain } from "./sdk061/fixture/Main";
 import { RecipeViews } from "./save-effects/recipes/RecipeViews";
 import { Migrations } from "./save-effects/recipes/Migrations";
 import { NoteViews } from "./save-effects/recipes/NoteViews";
@@ -90,18 +90,17 @@ import { Main as EnumMain } from "./enum-attributes/panels/Main";
 
 const metadata = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const plan = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
-const oldSchema = plan.blocks[0].deprecations[0].attributes;
-const deprecated = [{
-  attributes: oldSchema,
-  save: CalloutBlock.legacySave,
-  migrate: CalloutBlock.migrate,
-}];
-const registered = registerBlockType(metadata, {
-  edit: CalloutBlock.edit,
-  save: CalloutBlock.save,
-  deprecated,
-});
-if (registered === undefined) throw new Error("static block registration failed");
+// Run the generated deprecations through the same registration that ships.
+bootstrapBlocks({ [metadata.name]: metadata });
+CalloutMain.main();
+const registered = getBlockType(metadata.name);
+assert.ok(registered);
+assert.equal(registered.apiVersion, 3);
+assert.deepEqual(
+  registered.deprecated.map((entry) => entry.apiVersion),
+  plan.blocks[0].deprecations.map((entry) => entry.apiVersion),
+);
+assert.equal(Object.hasOwn(registered.deprecated[1], "apiVersion"), false);
 
 const current = createBlock("wordpresshx/callout", {
   label: "SHIP NOTE",
@@ -119,6 +118,17 @@ const serializedDefault = serialize([missingDefault]);
 const legacyBytes = '<!-- wp:wordpresshx/callout -->\\n<div class="wp-block-wordpresshx-callout wphx-callout-legacy"><p class="wphx-callout__message">Legacy bytes.</p></div>\\n<!-- /wp:wordpresshx/callout -->';
 const parsedLegacy = parse(legacyBytes)[0];
 const migratedBytes = serialize([parsedLegacy]);
+
+// The same old save view ran without an automatic wrapper class under API v3.
+const v3Bytes = '<!-- wp:wordpresshx/callout -->\\n<div class="wphx-callout-legacy"><p class="wphx-callout__message">Legacy bytes.</p></div>\\n<!-- /wp:wordpresshx/callout -->';
+const [parsedV3] = parse(v3Bytes);
+assert.equal(parsedV3.isValid, true);
+// The migration returns a Haxe class instance. Compare its stored fields.
+assert.deepEqual({ ...parsedV3.attributes }, { label: "NOTE", message: "Legacy bytes." });
+assert.equal(serialize([parsedV3]), migratedBytes);
+const [replayed] = parse(migratedBytes);
+assert.equal(replayed.isValid, true);
+assert.equal(serialize([replayed]), migratedBytes);
 
 const removed = unregisterBlockType("wordpresshx/callout");
 if (removed === undefined) throw new Error("static block unregister failed");
