@@ -772,6 +772,7 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | calls a method through an interface | Call the method on a class type. |
 | uses a class as a value, as reflection (`Type`, `Reflect`) does | Call the class's functions by name. |
 | uses a value whose type the compiler does not know (`Dynamic`, `haxe.DynamicAccess`) | Give the value a type. |
+| uses `haxe.extern.EitherType` when the two alternatives do not both reduce directly to strings, numbers or booleans | Use a concrete type or handle the cases of an enum with a `switch`. |
 | converts a value without a check (`cast`) to a class that it is not | Remove the conversion, and use a value of the type. |
 | catches an exception, whose message and moment differ between browsers | Check the value before using it, instead of catching the error. |
 | calls a function held in a value that it did not make, such as a callback prop | Call a named function instead. |
@@ -780,6 +781,13 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | turns an enum value into text | Write a `switch` that gives the text of each constructor. |
 | renders an editor component, such as `<PlainText>` | Use HTML elements and your own components in a save view. |
 | is not a static function or a function written in place | Pass a static function by name, as `save: Views.save`. |
+
+For example, Haxe lets a value of type `EitherType<String, Stamp>` pass
+directly to a parameter of type `String`. If the value is a `Stamp`, even
+`"" + value` inside the helper can run `Stamp.toString()` on each save.
+Assigning the same value to a `String` local also hides the object.
+The check therefore rejects the use of the union while its type is still
+visible, even if one particular call would only pass a string.
 
 For `migrate` and `isEligible`, the error is `WPX6123` and names the
 migration or the `isEligible` function and its deprecation, as in
