@@ -266,6 +266,37 @@ for (const sample of [
 }
 unregisterBlockType(tagName);
 
+// Exercise the generated save on duplicate input as well as on the
+// already distinct output of the migration. Each call gets a fresh map.
+const indexName = "wordpresshx/recipe-index";
+const indexPlan = recipePlan.blocks.find((block) => block.name === indexName);
+bootstrapBlocks({
+  [indexName]: { name: indexName, title: "Recipe index", category: "text", apiVersion: 3, attributes: indexPlan.attributes },
+});
+RecipeTags.registerIndex();
+const indexBlock = getBlockType(indexName);
+assert.ok(indexBlock);
+const repeated = Object.freeze(["Tea", "constructor", "Tea", "__proto__", "", "toString", "constructor", "tea", "", "__proto__"]);
+const distinct = ["Tea", "constructor", "__proto__", "", "toString", "tea"];
+const indexHtml = "<p>Tea|constructor|__proto__||toString|tea</p>";
+assert.equal(getSaveContent(indexName, Object.freeze({ tags: repeated })), indexHtml);
+assert.equal(getSaveContent(indexName, { tags: [] }), "<p></p>");
+const migrateIndex = indexBlock.deprecated[0].migrate;
+assert.deepEqual(migrateIndex(Object.freeze({ previous: repeated })).tags, distinct);
+assert.deepEqual(migrateIndex({ previous: [] }).tags, []);
+// WordPress checks only the container. Membership must not turn these
+// different values into the same key by converting them to strings.
+assert.deepEqual(migrateIndex({ previous: [1, "1", ["Tea"], "Tea", 1] }).tags, [1, "1", ["Tea"], "Tea"]);
+const previousIndex = '<!-- wp:wordpresshx/recipe-index {"previous":["Tea","constructor","Tea","__proto__","","toString","constructor","tea","","__proto__"]} -->\\n<aside>Tags</aside>\\n<!-- /wp:wordpresshx/recipe-index -->';
+const currentIndex = '<!-- wp:wordpresshx/recipe-index {"tags":["Tea","constructor","__proto__","","toString","tea"]} -->\\n<p>Tea|constructor|__proto__||toString|tea</p>\\n<!-- /wp:wordpresshx/recipe-index -->';
+for (const input of [previousIndex, currentIndex]) {
+  const [parsed] = parse(input);
+  assert.equal(parsed.isValid, true);
+  assert.deepEqual(parsed.attributes.tags, distinct);
+  assert.equal(serialize([parsed]), currentIndex);
+}
+unregisterBlockType(indexName);
+
 // Every kind of read that isEligible can make from a block comment, on
 // comments that hold each value, values of other types, and no object.
 const commentCases = JSON.parse(fs.readFileSync(process.argv[6], "utf8"));

@@ -35,5 +35,6 @@ final class Main {
 			]
 		});
 		RecipeTags.register();
+		RecipeTags.registerIndex();
 	}
 }

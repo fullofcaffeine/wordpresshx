@@ -337,6 +337,9 @@ expect_compile_failure migrate_effect_lambda_has 'test-negative-static-block/mig
 expect_compile_failure save_effect_map_callback 'test-negative-static-block/save_effect_map_callback/Main.hx:15: characters 59-72 : WPX6122: The save view `Main.save` calls `Math.random`.'
 expect_compile_failure migrate_effect_map_write 'test-negative-static-block/migrate_effect_map_write/Main.hx:19: characters 4-21 : WPX6123: The migration `Main.migrate` of deprecation 0.9.0 writes an element of an array that it did not make.'
 expect_compile_failure save_effect_map_reassigned 'test-negative-static-block/save_effect_map_reassigned/Main.hx:19: characters 18-62 : WPX6122: The save view `Main.save` uses the function `iterator` of a value that it did not make, so the compiler cannot tell which code runs.'
+expect_compile_failure save_effect_membership_alias 'test-negative-static-block/save_effect_membership_alias/Main.hx:16: characters 3-24 : WPX6122: The save view `Main.save` calls `haxe.IMap.set` through an interface'
+expect_compile_failure save_effect_membership_shadow 'test-negative-static-block/save_effect_membership_shadow/Main.hx:16: characters 3-24 : WPX6122: The save view `Main.save` calls `haxe.IMap.set` through an interface'
+expect_compile_failure migrate_effect_membership_argument 'test-negative-static-block/migrate_effect_membership_argument/Main.hx:20: characters 18-31 : WPX6123: The migration `Main.migrate` of deprecation 0.9.0 calls `Math.random`.'
 expect_compile_failure save_effect_iterator "test-negative-static-block/save_effect_iterator/Ticks.hx:16: characters 10-18 : WPX6122: The save view \`Main.save\` calls \`Ticks.next\`, which writes the static field \`Ticks.issued\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Keep the value in a block attribute that the edit view sets."
 expect_compile_failure save_effect_js_code "test-negative-static-block/save_effect_js_code/Main.hx:10: characters 21-56 : WPX6122: The save view \`Main.save\` runs JavaScript that the compiler cannot see, such as \`js.Browser\` or \`js.Syntax\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Do it in the edit view, and keep the result in a block attribute."
 expect_compile_failure save_effect_literal_argument "test-negative-static-block/save_effect_literal_argument/Main.hx:10: characters 62-75 : WPX6122: The save view \`Main.save\` calls \`Math.random\`. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Choose the value in the edit view and keep it in a block attribute."
@@ -500,6 +503,7 @@ wait_for_checks
 for fixture in migrate_effect_record_shallow migrate_effect_numeric_argument save_effect_numeric_private save_effect_numeric_native renamed_legacy_attribute deprecated_api \
   save_effect_int_private save_effect_int_token save_effect_int_shadow migrate_effect_int_argument \
   save_effect_map_callback migrate_effect_map_write save_effect_map_reassigned \
+  save_effect_membership_alias save_effect_membership_shadow migrate_effect_membership_argument \
   save_effect_lambda_has migrate_effect_lambda_has; do
   if [[ -e "${negative_root}/${fixture}.json" ]]; then
     echo "rejected fixture still emitted a block plan: ${fixture}" >&2

@@ -750,6 +750,14 @@ That code may:
   effects such as `Math.random()` and iterators it cannot trace to the input
   array. WordPress checks the array container only, so the block still needs
   to store strings in it.
+- keep track of which strings you have seen with
+  `final seen = new Map<String, Bool>()`. The
+  [recipe index](test/save-effects-fixture/src/recipes/RecipeTags.hx)
+  checks `seen.exists(tag)`, records each new tag with `seen.set(tag, true)`
+  and appends it to a separate array to preserve the input order. The map
+  must stay in the function that made it. Only direct `exists` and `set`
+  calls on that local are allowed. Giving it another name, passing it to a
+  helper or capturing it in a closure prevents the check from proving this.
 - pass a local array to a function literal with one required array parameter
   and call it immediately, as in `((out:Array<String>) -> out.push(tag))(tags)`.
   You can also give it a local name with
