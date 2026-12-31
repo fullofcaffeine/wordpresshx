@@ -6,6 +6,10 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Fixed
 
+- Block save views and migrations can now fill an array they created through
+  an immediately called function literal with one required array parameter.
+  Mutating an attribute array still fails with `WPX6122` or `WPX6123`.
+
 - Run `wphx init plugin [name]` or `wphx init theme [name]` in an existing
   folder to build an installable plugin or classic theme. Without a name the
   folder supplies it. Bare `init` and `new site` now stop before writing

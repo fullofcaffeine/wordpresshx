@@ -29,7 +29,7 @@ final class RecipeViews {
 		final total:Minutes = PREP + (card.minutes : Minutes);
 		final classes = [BLOCK, BLOCK + "--" + card.title.slug()];
 		if (heat(card.heat) != Mild) {
-			classes.push(BLOCK + "--hot");
+			((target:Array<String>) -> target.push(BLOCK + "--hot"))(classes);
 		}
 		final items = [for (index in 0...ordered.length) {name: ordered[index], index: index}];
 		return <article {...BlockProps.save({className: classes.join(" ")})}>
