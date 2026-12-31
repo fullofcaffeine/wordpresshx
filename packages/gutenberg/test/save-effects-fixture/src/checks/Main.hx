@@ -27,8 +27,8 @@ final class Main {
 
 	static function view(props:SaveProps<CalloutAttributes>, label:String):BrowserNode {
 		final shape:Shape = new Square();
-		final labels = [for (text in [label]) {text: text}];
-		labels[0].text = labels[0].text.toUpperCase();
+		final labels = [for (row in [props.attributes]) {text: row.label}];
+		labels[0].text = label + labels[0].text.toUpperCase();
 		final markedWords = () -> {
 			final words = [];
 			final mark = (target:Array<String>) -> target.push(labels[0].text);

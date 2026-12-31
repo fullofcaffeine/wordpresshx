@@ -41,6 +41,7 @@ private enum Effect {
 	WritesStatic(name:String);
 	WritesOuterVariable(name:String);
 	ReadsOuterVariable(name:String);
+	WritesSharedField(name:String);
 	ChangesShared(action:String);
 	ReadsMutableStatic(name:String);
 	ReadsChangeableStatic(name:String, type:String);
@@ -496,6 +497,11 @@ class SaveEffects {
 						case Eligible: "Write it as a static function, and read the value from the block comment.";
 					}
 				};
+			case WritesSharedField(name):
+				{
+					what: 'writes the field `${name}` of an object that it did not make',
+					fix: "Build a new object with the fields you need. An array copy still shares the original objects."
+				};
 			case ChangesShared(action):
 				{what: '${action} that it did not make', fix: "Change a copy made in the function, such as `values.copy()`."};
 			case ReadsMutableStatic(name):
@@ -662,7 +668,7 @@ class SaveEffects {
 			case TField(receiver, FInstance(_, _, field) | FAnon(field)):
 				walk(receiver, scope);
 				if (!madeHere(receiver, scope)) {
-					report(ChangesShared('writes the field `${field.get().name}` of an object'), scope, position);
+					report(WritesSharedField(field.get().name), scope, position);
 				}
 			case TArray(receiver, _) if (unknown(receiver.t)):
 				report(UnknownField("[]"), scope, position);
