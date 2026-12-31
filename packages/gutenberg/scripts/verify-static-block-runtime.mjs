@@ -172,6 +172,15 @@ const recipeMigrated = {
   first: serialize([recipeLegacy]),
   second: serialize([recipeLegacy]),
 };
+// WordPress can store whole numbers beyond the signed 32-bit range.
+const [overflow] = parse(recipeCases.legacyOverflow.input);
+assert.equal(overflow.isValid, true);
+assert.equal(overflow.attributes.minutes, 0);
+const updated = serialize([overflow]);
+assert.equal(updated, recipeCases.legacyOverflow.migrated);
+const [currentRecipe] = parse(updated);
+assert.equal(currentRecipe.isValid, true);
+assert.equal(serialize([currentRecipe]), updated);
 unregisterBlockType(recipeCases.block);
 
 // The recipe note: its 1.0.0 form saved the same markup as the current one,
