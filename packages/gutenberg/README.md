@@ -741,6 +741,15 @@ That code may:
   another name or replacing an element prevents this check from proving
   which record is being changed. A field may still hold a shared value,
   such as an attribute array, so changing that value requires its own check.
+- map a registered `Array<String>` directly in a save view or migration.
+  For example, `Lambda.map(props.attributes.tags, tag -> tag.toUpperCase())`
+  makes a new array and leaves the saved tags alone. The
+  [recipe tags example](test/save-effects-fixture/src/recipes/RecipeTags.hx)
+  also maps `old.previous` during migration. The compiler checks the
+  inlined loop and its callback. It rejects writes to the original array,
+  effects such as `Math.random()` and iterators it cannot trace to the input
+  array. WordPress checks the array container only, so the block still needs
+  to store strings in it.
 - pass a local array to a function literal with one required array parameter
   and call it immediately, as in `((out:Array<String>) -> out.push(tag))(tags)`.
   You can also give it a local name with

@@ -34,5 +34,6 @@ final class Main {
 				})
 			]
 		});
+		RecipeTags.register();
 	}
 }
