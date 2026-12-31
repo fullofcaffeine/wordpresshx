@@ -705,6 +705,12 @@ That code may:
   `concat` and `split` return, and what a project function returns when it
   always returns one of these; a function that the call passes such an
   object may write it too;
+- pass a local array to a function literal with one required array parameter
+  and call it immediately, as in `((out:Array<String>) -> out.push(tag))(tags)`.
+  Here `tags` must be an array the call made, such as a copy of an attribute.
+  Passing the attribute itself or reassigning `out` to it still prevents the
+  write. A function stored for later may receive other arguments, so the
+  check cannot assume its parameter is safe to change;
 - read a constructor index when the compiler can identify the Haxe enum,
   including a value it stored once in an `EnumValue` local during inlining.
   An extern enum or an `EnumValue` parameter gives too little information.

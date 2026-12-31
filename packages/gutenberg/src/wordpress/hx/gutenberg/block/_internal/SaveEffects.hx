@@ -85,7 +85,7 @@ private typedef Scope = {
 	/** Locals that only ever hold a value made during the call. */
 	final fresh:Map<Int, Bool>;
 
-	/** Every value assigned to each local; a parameter's is the function itself. */
+	/** Every value assigned to each local. The function itself stands for an unknown parameter. */
 	final values:Map<Int, Array<TypedExpr>>;
 
 	/** Whether `this` was made during the call: in a constructor run by `new`, or a method called on such a value. */
@@ -1210,6 +1210,22 @@ class SaveEffects {
 		walkFunction(body, thisFresh, c, scope.hops.concat([StringTools.endsWith(hop, "constructor") ? hop + " " : hop + ", which "]), freshParameters);
 	}
 
+	/**
+		Only the literal in the call has a known argument here. A function kept
+		in a local or passed as a callback can also run on a shared array.
+	**/
+	static function directArrayFunction(callee:TypedExpr):Null<TFunc> {
+		return switch callee.expr {
+			case TParenthesis(inner): directArrayFunction(inner);
+			case TFunction(code) if (code.args.length == 1 && code.args[0].value == null):
+				switch Context.follow(callee.t) {
+					case TFun([{opt: false, t: Context.follow(_) => TInst(owner, [_])}], _) if (path(owner.get()) == "Array"): code;
+					case _: null;
+				}
+			case _: null;
+		};
+	}
+
 	static function scopeOf(body:TypedExpr, thisFresh:Bool, owner:Null<ClassType>, hops:Array<String>, freshParameters:Array<Bool>):Scope {
 		final declared:Map<Int, Bool> = [];
 		final values:Map<Int, Array<TypedExpr>> = [];
@@ -1226,10 +1242,22 @@ class SaveEffects {
 				case TVar(v, value):
 					declared.set(v.id, true);
 					assign(v, value);
+				case TCall(callee, [input]):
+					final literal = directArrayFunction(callee);
+					if (literal != null) {
+						// Seed the same assignment analysis as a local initialized with input.
+						// Collect both sides so any later assignment can still revoke freshness.
+						final parameter = literal.args[0].v;
+						declared.set(parameter.id, true);
+						assign(parameter, input);
+						collect(input);
+						collect(literal.expr);
+						return;
+					}
 				case TFunction(code):
 					for (argument in code.args) {
 						declared.set(argument.v.id, true);
-						// A parameter holds what the caller passes: never fresh.
+						// Other literals can run with arguments we did not see.
 						assign(argument.v, expression);
 					}
 				case TFor(v, _, _):

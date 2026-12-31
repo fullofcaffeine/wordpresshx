@@ -11,16 +11,16 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 /**
 	Save views that the effect check must admit, each beside a case that it
 	refuses: an override of an abstract method, a list type that names itself,
-	a helper that fills an array its caller made, an `@:arrayAccess` write on
-	an array the call made, and a save view and a migration written in place
-	that call a macro, which the builder expands once.
+	a helper that uses a function literal to fill an array its caller made,
+	an `@:arrayAccess` write on an array the call made, and a save view and
+	a migration written in place that call a macro, which the builder expands once.
 **/
 final class Main {
 	static final CHAIN:Link = {label: "first", next: {label: "second", next: null}};
 
 	static function addWords(into:Array<String>, text:String):Void {
 		for (word in text.split(" ")) {
-			into.push(word);
+			((target:Array<String>) -> target.push(word))(into);
 		}
 	}
 
