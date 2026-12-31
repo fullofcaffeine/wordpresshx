@@ -57,8 +57,10 @@ from pathlib import Path
 
 SCRIPT_DIRECTORY = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIRECTORY))
+sys.path.insert(0, str(SCRIPT_DIRECTORY.parent / "lib"))
 
 from importlib import import_module  # noqa: E402
+from parallel_checks import run_checks  # noqa: E402
 
 plugin_production = import_module("test-plugin-production")
 Runtime = plugin_production.Runtime
@@ -466,98 +468,134 @@ def private_runtime(shared_runtime: Path, evidence: Path) -> Path:
     return runtime_root
 
 
-def run(shared_runtime: Path) -> dict[str, object]:
+def build_static(runtime: Runtime, evidence: Path, expected_dependencies: list[str]) -> dict[str, object]:
+    """Check the static fixtures in order, keeping the first plugin for WordPress and the combined build."""
     expected_metadata = json.loads((FIXTURE / "expected/block.json").read_text())
+    projects = []
+    for name in ("first", "second"):
+        parent = evidence / name
+        parent.mkdir()
+        runtime.scaffold(["new", "plugin", "typed-news", "--project", str(parent)])
+        project = parent / "typed-news"
+        entry = install_editor(project)
+        projects.append((project, entry))
+    (first, first_entry), (second, _) = projects
+
+    first_build = runtime.command(first, "build")
+    second_build = runtime.command(second, "build")
+    for documents in (first_build, second_build):
+        assert any(value.get("event") == "build-published" for value in documents)
+        stages = {
+            value["stage"]: value["status"]
+            for value in documents
+            if value.get("event") in ("stage-completed", "stage-skipped")
+        }
+        assert stages["browser-emission"] == "passed", stages
+        assert stages["asset-build"] == "passed", stages
+    assert output_snapshot(first) == output_snapshot(second), "two fresh builds differ"
+    environment = check_environment(runtime.entry.parent, evidence, first)
+
+    plugin = first / "build/wordpress/typed-news"
+    plugin_files = [
+        "typed-news.php",
+        "includes/Bootstrap.php",
+        "includes/PrivateBridge.php",
+        "includes/autoload.php",
+        "includes/register-adapters.php",
+        "blocks/note/block.json",
+        *EDITOR_FILES,
+        "third-party-licenses.txt",
+    ]
+    assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
+    assert_public_plugin_permissions(plugin)
+    assert_package_holds(first, "typed-news", plugin_files)
+
+    metadata_bytes = (plugin / "blocks/note/block.json").read_bytes()
+    assert json.loads(metadata_bytes) == expected_metadata, metadata_bytes
+    assert metadata_bytes == (
+        json.dumps(expected_metadata, sort_keys=True, separators=(",", ":")) + "\n"
+    ).encode(), "block.json is not the canonical compact encoding"
+
+    dependencies, version = parse_asset(plugin / "editor/editor.asset.php", "wphx-typed-news-editor")
+    assert dependencies == expected_dependencies, dependencies
+    assert parse_asset(second / "build/wordpress/typed-news/editor/editor.asset.php", "wphx-typed-news-editor") == (dependencies, version)
+    script = (plugin / "editor/editor.js").read_text()
+    assert "window.wp.blocks" in script and "window.wp.blockEditor" in script, "bundle did not use the WordPress globals"
+    assert '"typed-news/note"' in script, "bundle does not register the block"
+    assert "sourceMappingURL" not in script
+
+    bridge = (plugin / "includes/PrivateBridge.php").read_text()
+    assert "\t\t\\register_block_type( __DIR__ . '/../blocks/note' );\n" in bridge, bridge
+    registrations = (plugin / "includes/register-adapters.php").read_text()
+    assert "\\add_action( 'init', array( \\Typed\\News\\PrivateBridge::class, 'registerBlocks' ), 10, 0 );" in registrations
+
+    emission = json.loads((first / "build/wordpress/.wphx/plugin-emission.json").read_text())
+    assert emission["blocks"] == [{"directory": "blocks/note", "name": "typed-news/note"}]
+    lanes = {entry["path"]: entry["lane"] for entry in emission["files"]}
+    assert all(lanes[path] == "block-asset" for path in ("blocks/note/block.json", *EDITOR_FILES))
+    quality = json.loads((first / "build/wordpress/.wphx/php-quality.json").read_text())
+    assert quality["checks"]["publicPhpFileCount"] == 5 and quality["checks"]["privatePhpFileCount"] == 0
+
+    before_replay = output_snapshot(first)
+    replay = runtime.command(first, "build")
+    ownership = next(
+        value
+        for value in replay
+        if value.get("event") == "stage-completed" and value.get("stage") == "ownership-publish"
+    )
+    assert ownership["payload"]["reason"] == "no-op"
+    assert output_snapshot(first) == before_replay
+
+    good = first_entry.read_text()
+    for case in NEGATIVE_CASES:
+        expect_typing_failure(runtime, first, first_entry, good, case)
+
+    translated_save = check_translated_saves(runtime, first)
+    split_code = check_split_chunk(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
+    refused_handles = check_refused_handles(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
+    edge_plugin = check_edge_name(runtime, evidence)
+    edge_version = parse_asset(edge_plugin / "editor/editor.asset.php", "wphx-typed-edge-editor")[1]
+    return {
+        "project": first,
+        "plugin": plugin,
+        "dependencies": dependencies,
+        "version": version,
+        "edgePlugin": edge_plugin,
+        "edgeVersion": edge_version,
+        "summary": {
+            "freshTreeReplay": "byte-identical",
+            "buildReplay": "no-op-byte-identical",
+            "negativeCases": len(NEGATIVE_CASES) + 1,
+            "environment": environment,
+            "splitChunk": split_code,
+            "translatedSave": translated_save,
+            "refusedHandles": sorted(refused_handles),
+            "edgeName": "typed-edge/my--note-",
+        },
+    }
+
+
+def run(shared_runtime: Path) -> dict[str, object]:
     expected_asset = json.loads((FIXTURE / "expected/editor-asset.json").read_text())
     with tempfile.TemporaryDirectory(prefix="wordpresshx-plugin-blocks-") as raw:
-        evidence = Path(raw)
+        # npm resolves its working directory. Use the same physical path for
+        # the local tarball so a symlinked TMPDIR stays out of the lockfile.
+        evidence = Path(raw).resolve()
         runtime_root = private_runtime(shared_runtime, evidence)
         runtime = Runtime(runtime_root, exact_environment())
-        projects = []
-        for name in ("first", "second"):
-            parent = evidence / name
-            parent.mkdir()
-            runtime.scaffold(["new", "plugin", "typed-news", "--project", str(parent)])
-            project = parent / "typed-news"
-            entry = install_editor(project)
-            projects.append((project, entry))
-        (first, first_entry), (second, _) = projects
-
-        first_build = runtime.command(first, "build")
-        second_build = runtime.command(second, "build")
-        for documents in (first_build, second_build):
-            assert any(value.get("event") == "build-published" for value in documents)
-            stages = {
-                value["stage"]: value["status"]
-                for value in documents
-                if value.get("event") in ("stage-completed", "stage-skipped")
-            }
-            assert stages["browser-emission"] == "passed", stages
-            assert stages["asset-build"] == "passed", stages
-        assert output_snapshot(first) == output_snapshot(second), "two fresh builds differ"
-        environment = check_environment(runtime_root, evidence, first)
-
-        plugin = first / "build/wordpress/typed-news"
-        plugin_files = [
-            "typed-news.php",
-            "includes/Bootstrap.php",
-            "includes/PrivateBridge.php",
-            "includes/autoload.php",
-            "includes/register-adapters.php",
-            "blocks/note/block.json",
-            *EDITOR_FILES,
-            "third-party-licenses.txt",
-        ]
-        assert sorted(path.relative_to(plugin).as_posix() for path in plugin.rglob("*") if path.is_file()) == sorted(plugin_files)
-        assert_public_plugin_permissions(plugin)
-        assert_package_holds(first, "typed-news", plugin_files)
-
-        metadata_bytes = (plugin / "blocks/note/block.json").read_bytes()
-        assert json.loads(metadata_bytes) == expected_metadata, metadata_bytes
-        assert metadata_bytes == (
-            json.dumps(expected_metadata, sort_keys=True, separators=(",", ":")) + "\n"
-        ).encode(), "block.json is not the canonical compact encoding"
-
-        dependencies, version = parse_asset(plugin / "editor/editor.asset.php", "wphx-typed-news-editor")
-        assert dependencies == expected_asset["dependencies"], dependencies
-        assert parse_asset(second / "build/wordpress/typed-news/editor/editor.asset.php", "wphx-typed-news-editor") == (dependencies, version)
-        script = (plugin / "editor/editor.js").read_text()
-        assert "window.wp.blocks" in script and "window.wp.blockEditor" in script, "bundle did not use the WordPress globals"
-        assert '"typed-news/note"' in script, "bundle does not register the block"
-        assert "sourceMappingURL" not in script
-
-        bridge = (plugin / "includes/PrivateBridge.php").read_text()
-        assert "\t\t\\register_block_type( __DIR__ . '/../blocks/note' );\n" in bridge, bridge
-        registrations = (plugin / "includes/register-adapters.php").read_text()
-        assert "\\add_action( 'init', array( \\Typed\\News\\PrivateBridge::class, 'registerBlocks' ), 10, 0 );" in registrations
-
-        emission = json.loads((first / "build/wordpress/.wphx/plugin-emission.json").read_text())
-        assert emission["blocks"] == [{"directory": "blocks/note", "name": "typed-news/note"}]
-        lanes = {entry["path"]: entry["lane"] for entry in emission["files"]}
-        assert all(lanes[path] == "block-asset" for path in ("blocks/note/block.json", *EDITOR_FILES))
-        quality = json.loads((first / "build/wordpress/.wphx/php-quality.json").read_text())
-        assert quality["checks"]["publicPhpFileCount"] == 5 and quality["checks"]["privatePhpFileCount"] == 0
-
-        before_replay = output_snapshot(first)
-        replay = runtime.command(first, "build")
-        ownership = next(
-            value
-            for value in replay
-            if value.get("event") == "stage-completed" and value.get("stage") == "ownership-publish"
-        )
-        assert ownership["payload"]["reason"] == "no-op"
-        assert output_snapshot(first) == before_replay
-
-        good = first_entry.read_text()
-        for case in NEGATIVE_CASES:
-            expect_typing_failure(runtime, first, first_entry, good, case)
-
-        translated_save = check_translated_saves(runtime, first)
-        split_code = check_split_chunk(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
-        refused_handles = check_refused_handles(runtime, first, first / "src/typed/news/editor/NoteViews.hx")
-        edge_plugin = check_edge_name(runtime, evidence)
-        edge_version = parse_asset(edge_plugin / "editor/editor.asset.php", "wphx-typed-edge-editor")[1]
-        dynamic = import_module("test-plugin-dynamic-block").build(runtime, evidence)
+        # Only the compiled CLI and SDK are shared. The two suites write to
+        # different project directories and count their own no-write checks.
+        # Keep edits within each project serial and install both sets together.
+        dynamic_runtime = Runtime(runtime_root, runtime.environment.copy())
+        dynamic_blocks = import_module("test-plugin-dynamic-block")
+        static, dynamic = run_checks([
+            lambda: build_static(runtime, evidence, expected_asset["dependencies"]),
+            lambda: dynamic_blocks.build(dynamic_runtime, evidence),
+        ])
+        first = static["project"]
+        plugin = static["plugin"]
+        dependencies = static["dependencies"]
+        version = static["version"]
 
         wordpress = subprocess.run(
             [
@@ -568,10 +606,10 @@ def run(shared_runtime: Path) -> dict[str, object]:
                 "typed-news",
                 "typed-news/note",
                 version,
-                str(edge_plugin),
+                str(static["edgePlugin"]),
                 "typed-edge",
                 "typed-edge/my--note-",
-                edge_version,
+                static["edgeVersion"],
                 "--dynamic",
                 str(dynamic["plugin"]),
                 str(dynamic["slug"]),
@@ -649,17 +687,10 @@ def run(shared_runtime: Path) -> dict[str, object]:
         combined_package_files = assert_package_holds(first, "typed-news", combined_files)
         return {
             "schema": "wordpress-hx.plugin-blocks-summary.v1",
-            "freshTreeReplay": "byte-identical",
-            "buildReplay": "no-op-byte-identical",
-            "negativeCases": len(NEGATIVE_CASES) + 1,
-            "environment": environment,
-            "splitChunk": split_code,
-            "translatedSave": translated_save,
-            "refusedHandles": sorted(refused_handles),
-            "edgeName": "typed-edge/my--note-",
+            **static["summary"],
             "hooksRoutesBlocksAndSettings": "one-adapter",
             "combinedPackageFiles": combined_package_files,
-            "noWriteAssertions": runtime.no_write,
+            "noWriteAssertions": runtime.no_write + dynamic_runtime.no_write,
             "editorDependencies": dependencies,
             "dynamicBlock": dynamic["summary"],
             "wordpress": wordpress_summary,
