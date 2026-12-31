@@ -10,6 +10,7 @@ import os
 import queue
 import shutil
 import signal
+import socket
 import stat
 import subprocess
 import sys
@@ -424,6 +425,7 @@ server.listen(port, '127.0.0.1', () => {
 def install_service_fixture(project: Path) -> None:
     (project / "src/dev-service.mjs").write_text(
         """import {spawn} from 'node:child_process';
+import {errorMonitor} from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 
@@ -494,6 +496,12 @@ if (serviceId === 'process-tree' || serviceId === 'process-tree-rapid') {
   server = http.createServer((request, response) => {
     response.statusCode = request.url === '/health' ? 204 : 200;
     response.end();
+  });
+  // Observe the native failure without consuming the error or changing the exit.
+  server.once(errorMonitor, error => {
+    if (error.syscall === 'listen') {
+      record(error.code === 'EADDRINUSE' ? 'EADDRINUSE' : 'listen-error');
+    }
   });
   server.listen(port, '127.0.0.1', () => {
     record('started');
@@ -674,6 +682,7 @@ class DevSession:
         after: int = 0,
         predicate: Callable[[dict[str, object]], bool] | None = None,
         timeout: float = 20.0,
+        failure_detail: Callable[[], str] | None = None,
     ) -> tuple[int, dict[str, object]]:
         deadline = time.monotonic() + timeout
         while True:
@@ -683,17 +692,20 @@ class DevSession:
                     predicate is None or predicate(candidate)
                 ):
                     return index, candidate
-            if self.process.poll() is not None:
-                raise AssertionError(
-                    f"development process exited {self.process.returncode} before {event}\n"
-                    f"stdout:{''.join(self.stdout_lines)}\nstderr:{''.join(self.stderr_lines)}"
-                )
+            status = self.process.poll()
             remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise AssertionError(
-                    f"timed out waiting for {event}\n"
-                    f"stdout:{''.join(self.stdout_lines)}\nstderr:{''.join(self.stderr_lines)}"
+            if status is not None or remaining <= 0:
+                reason = (
+                    f"development process exited {status} before {event}"
+                    if status is not None
+                    else f"timed out waiting for {event}"
                 )
+                detail = (
+                    failure_detail()
+                    if failure_detail is not None
+                    else f"stdout:{''.join(self.stdout_lines)}\nstderr:{''.join(self.stderr_lines)}"
+                )
+                raise AssertionError(f"{reason}\n{detail}")
             try:
                 self.updates.get(timeout=min(remaining, 0.25))
             except queue.Empty:
@@ -1255,6 +1267,72 @@ def validate_wordpress_compose(path: Path) -> None:
     assert not result.stdout
 
 
+def healthy_start_detail(
+    project: Path, events: list[dict[str, object]], service_id: str
+) -> str:
+    """Report only known fixture outcomes. An early stop alone cannot establish a port conflict."""
+    listen = "unobserved"
+    try:
+        for row in service_trace(project):
+            if isinstance(row, dict) and row.get("serviceId") == service_id:
+                if row.get("event") in ("started", "EADDRINUSE", "listen-error"):
+                    listen = row["event"]
+    except (OSError, ValueError):
+        listen = "unreadable"
+    diagnostic = None
+    for event in events:
+        if event["event"] == "diagnostic":
+            code = event["payload"].get("diagnostic", {}).get("code")
+            if code in ("WPHX2321", "WPHX2323"):
+                diagnostic = code
+                break
+    # Diagnostics are run-wide. Only the fixture trace ties a listen result to this service.
+    return canonical(
+        {
+            "waitingFor": service_id,
+            "starting": service_id in service_ids(events, "service-starting"),
+            "stopped": service_id in service_ids(events, "service-stopped"),
+            "listen": listen,
+            "runDiagnostic": diagnostic,
+        }
+    ).decode()
+
+
+def check_service_start_evidence(parent: Path) -> None:
+    """Exercise the Node listen failure without racing the CLI's free-port selection."""
+    project = parent / "listen-conflict"
+    (project / "src").mkdir(parents=True)
+    trace = project / ".wphx/runtime/service-trace.jsonl"
+    trace.parent.mkdir(parents=True)
+    install_service_fixture(project)
+    with socket.socket() as holder:
+        holder.bind(("127.0.0.1", 0))
+        holder.listen()
+        result = subprocess.run(
+            ["node", "src/dev-service.mjs", "api", str(holder.getsockname()[1]), str(trace)],
+            cwd=project,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+            check=False,
+        )
+    assert result.returncode != 0
+    # Only api tried to bind. The same CLI stop for another service is insufficient evidence.
+    for service_id, expected in (("api", "EADDRINUSE"), ("frontend", "unobserved")):
+        events = [
+            {"event": "service-starting", "payload": {"serviceId": service_id}},
+            {"event": "service-stopped", "payload": {"serviceId": service_id}},
+            {"event": "diagnostic", "payload": {"diagnostic": {"code": "WPHX2321", "message": "private"}}},
+        ]
+        assert json.loads(healthy_start_detail(project, events, service_id)) == {
+            "waitingFor": service_id,
+            "starting": True,
+            "stopped": True,
+            "listen": expected,
+            "runDiagnostic": "WPHX2321",
+        }
+
+
 def run_healthy_service_case(runtime: Path, parent: Path) -> dict[str, object]:
     evidence, project, tools = prepare_service_case(parent, "services-healthy")
     session = DevSession(
@@ -1264,11 +1342,13 @@ def run_healthy_service_case(runtime: Path, parent: Path) -> dict[str, object]:
         api_index, api = session.wait_for(
             "service-ready",
             predicate=lambda value: value["payload"].get("serviceId") == "api",
+            failure_detail=lambda: healthy_start_detail(project, session.events, "api"),
         )
         _, frontend = session.wait_for(
             "service-ready",
             after=api_index + 1,
             predicate=lambda value: value["payload"].get("serviceId") == "frontend",
+            failure_detail=lambda: healthy_start_detail(project, session.events, "frontend"),
         )
         session.wait_for("watch-ready")
         assert service_ids(session.events, "service-starting") == ["api", "frontend"]
@@ -2199,6 +2279,7 @@ def run_wordpress_service_case(
 def run_service_cases(
     runtime: Path, parent: Path, browser_tooling: Path
 ) -> dict[str, object]:
+    check_service_start_evidence(parent)
     return {
         "healthy": run_healthy_service_case(runtime, parent),
         "processTree": run_process_tree_service_case(runtime, parent),
