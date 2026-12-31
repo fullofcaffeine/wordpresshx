@@ -823,6 +823,7 @@ Format.hx:9: characters 17-21 : WPX6122: The save view `Main.save` calls `Format
 | converts a value without a check (`cast`) to a class that it is not | Remove the conversion, and use a value of the type. |
 | catches an exception, whose message and moment differ between browsers | Check the value before using it, instead of catching the error. |
 | calls a function held in a value that it did not make, such as a callback prop | Call a named function instead. |
+| calls `Lambda.has(tags, "vegan")` on an `Array<String>` | Use `tags.contains("vegan")` to match an exact string. WordPress checks that the attribute is an array but can preserve non-string items. The JavaScript emitted for `Lambda.has` can convert these items to text during comparison. |
 | loops over an iterator type, such as `Iterator<T>`, a type parameter or a `Map` | Loop over an `Array`. |
 | turns into text, also with `Array.join`, a structure, a type parameter or an object without `toString` | Build the text from its fields. |
 | turns an enum value into text | Write a `switch` that gives the text of each constructor. |
