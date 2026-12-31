@@ -66,36 +66,32 @@ private function fromMath(marker:MetadataEntry, name:String):Bool {
 	Accept numbers derived from literals and the callback's block data. An
 	unchecked conversion or a parameter of a helper loses that proof.
 **/
-function blockNumber(input:TypedExpr, parameter:Null<Int>, values:Map<Int, Array<TypedExpr>>):Bool {
+function blockNumber(input:TypedExpr, values:Map<Int, Array<TypedExpr>>, attribute:(TypedExpr, ClassField) -> Bool):Bool {
 	final known:Map<Int, Bool> = [];
 	function derived(value:TypedExpr):Bool {
 		// Check every link. Assigning a value of unknown type to a Float
 		// can leave no conversion node between the two locals.
 		switch Context.follow(value.t) {
 			case TAbstract(_.get() => {pack: [], name: "Int" | "Float"}, []):
-			case TInst(_, _) | TAnonymous(_):
 			case _:
 				return false;
 		}
 		return switch value.expr {
 			case TConst(TInt(_) | TFloat(_)): true;
 			case TParenthesis(inner): derived(inner);
-			case TField(receiver, FInstance(_, _, _) | FAnon(_)): derived(receiver);
+			case TField(receiver, FInstance(_, _, field)): attribute(receiver, field.get());
 			case TBinop(OpAdd | OpSub | OpMult | OpDiv | OpMod, left, right): derived(left) && derived(right);
 			case TUnop(OpNeg, _, inner): derived(inner);
 			case TLocal(v):
 				if (!known.exists(v.id)) {
 					known.set(v.id, false);
 					final assigned = values.get(v.id);
-					known.set(v.id, assigned != null && assigned.length == 1 && (v.id == parameter || derived(assigned[0])));
+					known.set(v.id, assigned != null && assigned.length == 1 && derived(assigned[0]));
 				}
 				known.get(v.id);
 			case _: false;
 		};
 	}
-	return switch Context.follow(input.t) {
-		case TAbstract(_.get() => {pack: [], name: "Int" | "Float"}, []): derived(input);
-		case _: false;
-	};
+	return derived(input);
 }
 #end

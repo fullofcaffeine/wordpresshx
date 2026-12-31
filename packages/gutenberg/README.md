@@ -726,13 +726,16 @@ That code may:
   including a value it stored once in an `EnumValue` local during inlining.
   An extern enum or an `EnumValue` parameter gives too little information.
   The check still examines the code that picks the constructor.
-- use `Math.isFinite` and `Math.isNaN` on an `Int` or `Float` from the
-  block's attributes, numeric literals or arithmetic on those values. For
-  example, `final rate = card.minutes / card.servings;` lets the save view
-  check `Math.isNaN(rate)` for zero divided by zero and `Math.isFinite(rate)`
-  before displaying a rate. Keep each local assigned once. An unchecked
-  conversion or a helper parameter hides where the value came from, so
-  test the number in the callback before passing it to a helper.
+- use `Math.isFinite` and `Math.isNaN` on numeric literals, registered
+  `Int` or `Float` attributes and arithmetic on those values. Read the
+  field directly, as in `props.attributes.minutes` in a save view or
+  `old.minutes` in a migration. For example, after
+  `final rate = props.attributes.minutes / props.attributes.servings;`,
+  `Math.isNaN(rate)` detects zero divided by zero and
+  `Math.isFinite(rate)` tells you whether you can display the rate.
+  You can store the number in a local assigned once. An alias of the
+  attributes object, an unchecked conversion or a helper parameter
+  prevents the check from verifying which number WordPress supplies.
 - call the project's Haxe functions that keep to the same rules;
 - call these functions of Haxe 4.3.7: the methods of `String`; the methods of
   `Array`, where the ones that change the array (`push`, `pop`, `shift`,

@@ -29,7 +29,7 @@ final class RecipeViews {
 		final tags = new TagList(card.tags);
 		final ordered = tags.ordered();
 		final total:Minutes = PREP + (card.minutes : Minutes);
-		final perServing = card.minutes / card.servings;
+		final perServing = props.attributes.minutes / props.attributes.servings;
 		// Negating the ratio leaves NaN unchanged and must count as a read of the local.
 		final portions = if (Math.isNaN(-perServing)) {
 			"no estimate";

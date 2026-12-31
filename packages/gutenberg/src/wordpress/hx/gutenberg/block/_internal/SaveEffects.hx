@@ -7,6 +7,7 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import wordpress.hx.gutenberg.block._internal.BlockInputs.fail;
+import wordpress.hx.gutenberg.block._internal.BlockModel.BlockAttribute;
 import wordpress.hx.gutenberg.block._internal.InlineNumberTest;
 
 /** The code of a save view that the check reads after typing. */
@@ -34,6 +35,7 @@ private enum Role {
 private typedef SaveRoot = {
 	final label:String;
 	final role:Role;
+	final attributes:Array<BlockAttribute>;
 	final code:SaveCode;
 }
 
@@ -326,21 +328,21 @@ class SaveEffects {
 		once, when the block is registered, and may return a function that keeps
 		state between saves.
 	**/
-	public static function record(view:TypedExpr, position:Position, block:String, deprecation:Null<String>):Expr {
-		return add(view, position, Save, block, deprecation == null ? "" : ' of deprecation ${deprecation}');
+	public static function record(view:TypedExpr, position:Position, block:String, deprecation:Null<String>, attributes:Array<BlockAttribute>):Expr {
+		return add(view, position, Save, block, deprecation == null ? "" : ' of deprecation ${deprecation}', attributes);
 	}
 
 	/** Records the `migrate` of deprecation `version`, as `record` does a save view. */
-	public static function recordMigration(view:TypedExpr, position:Position, block:String, version:String):Expr {
-		return add(view, position, Migrate, block, ' of deprecation ${version}');
+	public static function recordMigration(view:TypedExpr, position:Position, block:String, version:String, attributes:Array<BlockAttribute>):Expr {
+		return add(view, position, Migrate, block, ' of deprecation ${version}', attributes);
 	}
 
 	/** Records the `isEligible` of deprecation `version`, as `record` does a save view. */
 	public static function recordEligibility(view:TypedExpr, position:Position, block:String, version:String):Expr {
-		return add(view, position, Eligible, block, ' of deprecation ${version}');
+		return add(view, position, Eligible, block, ' of deprecation ${version}', []);
 	}
 
-	static function add(view:TypedExpr, position:Position, role:Role, block:String, of:String):Expr {
+	static function add(view:TypedExpr, position:Position, role:Role, block:String, of:String, attributes:Array<BlockAttribute>):Expr {
 		// The builder checked the visible signature. A conversion could hide
 		// a different parameter type on the function WordPress actually calls.
 		final typed = unwrap(view, false);
@@ -368,14 +370,24 @@ class SaveEffects {
 							'The ${noun} `${name}`${of} is a `dynamic` function, which other code can replace. Fix: Remove `dynamic` from the function.',
 							expression.pos);
 					case FMethod(_):
-						roots.push({label: 'The ${noun} `${name}`${of}', role: role, code: StaticFunction(owner, field)});
+						roots.push({
+							label: 'The ${noun} `${name}`${of}',
+							role: role,
+							attributes: attributes,
+							code: StaticFunction(owner, field)
+						});
 					case FVar(_, _):
 						fail(code(role),
 							'The ${noun}${of} of `${block}` is the static field `${name}`, whose function may keep state between ${calls(role)}. Fix: Pass a static function by name, as `${example}`.',
 							expression.pos);
 				}
 			case TFunction(_):
-				roots.push({label: 'The ${noun}${of} of `${block}`', role: role, code: Literal(typed)});
+				roots.push({
+					label: 'The ${noun}${of} of `${block}`',
+					role: role,
+					attributes: attributes,
+					code: Literal(typed)
+				});
 			case _:
 				fail(code(role),
 					'The ${noun}${of} of `${block}` is not a static function or a function written in place, so the compiler cannot see the code that runs. Fix: Pass a static function by name, as `${example}`.',
@@ -573,7 +585,7 @@ class SaveEffects {
 			case UnprovedNumber:
 				{
 					what: "tests a number whose conversion could run user code",
-					fix: "Use a numeric block attribute or arithmetic on numeric attributes and literals."
+					fix: "Read a numeric attribute directly from the callback input, or use arithmetic on those numbers and literals."
 				};
 			case OpaqueEither:
 				{
@@ -605,6 +617,33 @@ class SaveEffects {
 					fix: "Check the value before using it, instead of catching the error."
 				};
 		};
+	}
+
+	/**
+		The builder checked the callback parameter against the current or
+		deprecated schema. Only trust a direct field of that input. An alias
+		of the container can change its type arguments, and a private field
+		of the class is absent from the object WordPress supplies.
+	**/
+	static function numericAttribute(receiver:TypedExpr, field:ClassField, scope:Scope):Bool {
+		if (current == null || scope.blockInput == null || !field.isPublic) {
+			return false;
+		}
+		final input = switch [current.role, receiver.expr] {
+			case [Save, TField({expr: TLocal(v)}, FInstance(owner, _, prop))]
+				if (owner.get().module == "wordpress.hx.gutenberg.block.SaveProps" && prop.get().name == "attributes"): v;
+			case [Migrate, TLocal(v)]: v;
+			case _: return false;
+		};
+		if (input.id != scope.blockInput || scope.values.get(input.id).length != 1) {
+			return false;
+		}
+		for (attribute in current.attributes) {
+			if (attribute.name == field.name) {
+				return attribute.typeName == "integer" || attribute.typeName == "number";
+			}
+		}
+		return false;
 	}
 
 	static function walk(expression:TypedExpr, scope:Scope):Void {
@@ -659,7 +698,7 @@ class SaveEffects {
 					walk(body, scope);
 				} else {
 					walk(input, scope);
-					if (!blockNumber(input, scope.blockInput, scope.values)) {
+					if (!blockNumber(input, scope.values, (receiver, field) -> numericAttribute(receiver, field, scope))) {
 						report(UnprovedNumber, scope, input.pos);
 					}
 				}
