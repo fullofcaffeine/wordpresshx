@@ -26,15 +26,18 @@ final class Main {
 
 	static function view(props:SaveProps<CalloutAttributes>, label:String):BrowserNode {
 		final shape:Shape = new Square();
-		final words = [];
-		final mark = (target:Array<String>) -> target.push(label);
-		mark(words);
-		addWords(words, props.attributes.message);
-		mark(words);
+		final markedWords = () -> {
+			final words = [];
+			final mark = (target:Array<String>) -> target.push(label);
+			mark(words);
+			addWords(words, props.attributes.message);
+			mark(words);
+			return words.join(",");
+		};
 		final first:Words = props.attributes.label.split(" ");
 		first[0] = "label";
 		final next = CHAIN.next;
-		return <p className={shape.name() + " " + first[0] + " " + (next == null ? "" : next.label)}>{words.join(",")}</p>;
+		return <p className={shape.name() + " " + first[0] + " " + (next == null ? "" : next.label)}>{markedWords()}</p>;
 	}
 
 	public static function main():Void {

@@ -710,10 +710,11 @@ That code may:
   You can also give it a local name with
   `final append = (out:Array<String>) -> out.push(tag);` and call
   `append(tags)`. Every use of `append` must be a direct call in that
-  function. Each array must come from the current call, such as a copy of
-  an attribute. Passing an attribute itself or a `static var` array,
-  assigning one of them to `out`, or passing `append` to another function
-  prevents the write;
+  function, even when that function is itself a literal. Each array must
+  come from the current call, such as a copy of an attribute. Passing an
+  attribute itself, assigning it to `out`, or passing `append` to another
+  function prevents the write. A local `static var` keeps its value between
+  calls, so reading or writing it is also refused;
 - read a constructor index when the compiler can identify the Haxe enum,
   including a value it stored once in an `EnumValue` local during inlining.
   An extern enum or an `EnumValue` parameter gives too little information.

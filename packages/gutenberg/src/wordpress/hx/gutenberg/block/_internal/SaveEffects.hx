@@ -581,7 +581,10 @@ class SaveEffects {
 			case TIdent(name):
 				report(name == "`trace" ? Trace : JavaScript, scope, expression.pos);
 			case TLocal(v):
-				if (!scope.declared.exists(v.id)) {
+				// A static local is stored on the class and can retain a previous save's array.
+				if (v.isStatic) {
+					report(ReadsMutableStatic(v.name), scope, expression.pos);
+				} else if (!scope.declared.exists(v.id)) {
 					report(ReadsOuterVariable(StringTools.replace(v.name, "`", "")), scope, expression.pos);
 				}
 			case TBinop(OpAssign, target, value):
@@ -643,7 +646,9 @@ class SaveEffects {
 	static function write(target:TypedExpr, scope:Scope, position:Position):Void {
 		switch target.expr {
 			case TLocal(v):
-				if (!scope.declared.exists(v.id)) {
+				if (v.isStatic) {
+					report(WritesStatic(v.name), scope, position);
+				} else if (!scope.declared.exists(v.id)) {
 					report(WritesOuterVariable(StringTools.replace(v.name, "`", "")), scope, position);
 				}
 			case TField(_, FStatic(owner, field)):
@@ -1247,12 +1252,7 @@ class SaveEffects {
 					TypedExprTools.iter(expression, child -> visit(child, nested));
 			}
 		}
-		switch body.expr {
-			case TFunction(code):
-				visit(code.expr, false);
-			case _:
-				visit(body, false);
-		}
+		visit(body, false);
 		return directOnly ? inputs : [];
 	}
 
@@ -1267,14 +1267,15 @@ class SaveEffects {
 				values.get(v.id).push(value);
 			}
 		}
-		function collect(expression:TypedExpr):Void {
+		// Keep each literal's body as the search boundary for helpers declared inside it.
+		function collect(expression:TypedExpr, enclosing:TypedExpr):Void {
 			switch expression.expr {
 				case TVar(v, value):
 					declared.set(v.id, true);
 					assign(v, value);
 					final literal = value == null || v.isStatic ? null : arrayFunction(value);
 					if (literal != null) {
-						final inputs = localArrayInputs(body, v);
+						final inputs = localArrayInputs(enclosing, v);
 						if (inputs.length > 0) {
 							final parameter = literal.args[0].v;
 							declared.set(parameter.id, true);
@@ -1282,7 +1283,7 @@ class SaveEffects {
 								assign(parameter, input);
 							}
 							// The ordinary traversal still collects each argument at its call.
-							collect(literal.expr);
+							collect(literal.expr, literal.expr);
 							return;
 						}
 					}
@@ -1294,8 +1295,8 @@ class SaveEffects {
 						final parameter = literal.args[0].v;
 						declared.set(parameter.id, true);
 						assign(parameter, input);
-						collect(input);
-						collect(literal.expr);
+						collect(input, enclosing);
+						collect(literal.expr, literal.expr);
 						return;
 					}
 				case TFunction(code):
@@ -1304,6 +1305,8 @@ class SaveEffects {
 						// Other literals can run with arguments we did not see.
 						assign(argument.v, expression);
 					}
+					collect(code.expr, code.expr);
+					return;
 				case TFor(v, _, _):
 					declared.set(v.id, true);
 					assign(v, expression);
@@ -1318,7 +1321,7 @@ class SaveEffects {
 					assign(v, expression);
 				case _:
 			}
-			TypedExprTools.iter(expression, collect);
+			TypedExprTools.iter(expression, child -> collect(child, enclosing));
 		}
 		switch body.expr {
 			case TFunction(code):
@@ -1328,9 +1331,9 @@ class SaveEffects {
 					final made = index < freshParameters.length && freshParameters[index];
 					assign(argument.v, made ? {expr: TArrayDecl([]), pos: body.pos, t: argument.v.t} : body);
 				}
-				collect(code.expr);
+				collect(code.expr, code.expr);
 			case _:
-				collect(body);
+				collect(body, body);
 		}
 		final fresh:Map<Int, Bool> = [];
 		for (id => assigned in values) {
