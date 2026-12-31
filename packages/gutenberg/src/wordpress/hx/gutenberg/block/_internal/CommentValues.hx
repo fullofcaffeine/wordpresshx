@@ -124,7 +124,10 @@ class CommentValues {
 		return index < 0 ? null : values[index];
 	}
 
-	/** Every item of the array `value`, checked by `item`; `fallback` when it is not an array or an item is of another type. */
+	/**
+		Check every item. Even on missing or invalid input the caller may change
+		the result, so never return the caller's fallback array itself.
+	**/
 	static inline function items<T>(value:Unknown, item:Unknown->Null<T>, fallback:Array<T>):Array<T> {
 		final array = UnknownNarrow.array(value);
 		final result:Array<T> = [];
@@ -139,6 +142,6 @@ class CommentValues {
 				}
 			}
 		}
-		return all ? result : fallback;
+		return all ? result : fallback.copy();
 	}
 }
