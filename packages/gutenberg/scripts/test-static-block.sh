@@ -334,6 +334,8 @@ expect_compile_failure save_effect_interface "test-negative-static-block/save_ef
 # For a string array the diagnostic belongs on the authored call and gives a concrete replacement.
 expect_compile_failure save_effect_lambda_has 'test-negative-static-block/save_effect_lambda_has/Main.hx:15: characters 17-59 : WPX6122: The save view `Main.save` calls `Lambda.has`, whose iterator the compiler cannot verify. WordPress runs a save view again to check each stored block, so it may only read its props and build markup. Fix: Use `values.contains(text)` for an exact match in an `Array<String>`.'
 expect_compile_failure migrate_effect_lambda_has 'test-negative-static-block/migrate_effect_lambda_has/Main.hx:18: characters 17-46 : WPX6123: The migration `Main.migrate` of deprecation 0.9.0 calls `Lambda.has`, whose iterator the compiler cannot verify. WordPress runs it each time it loads a block stored in that form, so its result may depend only on the old attributes. Fix: Use `values.contains(text)` for an exact match in an `Array<String>`.'
+# Switching to Array.contains would still leave the search value nondeterministic.
+expect_compile_failure save_effect_lambda_has_argument 'test-negative-static-block/save_effect_lambda_has_argument/Main.hx:15: characters 51-64 : WPX6122: The save view `Main.save` calls `Math.random`.'
 expect_compile_failure save_effect_map_callback 'test-negative-static-block/save_effect_map_callback/Main.hx:15: characters 59-72 : WPX6122: The save view `Main.save` calls `Math.random`.'
 expect_compile_failure migrate_effect_map_write 'test-negative-static-block/migrate_effect_map_write/Main.hx:19: characters 4-21 : WPX6123: The migration `Main.migrate` of deprecation 0.9.0 writes an element of an array that it did not make.'
 expect_compile_failure save_effect_map_reassigned 'test-negative-static-block/save_effect_map_reassigned/Main.hx:19: characters 18-62 : WPX6122: The save view `Main.save` uses the function `iterator` of a value that it did not make, so the compiler cannot tell which code runs.'
@@ -504,7 +506,7 @@ for fixture in migrate_effect_record_shallow migrate_effect_numeric_argument sav
   save_effect_int_private save_effect_int_token save_effect_int_shadow migrate_effect_int_argument \
   save_effect_map_callback migrate_effect_map_write save_effect_map_reassigned \
   save_effect_membership_alias save_effect_membership_shadow migrate_effect_membership_argument \
-  save_effect_lambda_has migrate_effect_lambda_has; do
+  save_effect_lambda_has migrate_effect_lambda_has save_effect_lambda_has_argument; do
   if [[ -e "${negative_root}/${fixture}.json" ]]; then
     echo "rejected fixture still emitted a block plan: ${fixture}" >&2
     exit 1
