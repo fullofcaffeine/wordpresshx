@@ -420,8 +420,8 @@ const [[, [, , [thirdId]]]] = await ids();
 // The editor gives a nested shelf the current title of its card, including a change made after insertion.
 const nestedShelfId = await page.evaluate(
   ({ root, name }) => {
-    const paragraph = window.wp.blocks.createBlock("core/paragraph");
-    const child = window.wp.blocks.createBlock(name, {}, [paragraph]);
+    const paragraphs = ["Shelf text", "More text"].map((content) => window.wp.blocks.createBlock("core/paragraph", { content }));
+    const child = window.wp.blocks.createBlock(name, {}, paragraphs);
     window.wp.data.dispatch("core/block-editor").insertBlock(child, 0, root);
     return child.clientId;
   },
@@ -431,6 +431,12 @@ const nestedShelf = canvas.locator(`[data-block="${nestedShelfId}"]`);
 await nestedShelf.getByText("Untitled card", { exact: true }).waitFor();
 await canvas.locator(`[data-block="${thirdId}"] textarea[aria-label="Card title"]`).fill("Third card");
 await nestedShelf.getByText("Third card", { exact: true }).waitFor();
+// Even while the new title is visible, the shelf stores only its paragraphs, just like the standalone shelf.
+const nestedShelfContent = await page.evaluate((id) => {
+  const child = window.wp.data.select("core/block-editor").getBlock(id);
+  return window.wp.blocks.serialize([child]);
+}, nestedShelfId);
+assert.equal(nestedShelfContent, shelfContent);
 await remove(nestedShelfId);
 
 await page.evaluate((root) => {
@@ -657,6 +663,7 @@ fs.writeFileSync(
     pairContent: pairPost.content,
     locked,
     shelfRules,
+    nestedShelfContent,
     storedNote: { kept: true, refusedForNewInserts: !noteInsertable },
     storedPairContent: storedPair.content,
     migratedContent: migrated.content,
