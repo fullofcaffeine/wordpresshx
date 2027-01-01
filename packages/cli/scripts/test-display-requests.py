@@ -184,7 +184,7 @@ DYNAMIC_BLOCK = """Blocks.dynamicBlock(Banner, {
 STATIC_BLOCK = """Blocks.staticBlock(Note, {
 				title: "Note",
 				category: Text,
-				edit: NoteViews.edit,
+				edit: BannerEditor.editNote,
 				save: NoteViews.save
 			})"""
 SIDEBAR = 'Editor.sidebar(Panel.render, {title: "Shop panel", postTypes: [Post, Product, Coupon]})'
@@ -1074,8 +1074,8 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
     requests.hover(
         editor,
         "editor compile: hover on the static block's edit view while the dynamic block before it has no options",
-        at("edit: NoteViews.edit", ".edit", 3, unwritten),
-        ("edit", "(props:wordpress.hx.gutenberg.block.EditProps<shop.editor.Note>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
+        at("edit: BannerEditor.editNote,", ".editNote", 3, unwritten),
+        ("editNote", "(props:wordpress.hx.gutenberg.block.EditProps<shop.editor.Note>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
         unwritten,
     )
     # A deprecation without options yet leaves the rest of its block typed through the Gutenberg builder.
@@ -1083,8 +1083,8 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
     requests.hover(
         editor,
         "editor compile: hover on a static block's edit view while its deprecation has no options",
-        at("edit: NoteViews.edit", ".edit", 3, unwritten_deprecation),
-        ("edit", "(props:wordpress.hx.gutenberg.block.EditProps<shop.editor.Note>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
+        at("edit: BannerEditor.editNote,", ".editNote", 3, unwritten_deprecation),
+        ("editNote", "(props:wordpress.hx.gutenberg.block.EditProps<shop.editor.Note>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
         unwritten_deprecation,
     )
     empty_store = SHOP_SOURCE.replace("Editor.store(Counter.store)", "Editor.store()")
@@ -1100,7 +1100,7 @@ def check_blocks(requests: Requests, scratch: Path) -> None:
     requests.hover(
         editor,
         "editor compile: hover on a block's edit view",
-        at("edit: BannerEditor.edit", ".edit", 3, SHOP_SOURCE),
+        at("edit: BannerEditor.edit,", ".edit", 3, SHOP_SOURCE),
         ("edit", "(props:wordpress.hx.gutenberg.block.EditProps<shop.Banner>) -> wordpress.hx.gutenberg.browser.BrowserNode"),
     )
     requests.hover(
