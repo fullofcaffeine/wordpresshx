@@ -51,7 +51,7 @@ The steps, in order:
   the same second; 5. a block's title in the entry point; 6. a default of an
   attributes class, a module outside the editor package; 7. a type error in a
   block view, then 8. its fix; 9. values that can be null in that view (in a
-  text, a list and a text field), 10. the same source again, 11. an edit of
+  text, a list, a component prop and a text field), 10. the same source again, 11. an edit of
   another module while they are there, and 12. their fix;
 - examples/editor-sidebar (one sidebar): 1. the first request; 2. the
   sidebar's title in the editor entry; 3. a text in the sidebar view, within
@@ -152,16 +152,18 @@ SIDEBAR_SITE = "src/todo/readiness/Site.hx"
 LAB_SITE = "src/todo/lab/Site.hx"
 
 VIEW_START = "final id = props.attributes.recipe;"
-# Haxe's own check finds the last one; for the other two it reads a copy of the function (NullCopies).
+# Haxe finds the last error directly. For the others it checks a copy of the function (NullCopies).
 NULLS = """
 \t\tfinal words = wordpress.hx.gutenberg.react.Hooks.useState((null : Null<Array<String>>));
 \t\tfinal label = "a" + props.className;
 \t\tfinal long = words.value.map(word -> word.length);
+\t\tfinal options:ButtonProps = {className: props.className};
 \t\tfinal name:String = props.className;"""
 NULLS_HANDLED = """
 \t\tfinal words = wordpress.hx.gutenberg.react.Hooks.useState((null : Null<Array<String>>));
 \t\tfinal label = "a" + (props.className ?? "");
-\t\tif (words.value != null) words.value.map(word -> word.length);"""
+\t\tif (words.value != null) words.value.map(word -> word.length);
+\t\tfinal options:ButtonProps = {className: props.className ?? ""};"""
 
 EXAMPLES = [
     Example(
@@ -186,13 +188,13 @@ EXAMPLES = [
                 fails=True,
             ),
             Step("its fix", [Edit(CARD_EDITOR, "value={id}", "value={'$id'}")]),
-            Step("values that can be null in a block view", [Edit(CARD_EDITOR, VIEW_START, VIEW_START + NULLS)], fails=True, errors=3),
-            Step("the same nulls again", fails=True, errors=3),
+            Step("values that can be null in a block view", [Edit(CARD_EDITOR, VIEW_START, VIEW_START + NULLS)], fails=True, errors=4),
+            Step("the same nulls again", fails=True, errors=4),
             Step(
                 "another module while the nulls are there",
                 [Edit(CARD, "public final recipe = 1;", "public final recipe = 2;")],
                 fails=True,
-                errors=3,
+                errors=4,
             ),
             Step("the fix of the nulls", [Edit(CARD_EDITOR, NULLS, NULLS_HANDLED)]),
             Step("the same source without nulls again"),

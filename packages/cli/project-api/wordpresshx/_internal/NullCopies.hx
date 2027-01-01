@@ -19,6 +19,9 @@ using haxe.macro.TypedExprTools;
 	  sides can be null, and otherwise the word `null` ends up in the text, for
 	  every visitor. In the copy the value is passed to
 	  `addToText(value:String)`, which takes no null.
+	- In editor code, a supplied optional field of a WordPress component.
+	  Haxe makes the field nullable to allow omission. In the copy the
+	  value gets the same type check as a named prop in HXX.
 	- Code of a library that Haxe inlined into the function (`shown`). On
 	  JavaScript that is `items.map(...)`, and with it `<for {item in items}>`,
 	  and `value` and `set` of a React state. The check misses a null list
@@ -46,6 +49,7 @@ final class NullCopies {
 	**/
 	public static function check(modules:Map<String, Bool>):Void {
 		var copies = 0;
+		final editor = Context.defined("wordpress_hx_browser_hxx");
 		// The copies are not the project's code, so they have a place in this file: the checks that `WordPress` makes of the
 		// project's classes, such as which may name a class of the markup package, have read the original.
 		final here = (macro null).pos;
@@ -54,7 +58,7 @@ final class NullCopies {
 			for (type in types) {
 				switch type {
 					case TClassDecl(_.get() => owner) if (modules.exists(sourceModule(owner))):
-						final fields = copiedFields(owner);
+						final fields = copiedFields(owner, editor);
 						if (fields.length > 0) {
 							Context.defineType({
 								pack: ["wordpresshx", "_internal"],
@@ -87,16 +91,17 @@ final class NullCopies {
 		});
 	}
 
-	/** A copy of each function, constructor, `__init__` and initial value of `owner` that joins a text and a value that may be null, or has inlined code to show. */
-	static function copiedFields(owner:ClassType):Array<Field> {
+	/** Only functions and initializers that need a text, component prop or inlining check. */
+	static function copiedFields(owner:ClassType, editor:Bool):Array<Field> {
 		final copied:Array<Field> = [];
-		function add(body:Null<TypedExpr>, access:Array<Access>, meta:Metadata, position:Position, ?original:MetaAccess):Void {
+		function add(body:Null<TypedExpr>, access:Array<Access>, meta:Metadata, position:Position, ?original:MetaAccess, ?initial:Type):Void {
 			try {
 				if (body == null) {
 					return;
 				}
 				final plain = original == null ? null : shown(body);
-				if (plain == null && !joinsNullable(body)) {
+				final props = editor ? EditorComponentProps.checked(plain ?? body, initial) : null;
+				if (plain == null && props == null && !joinsNullable(body)) {
 					return;
 				}
 				copied.push({
@@ -104,7 +109,7 @@ final class NullCopies {
 					pos: position,
 					access: access,
 					meta: meta,
-					kind: FFun({args: [], expr: Context.storeTypedExpr(withArguments(plain ?? body))})
+					kind: FFun({args: [], expr: Context.storeTypedExpr(withArguments(props ?? plain ?? body))})
 				});
 				if (plain != null) {
 					original.remove(":nullSafety");
@@ -118,12 +123,12 @@ final class NullCopies {
 			}
 		}
 		for (field in owner.statics.get()) {
-			add(field.expr(), [AStatic], nullSafety(field.meta), field.pos, replaceable(field));
+			add(field.expr(), [AStatic], nullSafety(field.meta), field.pos, replaceable(field), field.type);
 		}
 		add(owner.init, [AStatic], [], owner.pos);
 		// Not static: these use `this`, which Haxe refuses in a static function.
 		for (field in owner.fields.get()) {
-			add(field.expr(), [], nullSafety(field.meta), field.pos, replaceable(field));
+			add(field.expr(), [], nullSafety(field.meta), field.pos, replaceable(field), field.type);
 		}
 		if (owner.constructor != null) {
 			final constructor = owner.constructor.get();
@@ -368,7 +373,7 @@ final class NullCopies {
 		that have nothing to check. Haxe decides about the rest, so an answer
 		that is true too often does no harm.
 	**/
-	static function mayBeNull(value:TypedExpr):Bool {
+	public static function mayBeNull(value:TypedExpr):Bool {
 		return isNullable(value.t) || switch value.expr {
 			case TConst(TNull): true;
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): mayBeNull(inner);
@@ -380,7 +385,8 @@ final class NullCopies {
 			case _: false;
 		}}
 
-	static function isNullable(type:Type):Bool {
+	/** Whether Haxe treats this type, including an abstract such as ReactNode, as nullable. */
+	public static function isNullable(type:Type):Bool {
 		return switch type {
 			case TAbstract(_.get() => {pack: [], name: "Null"}, _): true;
 			// As in Haxe's check, an abstract over a nullable type is nullable.

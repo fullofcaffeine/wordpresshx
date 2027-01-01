@@ -394,6 +394,35 @@ final class Fine {
 	}
 }
 """
+# Values passed to ordinary Haxe code before the editor spreads them on a WordPress component.
+MAPPED_BUTTON_PROPS = """package recipe.cards.editor;
+
+final class ButtonView {
+	static function show(props:ButtonProps, ?extra:Bool):BrowserNode {
+		return <Button {...props}/>;
+	}
+
+	public static function edit(maybe:Null<Bool>):BrowserNode {
+		final local:ButtonProps = {disabled: maybe};
+		final first = show({disabled: maybe});
+		return <div>{first}<Button {...local}/></div>;
+	}
+
+	static function valid(maybe:Null<Bool>):BrowserNode {
+		final note:NoticeProps = {children: "Saved", spokenMessage: null};
+		final optional:{final ?disabled:Bool;} = {disabled: maybe};
+		if (maybe == null) return show({});
+		final local:ButtonProps = {disabled: maybe, ref: null};
+		return <div>{show(local)}{show({disabled: maybe})}{show({disabled: false})}{show({disabled: true})}</div>;
+	}
+
+	@:nullSafety(Off)
+	static function unchecked(maybe:Null<Bool>):BrowserNode {
+		return show({disabled: maybe});
+	}
+}
+"""
+
 # The same mistakes in the editor package, which the editor compile (Genes) types: a value in a function, a component that
 # returns nothing, props, texts and a test that comes too late.
 EDITOR_NULLS = """package recipe.cards.editor;
@@ -1396,6 +1425,21 @@ class Checks:
             "This value can be null, and a type check `(value : Type)` takes no null; neither does a required prop, or a prop of an HTML "
             "element or a WordPress component. Say what to use then, such as `value ?? other` or `className={value ?? \"\"}`, or test it "
             "first, such as `if (value == null) return ...;` or `<if {value != null}>...</if>`."
+        )
+        button = "src/recipe/cards/editor/ButtonView.hx"
+        self.case(
+            "nullable values in a ButtonProps local and a function argument",
+            self.example,
+            button,
+            MAPPED_BUTTON_PROPS,
+            {"path": button, "origin": "project", "line": 9, "column": 40, "endLine": 9, "endColumn": 45},
+            [
+                f"{button}:9:40: wphx WPHX2002 [{STAGE}]: Null safety: Cannot cast nullable value to not nullable type.",
+                f"{button}:10:33: Null safety: Cannot cast nullable value to not nullable type.",
+                "  fix: " + cast_form,
+            ],
+            expected_remediations=[cast_form],
+            extra_files={views: package_line + "\nimport recipe.cards.editor.ButtonView;\n" + views_source[len(package_line):]},
         )
         helper = "src/recipe/cards/Labels.hx"
         text_error = 'Cannot pass nullable value to not-nullable argument "value" of function "addToText".'
