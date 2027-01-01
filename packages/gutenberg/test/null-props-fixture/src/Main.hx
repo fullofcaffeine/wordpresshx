@@ -37,6 +37,20 @@ class Main {
 		</ul>;
 	}
 
+	/** A guard narrows the inline value. Optional native fields can be absent and Haxe props can accept null. */
+	@:keep
+	@:nullSafety(Loose)
+	public static function spreads(maybe:Null<Bool>, options:ButtonOptions, caption:CaptionProps):BrowserNode {
+		if (maybe == null) {
+			return <span>None</span>;
+		}
+		return <div>
+			<button {...{disabled: maybe}}>Guarded</button>
+			<Button {...options}>Optional</Button>
+			<Main.Caption {...caption}/>
+		</div>;
+	}
+
 	private static function Caption(props:CaptionProps):BrowserNode {
 		return <p>{props.note}{props.maybe}</p>;
 	}
@@ -48,6 +62,10 @@ class Main {
 	private static function LabeledButton(props:LabeledButtonProps):BrowserNode {
 		return <Button disabled={props.disabled == true}>{props.hint}</Button>;
 	}
+}
+
+private typedef ButtonOptions = {
+	@:ts.optional final ?disabled:Bool;
 }
 
 private typedef CaptionProps = {

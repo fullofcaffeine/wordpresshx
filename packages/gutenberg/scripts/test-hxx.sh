@@ -167,6 +167,18 @@ expect_compile_failure "null_ts_optional_prop" \
   "test-negative-hxx/null_ts_optional_prop/Main.hx:8: characters 30-34 : WPX3230: prop note on <Main.Caption> takes String, not null; leave the prop out instead."
 expect_compile_failure "null_switch_prop" \
   "test-negative-hxx/null_switch_prop/Main.hx:11: characters 25-29 : WPX3230: prop disabled on <Button> takes Bool, not null; leave the prop out instead."
+# Even a null-safe view can spread an object with a nullable field. A direct
+# object literal keeps the value in scope for Haxe's own flow-sensitive check.
+expect_compile_failure "null_spread_value" \
+  "test-negative-hxx/null_spread_value/Main.hx:11: characters 29-36 : WPX3230: spread prop checked on <ToggleControl> can be null. Supply a non-null value." \
+  -D wordpress_hx_browser_hxx_catalog=editor-plugin
+expect_compile_failure "null_spread_optional" \
+  "test-negative-hxx/null_spread_optional/Main.hx:10: characters 29-36 : WPX3230: spread prop checked on <ToggleControl> can be null. Supply a non-null value." \
+  -D wordpress_hx_browser_hxx_catalog=editor-plugin
+expect_compile_failure "null_spread_inline" \
+  "test-negative-hxx/null_spread_inline/Main.hx:10: characters 39-44 : Null safety: Cannot cast nullable value to not nullable type." \
+  -D wordpress_hx_browser_hxx_catalog=editor-plugin
+
 # Props whose TypeScript type takes null keep taking it: an optional prop of a
 # Haxe function component whose props type Genes writes, a required Null<T>
 # prop, a ReactNode prop, key and ref.

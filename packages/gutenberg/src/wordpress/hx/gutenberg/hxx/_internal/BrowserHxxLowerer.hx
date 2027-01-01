@@ -299,7 +299,8 @@ class BrowserHxxLowerer {
 	}
 
 	private function closedSpread(expression:Expr, contract:ComponentContract):Array<PropContract> {
-		final actual = Context.follow(Context.typeof(expression));
+		final source = Context.typeof(expression);
+		final actual = Context.follow(source);
 		final fields = switch actual {
 			case TAnonymous(reference):
 				final anonymous = reference.get();
@@ -323,15 +324,46 @@ class BrowserHxxLowerer {
 				Context.error('WPX3220: spread prop ${field.name} on <${contract.displayName}> expected ${TypeTools.toString(expected.type)}, found ${TypeTools.toString(field.type)}.',
 					field.pos);
 			}
+			final optional = field.meta.has(":optional");
+			final tsOptional = field.meta.has(":ts.optional");
+			// Genes writes a Haxe optional field as T | null unless the field or
+			// the provider's TypeScript declaration owns the omission contract.
+			final nullable = optional ? !tsOptional && !hasTsType(source) : isNullType(field.type);
+			if (nullable && !acceptsNull(expected, contract)) {
+				checkSpreadValue(expression, field.name, expected, contract);
+			}
 			output.push({
 				name: field.name,
 				type: field.type,
-				required: !field.meta.has(":optional"),
+				required: !optional,
 				pos: field.pos,
-				tsOptional: field.meta.has(":ts.optional")
+				tsOptional: tsOptional
 			});
 		}
 		return output;
+	}
+
+	/**
+		An object variable retains its declared field types in TSX. For an object
+		written right in the spread, check the value like a named prop instead.
+		Haxe's null safety can then see a guard in the enclosing view. Keep the
+		single spread expression, including its evaluation order and field names.
+	**/
+	private function checkSpreadValue(expression:Expr, name:String, prop:PropContract, contract:ComponentContract):Void {
+		switch expression.expr {
+			case EParenthesis(inner):
+				return checkSpreadValue(inner, name, prop, contract);
+			case EObjectDecl(entries):
+				for (entry in entries) {
+					if (entry.field == name) {
+						rejectNull(entry.expr, name, prop, contract);
+						entry.expr = checked(entry.expr, prop.type, !prop.required);
+						return;
+					}
+				}
+			default:
+		}
+		Context.error('WPX3230: spread prop $name on <${contract.displayName}> can be null. Supply a non-null value.', expression.pos);
 	}
 
 	/**

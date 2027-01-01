@@ -130,11 +130,19 @@ type with `@:ts.type`, such as `ButtonProps`, and for a field marked
 `ref`, and an optional prop of a typed Haxe function component whose props type
 Genes writes as `prop?: T | null` take `null`. (Genes itself rejects `null`
 for an optional `Undefinable<T>` field and a required field named `ref`, but
-only in the code it generates.) The check finds a `null` literal, not a value
-of type `Null<T>`. In a project, `wphx` compiles the editor code with Haxe's
-null safety, which refuses such a value for the same props, except in code
-with `@:nullSafety(Off)`. A compile without it, as here, accepts the value: it
-keeps its `T | null` type in the generated TSX, where TypeScript rejects it.
+only in the code it generates.)
+
+When you spread an object, its declared fields must fit the receiving props.
+For example, spreading `options` with `checked:Null<Bool>` on `ToggleControl`
+fails with `WPX3230`. A Haxe optional field can also carry null unless its
+TypeScript declaration allows omission only. Supply a fallback when building
+the object, for example `final options = {checked: maybe ?? false};`.
+
+For named props and values written directly inside a spread such as
+`{...{checked: maybe}}`, a guard can narrow `maybe`. In a project, `wphx`
+uses Haxe's null safety to check these values. Without null safety, including
+in code with `@:nullSafety(Off)`, a typed nullable expression can still reach
+the generated TSX, where TypeScript can reject it.
 
 The registration-proof fixture in
 [`test/hxx-fixture`](test/hxx-fixture/src/sdk032/fixture/Main.hx) is a complete
