@@ -39,8 +39,8 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 	  or page being edited, also for a block inside a Query Loop, and none
 	  (the context class's defaults) in the widgets editors or when the site
 	  editor edits a template;
-	- the endpoint renders dynamic blocks only, so in a static block's edit
-	  view the preview shows an error;
+	- the endpoint renders dynamic blocks only. The editor compile reports
+	  `WPX6147` if a static block's edit view uses `ServerPreview.of`;
 	- the attributes travel in the request's URL (a GET request), so very
 	  long attribute values can exceed a server's URL length limit.
 **/

@@ -5037,9 +5037,11 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   `wp-server-side-render`, which WordPress 7.0 registers without `wp-editor`,
   so it also loads in the widgets editors. In a Query Loop in the editor the
   preview shows the edited post's context, not the item's. The endpoint
-  renders dynamic blocks only, so a static block's edit view that uses it
-  shows an error; nothing refuses that at compile time yet
-  (`wordpresshx-g5.5`).
+  renders dynamic blocks only. If a static block's edit view uses
+  `ServerPreview.of`, the editor compile reports `WPX6147` at the reference,
+  including one in a helper it can follow. For a static block, show the
+  current attributes in the edit view. If the preview needs a server
+  render function, use `Blocks.dynamicBlock`.
 
 A block without these options gets none of them: no `usesContext`, `style`
 or `viewScript` in its `block.json`, no file, and the one-parameter adapter.

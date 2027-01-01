@@ -98,9 +98,10 @@ class StaticBlockBuilder {
 				if (BlockOptions.METADATA_FIELDS.contains(field) || BlockOptions.REGISTERED_ASSET_FIELDS.contains(field)) field => value
 		];
 		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), currentAttributes, metadataFields, options.pos);
-		final edit = fields.get("edit");
+		final typedEdit = typeEdit(fields.get("edit"), currentOwner);
+		Context.onAfterTyping(_ -> StaticEditPreview.check(typedEdit, name));
+		final edit = Context.storeTypedExpr(typedEdit);
 		final written = fields.get("save");
-		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", currentOwner, "edit", "WPX6112");
 		// Typed once: the effect check reads this code, and the registration runs it.
 		final typedSave = Context.typeExpr(written);
 		validateViewType(typedSave.t, written.pos, "wordpress.hx.gutenberg.block.SaveProps", currentOwner, "save", "WPX6113");
@@ -169,8 +170,7 @@ class StaticBlockBuilder {
 				if (BlockOptions.METADATA_FIELDS.contains(field) || BlockOptions.REGISTERED_ASSET_FIELDS.contains(field)) field => value
 		];
 		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), attributes, metadataFields, options.pos);
-		final edit = fields.get("edit");
-		validateView(edit, "wordpress.hx.gutenberg.block.EditProps", owner, "edit", "WPX6112");
+		final edit = Context.storeTypedExpr(typeEdit(fields.get("edit"), owner));
 		addPlan(name, metadata, attributes, [], [], true, owner, "", options.pos);
 		final nativeEdit = EnumAttributeValues.has(attributes) ? readingView(edit, attributes, true, edit.pos) : edit;
 		return macro @:pos(options.pos) wordpress.hx.gutenberg.block._internal.DynamicBlockRuntime.register($v{name}, $nativeEdit);
@@ -311,8 +311,10 @@ class StaticBlockBuilder {
 		};
 	}
 
-	static function validateView(expression:Expr, propsPath:String, attributesOwner:ClassType, label:String, code:String):Void {
-		validateViewType(Context.typeof(expression), expression.pos, propsPath, attributesOwner, label, code);
+	static function typeEdit(expression:Expr, attributesOwner:ClassType):TypedExpr {
+		final edit = Context.typeExpr(expression);
+		validateViewType(edit.t, expression.pos, "wordpress.hx.gutenberg.block.EditProps", attributesOwner, "edit", "WPX6112");
+		return edit;
 	}
 
 	static function validateViewType(viewType:Type, position:Position, propsPath:String, attributesOwner:ClassType, label:String, code:String):Void {

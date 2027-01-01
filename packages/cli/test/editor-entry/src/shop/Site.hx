@@ -44,7 +44,7 @@ final class Site {
 			Blocks.staticBlock(Note, {
 				title: "Note",
 				category: Text,
-				edit: NoteViews.edit,
+				edit: BannerEditor.editNote,
 				save: NoteViews.save
 			})
 		],
