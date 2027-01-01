@@ -405,13 +405,25 @@ final class ButtonView {
 	public static function edit(maybe:Null<Bool>):BrowserNode {
 		final local:ButtonProps = {disabled: maybe};
 		final first = show({disabled: maybe});
-		return <div>{first}<Button {...local}/></div>;
+		final group = buttons({disabled: maybe}, false, {disabled: maybe}, {disabled: maybe});
+		return <div>{first}{group}<Button {...local}/></div>;
+	}
+
+	static function buttons(first:ButtonProps, ?compact:Bool, ...rest:ButtonProps):BrowserNode {
+		if (rest.length < 2) return show(first);
+		return <div>{show(first)}{show(rest[0])}{show(rest[1])}</div>;
+	}
+
+	static function count(...items:{final ?disabled:Bool;}):Int {
+		return items.length;
 	}
 
 	static function valid(maybe:Null<Bool>):BrowserNode {
 		final note:NoticeProps = {children: "Saved", spokenMessage: null};
 		final optional:{final ?disabled:Bool;} = {disabled: maybe};
-		if (maybe == null) return show({});
+		final total = count(optional, {disabled: maybe});
+		if (maybe == null) return buttons({});
+		final guarded = buttons({}, null, {}, {disabled: maybe});
 		final local:ButtonProps = {disabled: maybe, ref: null};
 		return <div>{show(local)}{show({disabled: maybe})}{show({disabled: false})}{show({disabled: true})}</div>;
 	}
@@ -1428,7 +1440,7 @@ class Checks:
         )
         button = "src/recipe/cards/editor/ButtonView.hx"
         self.case(
-            "nullable values in a ButtonProps local and a function argument",
+            "nullable values in a ButtonProps local, fixed arguments and rest arguments",
             self.example,
             button,
             MAPPED_BUTTON_PROPS,
@@ -1436,6 +1448,9 @@ class Checks:
             [
                 f"{button}:9:40: wphx WPHX2002 [{STAGE}]: Null safety: Cannot cast nullable value to not nullable type.",
                 f"{button}:10:33: Null safety: Cannot cast nullable value to not nullable type.",
+                f"{button}:11:36: Null safety: Cannot cast nullable value to not nullable type.",
+                f"{button}:11:62: Null safety: Cannot cast nullable value to not nullable type.",
+                f"{button}:11:81: Null safety: Cannot cast nullable value to not nullable type.",
                 "  fix: " + cast_form,
             ],
             expected_remediations=[cast_form],

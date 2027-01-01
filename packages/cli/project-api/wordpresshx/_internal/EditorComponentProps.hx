@@ -66,11 +66,28 @@ function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
 		function arguments(signature:Null<Type>, values:Array<TypedExpr>):Array<TypedExpr> {
 			return switch signature == null ? null : Context.follow(signature) {
 				case TFun(args, _):
-					// Haxe may leave trailing optional arguments out of the call.
-					[
+					// Haxe keeps a single Rest<T> parameter in the signature but
+					// gives each supplied value its own slot in the typed call.
+					final last = args.length > 0 && values.length >= args.length ? Context.follow(args[args.length - 1].t) : null;
+					final rest = switch last {
+						case TAbstract(_.get() => {pack: ["haxe"], name: "Rest"}, [element]) if (componentFields(element) != null): element;
+						case _: null;
+					};
+					final fixed = rest == null ? args.length : args.length - 1;
+					final checked = [
 						for (i => value in values)
-							walk(value, i < args.length ? args[i].t : null, returns)
+							walk(value, i < fixed ? args[i].t : rest, returns)
 					];
+					if (rest != null && values.length > args.length) {
+						// Haxe 4.3.7 checks only as many arguments as there are
+						// parameters. Show the mapped props as one spread in the
+						// copy so it visits every value at its original position.
+						final pos = values[fixed].pos;
+						final items = checked.splice(fixed, values.length - fixed);
+						final array:TypedExpr = {expr: TArrayDecl(items), t: last.followWithAbstracts(), pos: pos};
+						checked.push({expr: TUnop(OpSpread, false, array), t: last, pos: pos});
+					}
+					checked;
 				case _:
 					values.map(visit);
 			}
