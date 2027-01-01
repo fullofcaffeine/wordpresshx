@@ -36,8 +36,9 @@ function check(edit:TypedExpr, block:String):Void {
 					&& field.get().name == "of"):
 				Context.error('WPX6147: The edit view of the static block `${block}` uses `ServerPreview.of`, but the WordPress preview endpoint only renders dynamic blocks. Fix: Show the block\'s attributes in the edit view or register a dynamic block with a render function.',
 					expression.pos);
-			case TVar(local, value) if (value != null && isRecordReference(value)):
+			case TVar(local, value) if (value != null && Context.follow(local.t).match(TAnonymous(_))):
 				records.set(local.id, value);
+				checkInitializer(value, child -> visit(child, []));
 				return;
 			case TLocal(local) if (records.exists(local.id)):
 				visit(records.get(local.id), selection);
@@ -49,6 +50,8 @@ function check(edit:TypedExpr, block:String):Void {
 				for (field in fields) {
 					if (field.name == selection[0]) {
 						visit(field.expr, selection.slice(1));
+					} else {
+						checkInitializer(field.expr, child -> visit(child, []));
 					}
 				}
 				return;
@@ -73,16 +76,20 @@ function check(edit:TypedExpr, block:String):Void {
 	visit(edit, []);
 }
 
-/** Follow a local record of functions at the use, but still check calls that run in an initializer. */
-private function isRecordReference(value:TypedExpr):Bool {
-	return switch value.expr {
-		case TObjectDecl(fields): Lambda.foreach(fields, field -> switch field.expr.expr {
-				case TFunction(_) | TField(_, FStatic(_, _)) | TLocal(_): true;
-				case _: isRecordReference(field.expr);
-			});
-		case TField(_, FStatic(_, _)) | TLocal(_): Context.follow(value.t).match(TAnonymous(_));
-		case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): isRecordReference(inner);
-		case _: false;
-	};
+/**
+	Constructing a record evaluates calls immediately, even in a field the
+	view never reads. Storing a function does not run it. Follow those
+	bodies only when the view uses the corresponding field.
+**/
+private function checkInitializer(value:TypedExpr, check:TypedExpr->Void):Void {
+	switch value.expr {
+		case TFunction(_) | TLocal(_) | TTypeExpr(_) | TConst(_):
+		case TField(receiver, _):
+			checkInitializer(receiver, check);
+		case TObjectDecl(_) | TParenthesis(_) | TMeta(_, _) | TCast(_, _):
+			TypedExprTools.iter(value, child -> checkInitializer(child, check));
+		case _:
+			check(value);
+	}
 }
 #end

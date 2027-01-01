@@ -127,12 +127,14 @@ parameter that the call types, a function's result, a nested record's field,
 a conditional, arithmetic, a type check and arrays, and typed values at the
 end of a type check, a branch, a switch case, a block, `??` and an array
 item, and enum constructors),
-and templates that give notes their text and gauges an enum. The entry points of
-GENERATED_VIEW_NEGATIVES, whose views this script writes at run time, each
-fail with `WPX6103` at the value:
-a type conversion or an untyped block in `EditAttributes.set` (in both forms,
-and inside a conditional), and a conversion in a view template's
-`Template.block`.
+and templates that give notes their text and gauges an enum.
+
+The generated views check two diagnostics. `WPX6103` points to a type
+conversion or an untyped block in `EditAttributes.set` or a conversion in
+`Template.block`. `WPX6147` points to a static block's server preview,
+whether the view selects a helper or calls the preview while constructing
+a record. The dynamic banner can still use a preview when it shares a
+record of edit functions with the static note.
 
 The compiles share Haxe compile servers, as `wphx dev` does, a fresh one for
 each batch of compiles. The batches run at the same time, one for each processor.
@@ -1567,15 +1569,20 @@ final class VariationsUnchecked {
     ),
 }
 
-# Edit views that write an attribute value with cast or untyped, generated for the same reason. Each is the module
-# shop.editor.<name>Views of the entry point shop.<name>, which declares the note, and the deck with these views
-# (view_entry_point). (entry point: (line in the views, message, source of the views))
+STATIC_PREVIEW_ERROR = (
+    "WPX6147: The edit view of the static block `shop/deck` uses `ServerPreview.of`, but the WordPress preview endpoint "
+    "only renders dynamic blocks. Fix: Show the block's attributes in the edit view or register a dynamic block "
+    "with a render function."
+)
+
+
+# Each case supplies shop.editor.<name>Views for a static deck beside the note (view_entry_point).
+# (entry point: (line in the views, message, source of the views))
 GENERATED_VIEW_NEGATIVES: dict[str, tuple[int, str, str]] = {
+    # The first selection must not hide a subsequent preview reached through the same local alias.
     "shop.StaticPreview": (
-        21,
-        "WPX6147: The edit view of the static block `shop/deck` uses `ServerPreview.of`, but the WordPress preview endpoint only renders "
-        "dynamic blocks. Fix: Show the block's attributes in the edit view or register a dynamic block "
-        "with a render function.",
+        22,
+        STATIC_PREVIEW_ERROR,
         """package shop.editor;
 
 import wordpress.hx.gutenberg.block.BlockProps;
@@ -1585,10 +1592,11 @@ import wordpress.hx.gutenberg.block.ServerPreview;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 
 final class StaticPreviewViews {
-\tstatic final views = {label: label, preview: preview};
+\tstatic final views = {group: {label: label, preview: preview}};
 
 \tpublic static function edit(props:EditProps<Deck>):BrowserNode {
-\t\treturn <div {...BlockProps.edit({})}>{views.label(props)}{views.preview(props)}</div>;
+\t\tfinal editors = views.group;
+\t\treturn <div {...BlockProps.edit({})}>{editors.label(props)}{editors.preview(props)}</div>;
 \t}
 
 \tstatic function label(props:EditProps<Deck>):BrowserNode {
@@ -1597,6 +1605,31 @@ final class StaticPreviewViews {
 
 \tstatic function preview(props:EditProps<Deck>):BrowserNode {
 \t\treturn ServerPreview.of(props);
+\t}
+
+\tpublic static function save(props:SaveProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.save({})}>{props.attributes.tone}</div>;
+\t}
+}
+""",
+    ),
+    # A field initialized with a call runs even if the view selects a different field.
+    "shop.EagerPreview": (
+        12,
+        STATIC_PREVIEW_ERROR,
+        """package shop.editor;
+
+import wordpress.hx.gutenberg.block.BlockProps;
+import wordpress.hx.gutenberg.block.EditProps;
+import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.block.ServerPreview;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+
+final class EagerPreviewViews {
+\tpublic static function edit(props:EditProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.edit({})}>
+\t\t\t{({tone: props.attributes.tone, preview: ServerPreview.of(props)}).tone}
+\t\t</div>;
 \t}
 
 \tpublic static function save(props:SaveProps<Deck>):BrowserNode {

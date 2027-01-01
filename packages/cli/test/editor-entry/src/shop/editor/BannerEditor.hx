@@ -8,15 +8,15 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 
 /** The static note shares a record of views with the dynamic banner. Only the banner uses the server. */
 final class BannerEditor {
-	static final views = {note: NoteViews.edit, banner: renderBanner};
+	static final views = {group: {note: NoteViews.edit, banner: renderBanner}};
 
 	public static function editNote(props:EditProps<Note>):BrowserNode {
-		final editors = views;
+		final editors = views.group;
 		return editors.note(props);
 	}
 
 	public static function edit(props:EditProps<Banner>):BrowserNode {
-		return views.banner(props);
+		return views.group.banner(props);
 	}
 
 	static function renderBanner(props:EditProps<Banner>):BrowserNode {
