@@ -10,8 +10,8 @@ import wordpresshx.cli.NodeGlobals;
 /**
 	The project's typing compile without the compile server, run in the
 	background after the server reported a typing error, so that the error
-	reaches the developer first. The direct compile is the oracle: when it
-	passes, the server's error was wrong.
+	reaches the developer first. It reads the live project, so DevEngine
+	must check that the inputs still match before relying on a pass.
 
 	It writes the compile-time API and its plan below a new temporary
 	directory (PluginMacroRuntime.prepare), so it cannot race the server or

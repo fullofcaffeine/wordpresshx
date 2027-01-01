@@ -404,8 +404,8 @@ class DevEngine {
 
 	/**
 		After the compile server reported a typing error, which the developer
-		has already seen, check it with a direct compile of the same source in
-		the background. When the direct compile passes, the server was wrong:
+		has already seen, check it with a direct compile in the background.
+		When that passes on unchanged inputs, the server was wrong:
 		`wphx dev` warns (`WPHX2104`), drops the server and builds again
 		directly, which replaces the wrong error with a real result. When it
 		fails too, nothing more is reported. A newer build cancels the check
@@ -418,7 +418,7 @@ class DevEngine {
 		try {
 			typingCheck = DirectTypingCheck.start(attempt, passed -> {
 				typingCheck = null;
-				if (!passed || shuttingDown) {
+				if (!passed || shuttingDown || !typingInputsCurrent(attempt)) {
 					return;
 				}
 				compiler.serverWrong("the compile server reported a typing error that a direct compile of the same source does not; wphx dev builds again directly, and the next build starts a new compile server");
@@ -427,6 +427,23 @@ class DevEngine {
 		} catch (_:Exception) {
 			// Without a check, the reported error stands, as before.
 			typingCheck = null;
+		}
+	}
+
+	/**
+		The direct child reads the live project. It can see a repair and exit
+		before the watcher delivers the save or flush cancels the check. Compare
+		the inputs again, since a save of identical bytes still allows a verdict.
+	**/
+	function typingInputsCurrent(attempt:ProjectContext):Bool {
+		try {
+			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
+			return latest.fingerprint() == attempt.fingerprint()
+				&& ProjectPackages.installed(latest) == builtInstall
+				&& changedExternPhp().length == 0;
+		} catch (_:Exception) {
+			// An unreadable project proves nothing about the server. The normal rebuild reports the problem.
+			return false;
 		}
 	}
 
