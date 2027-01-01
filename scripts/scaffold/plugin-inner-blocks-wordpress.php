@@ -86,4 +86,8 @@ foreach ($registry->get_all_registered() as $name => $type) {
 }
 ksort($blocks);
 sort($core);
-echo wp_json_encode(array('blocks' => $blocks, 'coreBlocks' => $core), JSON_UNESCAPED_SLASHES), "\n";
+// Only the first shelf inherits the card title. Let WordPress parse the comments and pass context down the tree.
+$shelf = '<!-- wp:nested-cards/shelf /-->';
+$card = '<!-- wp:nested-cards/card {"title":"Art \u0026 craft"} -->' . $shelf . '<!-- /wp:nested-cards/card -->';
+$html = do_blocks($card . $shelf);
+echo wp_json_encode(array('blocks' => $blocks, 'coreBlocks' => $core, 'shelves' => $html), JSON_UNESCAPED_SLASHES), "\n";

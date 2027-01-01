@@ -1231,7 +1231,7 @@ class PluginEditorBuild {
 			}
 			final context = block.context;
 			final usesContext = metadata.has("usesContext") ? metadata.strings("usesContext", "WPHX3501") : [];
-			final planned = context == null ? [] : [for (field in context.fields) field.name];
+			final planned = context == null ? [] : [for (field in context.fields) field.key ?? field.name];
 			final style = metadata.has("style") ? metadata.string("style", "WPHX3501") : null;
 			final viewsMatch = if (block.viewScript == null || !metadata.has("viewScript")) {
 				block.viewScript == null

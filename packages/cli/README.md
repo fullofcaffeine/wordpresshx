@@ -2279,7 +2279,7 @@ own names; the error message fills it in.
 | <a id="wphx7310"></a>`WPHX7310` | A settings class shares its module with another type. | Move `{type}` into its own file, `{file}`. |
 | <a id="wphx7311"></a>`WPHX7311` | A settings class declares its own constructor. | Remove the constructor of `{class}`. |
 | <a id="wphx7312"></a>`WPHX7312` | A settings field has metadata other than `@:label` and `@:option`. | Rename `{metadata}` to {choice}, or remove it. |
-| <a id="wphx7313"></a>`WPHX7313` | A settings or post meta field has `@:label`, `@:option` or `@:key` twice. | Remove one of the two `{metadata}`. |
+| <a id="wphx7313"></a>`WPHX7313` | A settings, post meta or block context field has `@:label`, `@:option` or `@:key` twice. | Remove one of the two `{metadata}`. |
 | <a id="wphx7314"></a>`WPHX7314` | A settings or post meta field name has a digit, two capitals in a row or a character other than a letter, or does not start with a lowercase letter. | Rename `{field}` to `{name}`. |
 | <a id="wphx7315"></a>`WPHX7315` | The `String` default of a setting or a post meta field has a character outside printable ASCII. | Replace `{character}` in the default of `{field}` with printable ASCII characters. |
 | <a id="wphx7316"></a>`WPHX7316` | A setting's option name is not the plugin's option prefix followed by lowercase letters, digits and `_`, at most 191 characters in all. | Name the option of `{field}` with `@:option("{option}")`. |
@@ -2337,6 +2337,9 @@ own names; the error message fills it in.
 | <a id="wphx7411"></a>`WPHX7411` | A dynamic block's render function takes, after the attributes, a class that holds WordPress's own context values, such as `postId`, but the block names no `context`. | Add `context: {class}` to the options of `{declaration}`. |
 | <a id="wphx7412"></a>`WPHX7412` | A field of a block's context class is named like one of WordPress's own context values, `postId`, `postType` or `queryId`, but not exactly. | Rename `{field}` to `{name}`. |
 | <a id="wphx7413"></a>`WPHX7413` | A block sets `usesContext`, which wphx writes from the block's context class. | Replace it with `context: <a class whose fields are the context names>`, such as `context: {example}`. |
+| <a id="wphx7414"></a>`WPHX7414` | A block context key is missing, repeated or not namespaced. | Give each provided field its own namespaced key, such as `@:key("acme/tone")`. |
+| <a id="wphx7415"></a>`WPHX7415` | A field named for a WordPress context value sets its own key. | Remove `@:key` to read the WordPress value or rename the field to read a different value. |
+| <a id="wphx7416"></a>`WPHX7416` | A block provides a context field without a matching stored attribute. | Provide `{field}` from a saved `{type}` attribute of the same name. |
 | <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `KsesHtml`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
 | <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records or `String` values, where markup takes a record, an `Array` of records or an `Array<String>`. | Change the return type of `{loader}` to a record, an `Array` of records or `Array<String>`, such as `{example}`. |
 | <a id="wphx7503"></a>`WPHX7503` | A record in a loader's result has a field that holds a record or an `Array`. | Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`. |
@@ -4959,7 +4962,7 @@ public static function render(card:Card, context:CardContext, content:BlockConte
 
 - **Context.** The context class follows the rules of an attributes class:
   `String`, `Int` and `Bool` fields with constant defaults. Each field name is
-  a context name, and `block.json` lists them in `usesContext`, in field
+  the context name unless `@:key` sets one. `block.json` lists the names in `usesContext`, in field
   order; writing `usesContext` by hand is a compile error
   ([`WPHX7413`](#wphx7413)), and so is `context` on a static block
   ([`WPHX7403`](#wphx7403)), or a render function that takes a class with
@@ -4978,10 +4981,24 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   `$block->context`, uses the field's default when the value is missing or
   null, or when no `WP_Block` is passed, and otherwise requires exactly the
   Haxe type, as for attributes: a mismatch renders nothing and is reported
-  with `_doing_it_wrong()`. Context names are Haxe identifiers, so a
-  namespaced name such as `acme/tone` cannot be read yet
-  (`wordpresshx-g5.4`). A loader that takes the context receives the same
+  with `_doing_it_wrong()`. A loader that takes the context receives the same
   checked values and defaults as the render function.
+- **Context from a parent block.** Put a shared class beside the plugin
+  declaration. Give each field a unique namespaced key. Keep WordPress's
+  own field names, such as `postId`, for its own values.
+
+  ```haxe
+  @:structInit final class CardContext {
+      @:key("nested-cards/title") public final title = "";
+  }
+  ```
+
+  Set `providesContext: CardContext` on the parent. Its attributes class
+  must have a saved `title:String` field. The block comment omits editor-local
+  attributes and those extracted from HTML, so neither can supply the value. Set
+  `context: CardContext` on the dynamic child. Its render function reads
+  `context.title` from `nested-cards/title` or gets `""` outside the parent.
+  This types the server value only. The edit view's props are unchanged.
 - **Inner content.** A render function that takes a `BlockContent`
   parameter, after the context record and before the loader's result, gets
   WordPress's `$content`: the markup WordPress rendered for the block's inner

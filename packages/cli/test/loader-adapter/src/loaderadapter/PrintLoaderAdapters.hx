@@ -136,8 +136,8 @@ final class PrintLoaderAdapters {
 			context: {
 				className: "probe.ShelfContext",
 				fields: [
-					{name: "postId", value: ContextInt(0)},
-					{name: "featured", value: ContextBool(false)}
+					{name: "postId", key: null, value: ContextInt(0)},
+					{name: "featured", key: "probe-plugin/featured", value: ContextBool(false)}
 				]
 			},
 			takesContent: true,

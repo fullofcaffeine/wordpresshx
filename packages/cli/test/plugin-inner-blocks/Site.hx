@@ -43,6 +43,7 @@ final class Site {
 				title: "Card",
 				category: Design,
 				parent: [CardList, CardPair],
+				providesContext: CardContext,
 				edit: CardViews.edit,
 				save: CardViews.save
 			}),
@@ -64,6 +65,7 @@ final class Site {
 				title: "Shelf",
 				category: Text,
 				allowedBlocks: [Paragraph],
+				context: CardContext,
 				edit: ShelfViews.edit,
 				render: ShelfView.render
 			}),

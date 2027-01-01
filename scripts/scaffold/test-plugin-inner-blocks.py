@@ -93,7 +93,7 @@ def require(condition: bool, message: str) -> None:
 def install(project: Path) -> None:
     """The fixture's declaration, the shelf's attributes, views and markup, in the package that the plugin slug gives."""
     package = project / "src/nested/cards"
-    for name in ("Site.hx", "Shelf.hx"):
+    for name in ("Site.hx", "Shelf.hx", "CardContext.hx"):
         shutil.copyfile(FIXTURE / name, package / name)
     for directory in ("editor", "markup"):
         target = package / directory
@@ -105,7 +105,7 @@ def install(project: Path) -> None:
 # The shelf's render function without its inner content: the page would never show the paragraphs that its edit view
 # shows, so the editor compile refuses the edit view (wphx build tells it which render functions take no BlockContent).
 RENDER_WITHOUT_CONTENT = (
-    ("render(shelf:Shelf, content:BlockContent):ServerMarkup", "render(shelf:Shelf):ServerMarkup"),
+    (", content:BlockContent):ServerMarkup", "):ServerMarkup"),
     ('<div class="shelf__items">{content}</div>', '<div class="shelf__items"></div>'),
 )
 REVERSE_ERROR = (
@@ -271,6 +271,10 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         require(isinstance(probe, dict), f"unexpected probe: {probe!r}")
         expected_blocks = {name: {"registered": relations, "editor": relations} for name, relations in EXPECTED_RELATIONS.items()}
         require(probe["blocks"] == expected_blocks, f"WordPress holds other relations:\n{json.dumps(probe['blocks'], indent=2)}")
+        start = '<section class="shelf wp-block-nested-cards-shelf"><h2>Reading</h2>'
+        end = '<div class="shelf__items"></div></section>'
+        nested = start + '<p class="shelf__card">Art &amp; craft</p>' + end
+        require(probe["shelves"] == nested + start + end, f"unexpected nested and standalone shelves: {probe['shelves']!r}")
         # The oracle for CoreBlock: the blocks that WordPress 7.0 itself registers. CoreBlock has the ones with a
         # block.json; WordPress also registers the legacy core/post-comments from PHP, without one and hidden from the
         # inserter (register_legacy_post_comments_block in wp-includes/blocks/comments.php).

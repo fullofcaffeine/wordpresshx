@@ -1576,6 +1576,48 @@ STATIC_PREVIEW_ERROR = (
 )
 
 
+# A provider must supply a saved value of the right type. Gauge.open is local and Note.text comes from HTML.
+_key_fix = 'Fix: Give each provided field its own namespaced key, such as `@:key("acme/tone")`.'
+for _case, _parent, _field, _error in (
+    ("NoKey", "Gauge", "public final offset = 0;", "Context field `Values.offset` has no `@:key` for `providesContext`"),
+    ("BadKey", "Gauge", '@:key("offset") public final offset = 0;', "Context field `Values.offset` has the invalid key `offset`"),
+    ("SameKey", "Gauge", '@:key("shop/n") public final offset = 0; @:key("shop/n") public final other = 0;',
+     "Context field `Values.other` repeats the key `shop/n`"),
+    ("CoreKey", "Gauge", '@:key("shop/id") public final postId = 0;', None),
+    ("Missing", "Gauge", '@:key("shop/n") public final other = 0;', ("other", "Int")),
+    ("WrongType", "Gauge", '@:key("shop/n") public final offset = false;', ("offset", "Bool")),
+    ("Local", "Gauge", '@:key("shop/open") public final open = false;', ("open", "Bool")),
+    ("FromMarkup", "Note", '@:key("shop/text") public final text = "";', ("text", "String")),
+):
+    if _error is None:
+        _message = ("WPHX7415: Context field `Values.postId` already names a WordPress context value. "
+                    "Fix: Remove `@:key` to read the WordPress value or rename the field to read a different value.")
+    elif isinstance(_error, tuple):
+        _name, _type = _error
+        _message = (f"WPHX7416: Context field `Values.{_name}` has no matching stored attribute in `{_parent}`. "
+                    f"Fix: Provide `{_name}` from a saved `{_type}` attribute of the same name.")
+    else:
+        _message = f"WPHX7414: {_error}. {_key_fix}"
+    GENERATED_NEGATIVES[f"shop.Context{_case}"] = (
+        6,
+        _message,
+        f"""package shop;
+import wordpresshx.WordPress;
+import shop.editor.{_parent};
+import shop.editor.{_parent}Views;
+@:structInit private final class Values {{
+    {_field}
+}}
+final class Context{_case} {{
+    public static final definition = WordPress.plugin({{
+        blocks: [Blocks.staticBlock({_parent}, {{title: "Parent", category: Widgets, providesContext: Values,
+            edit: {_parent}Views.edit, save: {_parent}Views.save}})]
+    }});
+}}
+""",
+    )
+
+
 # Each case supplies shop.editor.<name>Views for a static deck beside the note (view_entry_point).
 # (entry point: (line in the views, message, source of the views))
 GENERATED_VIEW_NEGATIVES: dict[str, tuple[int, str, str]] = {

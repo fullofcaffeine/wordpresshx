@@ -690,11 +690,18 @@ class PluginPlanReader {
 					invalid(label + " context class is not a Haxe type path with fields");
 				}
 				final contextNames = new Map<String, Bool>();
+				final keys = new Map<String, Bool>();
 				for (field in blockContext.fields) {
 					if (!PluginPlanRules.haxeIdentifier(field.name) || contextNames.exists(field.name)) {
 						invalid(label + " context field name is not a unique Haxe identifier");
 					}
 					contextNames.set(field.name, true);
+					if (field.key != null) {
+						if (!PluginPlanRules.validBlockName(field.key) || keys.exists(field.key)) {
+							invalid(label + " context key is not a unique namespaced name");
+						}
+						keys.set(field.key, true);
+					}
 				}
 			}
 			if (block.fields.length == 0) {
