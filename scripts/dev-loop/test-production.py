@@ -2561,31 +2561,39 @@ save(added, 'package acme.site.components;\nclass Added {}\n');
             )
             time.sleep(0.3)
 
+            lock_path = ".wphx/project.lock.json"
+            before_lock_edit = owned_bytes(project)
             lock_failure_start = len(session.events)
             edit_project(session, "amend(lock, '', ' ');")
-            session.wait_for(
+            corrupt_index, _ = session.wait_for(
                 "change-detected",
                 after=lock_failure_start,
-                predicate=lambda value: ".wphx/project.lock.json"
-                in value["payload"]["changedPaths"],
+                predicate=lambda value: lock_path in value["payload"]["changedPaths"],
             )
-            session.wait_for("diagnostic", after=lock_failure_start)
-            lock_retained = owned_bytes(project)
+            session.wait_for(
+                "diagnostic",
+                after=corrupt_index + 1,
+                predicate=lambda value: value["stage"] == "profile-resolution"
+                and value["status"] == "failed"
+                and value["payload"]["diagnostic"]["code"] == "WPHX1019"
+                and value["payload"]["diagnostic"]["severity"] == "error"
+                and value["payload"]["diagnostic"].get("source", {}).get("path") == lock_path,
+            )
+            assert owned_bytes(project) == before_lock_edit
             time.sleep(0.2)
             lock_repair_start = len(session.events)
             edit_project(session, "restore(lock);")
-            session.wait_for(
+            restored_index, _ = session.wait_for(
                 "change-detected",
                 after=lock_repair_start,
-                predicate=lambda value: ".wphx/project.lock.json"
-                in value["payload"]["changedPaths"],
+                predicate=lambda value: lock_path in value["payload"]["changedPaths"],
             )
             session.wait_for(
                 "stage-skipped",
-                after=lock_repair_start,
+                after=restored_index + 1,
                 predicate=lambda value: value["stage"] == "watching",
             )
-            assert owned_bytes(project) == lock_retained
+            assert owned_bytes(project) == before_lock_edit
 
             restart_start = len(session.events)
             edit_project(session, r"amend(hxml, '', '# compiler identity change\n');")
