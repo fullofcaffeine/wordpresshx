@@ -1571,6 +1571,34 @@ final class VariationsUnchecked {
 # shop.editor.<name>Views of the entry point shop.<name>, which declares the note, and the deck with these views
 # (view_entry_point). (entry point: (line in the views, message, source of the views))
 GENERATED_VIEW_NEGATIVES: dict[str, tuple[int, str, str]] = {
+    "shop.StaticPreview": (
+        15,
+        "WPX6147: The edit view of the static block `shop/deck` uses `ServerPreview.of`, but the WordPress preview endpoint only renders "
+        "dynamic blocks. Fix: Show the block's attributes in the edit view or register a dynamic block "
+        "with a render function.",
+        """package shop.editor;
+
+import wordpress.hx.gutenberg.block.BlockProps;
+import wordpress.hx.gutenberg.block.EditProps;
+import wordpress.hx.gutenberg.block.SaveProps;
+import wordpress.hx.gutenberg.block.ServerPreview;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+
+final class StaticPreviewViews {
+\tpublic static function edit(props:EditProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.edit({})}>{preview(props)}</div>;
+\t}
+
+\tstatic function preview(props:EditProps<Deck>):BrowserNode {
+\t\treturn ServerPreview.of(props);
+\t}
+
+\tpublic static function save(props:SaveProps<Deck>):BrowserNode {
+\t\treturn <div {...BlockProps.save({})}>{props.attributes.tone}</div>;
+\t}
+}
+""",
+    ),
     # A type conversion types as any type, so without the check the deck would store the number 5 as its String tone.
     "shop.EditConversion": (
         14,
@@ -2035,7 +2063,7 @@ def check_positive(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, 
     for absent in ("shop/editor/Counter.tsx", "shop/editor/Panel.tsx"):
         if absent in emitted:
             raise SystemExit(f"the block script's compile emitted the editor entry module {absent}: {emitted}")
-    for present in ("shop/editor/BannerEditor.tsx", "shop/editor/NoteViews.tsx"):
+    for present in ("shop/editor/BannerEditor.tsx", "shop/editor/NoteViews.tsx", "wordpress/hx/gutenberg/block/ServerPreview.tsx"):
         if present not in emitted:
             raise SystemExit(f"the editor compile did not emit {present}: {emitted}")
     for directory in ("banner", "note"):
