@@ -14,16 +14,7 @@ class CompilerRunner {
 	public static inline final HXML_PATH = ".wphx/bootstrap/project.hxml";
 
 	public static function typeProject(context:ProjectContext):Void {
-		ScaffoldProjection.validate(context);
-		validateBootstrap(context);
 		compile(context, null);
-	}
-
-	/** Type the project through the compile server; the settings check and the private PHP compile of this build use it too. */
-	public static function typeProjectWithServer(context:ProjectContext, session:CompileServerSession):Void {
-		ScaffoldProjection.validate(context);
-		validateBootstrap(context);
-		compile(context, session);
 	}
 
 	/** Whether the server on `port` answers `haxe` within `timeout` milliseconds; a server that is gone fails at once. */
@@ -77,14 +68,22 @@ class CompilerRunner {
 		}
 	}
 
-	static function compile(context:ProjectContext, session:Null<CompileServerSession>):Void {
+	/**
+		Type the project directly or through the session shared with the settings
+		and private PHP compiles. Only the stock Haxe result can contradict a
+		server typing error. Report that success before reading the plan or
+		compiling the editor and markup, which can fail independently.
+	**/
+	public static function compile(context:ProjectContext, session:Null<CompileServerSession>, ?onTyped:Void->Void):Void {
+		ScaffoldProjection.validate(context);
+		validateBootstrap(context);
 		final hxmlPath = HXML_PATH;
 		PluginCompilationRegistry.clear(context.bootstrap.root);
 		final baseArguments = session == null ? [hxmlPath] : session.connect().concat([hxmlPath]);
 		if (session != null) {
 			PluginCompilationRegistry.putServer(context.bootstrap.root, session);
 		}
-		final plan = typePlugin(context, session, baseArguments, hxmlPath);
+		final plan = typePlugin(context, session, baseArguments, hxmlPath, onTyped);
 		if (plan == null) {
 			final theme = PluginCompilationRegistry.theme(context.bootstrap.root);
 			if (theme != null) {
@@ -128,7 +127,8 @@ class CompilerRunner {
 	}
 
 	/** The stock typing compile; returns the plugin plan, or null for a project that declares no plugin. */
-	static function typePlugin(context:ProjectContext, session:Null<CompileServerSession>, baseArguments:Array<String>, hxmlPath:String):Null<PluginPlan> {
+	static function typePlugin(context:ProjectContext, session:Null<CompileServerSession>, baseArguments:Array<String>, hxmlPath:String,
+			onTyped:Null<Void->Void>):Null<PluginPlan> {
 		final invocation = session == null ? PluginMacroRuntime.prepare(context) : PluginMacroRuntime.prepareServer(context, session);
 		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(serverArguments(context)).concat(baseArguments);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(session == null ? "haxe" : session.haxe, arguments, {
@@ -158,6 +158,14 @@ class CompilerRunner {
 			// Only the server's Haxe compile failing is marked: wphx dev checks it with a direct compile after reporting it
 			// (DirectTypingCheck), which compares Haxe's result, not the plan reader's or the session's.
 			throw session == null ? failure : new ServerTypingFailure(failure);
+		}
+		if (onTyped != null) {
+			try {
+				onTyped();
+			} catch (failure:haxe.Exception) {
+				PluginMacroRuntime.discard(invocation);
+				throw failure;
+			}
 		}
 		return PluginMacroRuntime.finish(invocation, context);
 	}

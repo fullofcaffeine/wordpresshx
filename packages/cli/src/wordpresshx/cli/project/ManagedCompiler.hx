@@ -109,7 +109,7 @@ class ManagedCompiler {
 			return;
 		}
 		try {
-			CompilerRunner.typeProjectWithServer(context, current);
+			CompilerRunner.compile(context, current);
 		} catch (failure:CompileInterrupted) {
 			// A signal ended the request, not the server: neither a probe nor a direct compile, which could take as
 			// long as the build that was stopped.
@@ -156,8 +156,8 @@ class ManagedCompiler {
 	}
 
 	/** The typing compile without the server, which also records whether it wrote a plan. */
-	function typeDirectly(context:ProjectContext):Void {
-		CompilerRunner.typeProject(context);
+	public function typeDirectly(context:ProjectContext, ?onTyped:Void->Void):Void {
+		CompilerRunner.compile(context, null, onTyped);
 		planned = PluginCompilationRegistry.get(context.bootstrap.root) != null;
 	}
 

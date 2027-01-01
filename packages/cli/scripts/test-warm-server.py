@@ -92,10 +92,10 @@ Part 2 starts with the plugin as `wphx new plugin` and the test made it:
 23. the server's typing folder made read-only, then a space before a
     comment (unchanged; whitespace outside a comment, so wphx dev compiles
     it, as in the steps below that name a space): the server's typing compile cannot write its plan and fails with an error
-    that the source does not have. `wphx dev` must report it, then find it
-    wrong with its background direct compile, warn once (`WPHX2104`), drop
-    the server and build again directly, publishing what a cold build
-    publishes; 24. a space, on the new server that `wphx dev` must start;
+    that the source does not have. `wphx dev` must report it, then check it
+    in the background and build directly. After typing succeeds again it
+    must warn once (`WPHX2104`), drop the server and publish what a cold build
+    publishes. 24. a space, on the new server that `wphx dev` must start;
 25. the working directory of the typing compile's server removed, then a
     space (unchanged). That server answers every request with status 0 and
     no output, so its typing request writes no plan; `wphx dev` must compile
@@ -764,8 +764,8 @@ class Checks:
         so wphx dev checks it with a direct compile in the background; the test waits for that check, which must find the
         same error and keep the server. `dropped`: the step breaks the server, so wphx dev must warn once with this code,
         drop the server and compile directly (the next step then starts a new one). `wrong` (with `dropped`): the server reports
-        a typing error that the source does not have; wphx dev must show it, then find it wrong with its background direct
-        compile and build again directly. `archive`: the ZIP to compare, which a project without a plugin names differently.
+        a typing error that the source does not have. After reporting it, wphx dev checks it in the background and builds
+        directly to confirm. `archive`: the ZIP to compare, which a project without a plugin names differently.
         `comments_only` (with `unchanged`): the save changes only the text of line comments, so wphx dev must compile nothing,
         send the server no request, and report the detail `comments-only` (test-dev-comment-saves.py checks more cases)."""
         before = len(session.events)
@@ -777,7 +777,7 @@ class Checks:
         outcome_index = session.settle(before)
         problems: list[str] = []
         if wrong:
-            # The server's error comes first; the background check then finds it wrong and wphx dev builds again directly.
+            # Show the server's error before checking it in the background and confirming it with a direct build.
             warned = session.wait_for(
                 lambda value: value.get("event") == "diagnostic" and value["payload"].get("diagnostic", {}).get("code") == "WPHX2104", before, timeout=300
             )
