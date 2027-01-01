@@ -6,15 +6,7 @@ class Main {
 	public static function main():Void {}
 
 	@:keep
-	public static function view(options:{final ?checked:Bool;}):BrowserNode {
-		return < ToggleControl
-		{
-			...options
-		}
-		label = "Notify"
-		onChange = {
-			next -> {}
-		}
-			/ >;
+	public static function view(options:{final ?checked:Bool;}, change:Bool->Void):BrowserNode {
+		return <ToggleControl {...options} label="Notify" onChange={change}/>;
 	}
 }
