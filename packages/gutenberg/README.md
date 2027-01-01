@@ -138,11 +138,14 @@ fails with `WPX3230`. Haxe optional fields usually include null in the
 generated type. Give the field a fallback when building the object.
 For example, write `final options = {checked: maybe ?? false};`.
 
-A spread of a stored `ButtonProps` object relies on its WordPress type.
-HXX cannot see an earlier plain Haxe assignment or function call that
-put null in an optional field. Use a non-null value or omit the field.
-For an object written inside the spread, HXX can check the supplied
-fields even with a `ButtonProps` annotation or inside a conditional branch.
+A stored `ButtonProps` object can already contain the wrong value by the
+time it reaches a spread. In a project, `wphx` also checks object literals
+where Haxe expects WordPress component props. For example, if `maybe`
+has type `Null<Bool>`, both `final options:ButtonProps = {disabled: maybe}`
+and `show({disabled: maybe})` for `show(props:ButtonProps)` need a guard
+or a fallback. You can also omit `disabled`. This check uses the declared
+props type at construction. It does not inspect the runtime contents of
+objects returned by JavaScript or stored behind another type.
 
 For named props and values written directly inside a spread such as
 `{...{checked: maybe}}`, a guard can narrow `maybe`. In a project, `wphx`
