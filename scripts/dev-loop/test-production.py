@@ -247,8 +247,11 @@ function compile(hxml) {
   }
   const delay = initial.includes('SLOW_HAXE') ? 500 : 10;
   setTimeout(() => {
+    // Let the background check see a save before it exits, without racing a host edit against the watcher.
+    const server = args.includes('--connect');
+    if (!server && fs.existsSync('../typing-save.hx')) fs.renameSync('../typing-save.hx', sourcePath);
     const source = fs.readFileSync(sourcePath, 'utf8');
-    if (source.includes('BROKEN_HAXE')) {
+    if (source.includes('BROKEN_HAXE') || (server && source.includes('SERVER_ONLY_ERROR'))) {
       process.stderr.write('src/acme/site/Site.hx:1: characters 1-6 : synthetic typing failure\\n');
       process.exit(1);
     }
@@ -2390,6 +2393,54 @@ def run_service_cases(
     }
 
 
+def check_typing_save(runtime: Path, parent: Path) -> None:
+    """The direct child sees either a repair or a save of the exact bytes the server rejected."""
+    evidence = parent / "typing-save"
+    project = evidence / "project"
+    shutil.copytree(PROJECT_FIXTURE, project)
+    session = DevSession(runtime, evidence, project, make_tools(evidence))
+    try:
+        _, live = session.wait_for("build-published")
+        session.wait_for("watch-ready")
+        for generation, rejected, saved, warnings in (
+            (2, "BROKEN_HAXE", "repaired", []),
+            (3, "SERVER_ONLY_ERROR", "SERVER_ONLY_ERROR", ["WPHX2104"]),
+        ):
+            start = len(session.events)
+            edit_project(
+                session,
+                rf"""
+const bytes = fs.readFileSync(site);
+fs.writeFileSync('../typing-save.hx', Buffer.concat([Buffer.from('// {saved}\n'), bytes]), {{flag: 'wx'}});
+save(site, Buffer.concat([Buffer.from('// {rejected}\n'), bytes]));
+""",
+            )
+            end, published = session.wait_for("build-published", after=start)
+            events = session.events[start : end + 1]
+            sequence = [
+                event["payload"]["diagnostic"]["code"] if event["event"] == "diagnostic" else event["event"]
+                for event in events
+                if event["event"] in ("diagnostic", "build-retained", "compiler-server-ready")
+            ]
+            assert sequence == ["WPHX2002", "build-retained", *warnings], sequence
+            retained = next(event for event in events if event["event"] == "build-retained")
+            assert retained["payload"]["retainedManifestDigest"] == live["payload"]["manifestDigest"]
+            assert published["payload"]["generation"] == generation
+            assert not (evidence / "typing-save.hx").exists()
+            site = "src/acme/site/Site.hx"
+            source = (project / site).read_bytes()
+            assert source.startswith(f"// {saved}\n".encode())
+            inputs = json.loads((project / "build/nextjs/.wphx/effective-inputs.json").read_bytes())
+            recorded = next(entry for entry in inputs["files"] if entry["path"] == site)
+            assert recorded["sha256"] == hashlib.sha256(source).hexdigest()
+            live = published
+        session.stop()
+        validate_event_stream(session.events)
+        assert not (project / ".wphx/runtime/compiler-server.json").exists()
+    finally:
+        session.force_cleanup()
+
+
 def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
     temporary_parent = Path(tempfile.gettempdir()).resolve()
     with tempfile.TemporaryDirectory(
@@ -2644,6 +2695,7 @@ save(site, snapshot('first'));
             run_bounded(runtime, evidence, "clean")
             assert owned_bytes(clean) == final_owned
 
+            check_typing_save(runtime, evidence)
             service_cases = run_service_cases(runtime, evidence, browser_tooling)
 
             return {

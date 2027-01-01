@@ -1082,13 +1082,14 @@ does not trust such a server:
   `wphx dev` warns (`WPHX2104`), stops that server and runs the same compile
   directly in the same build. When the server died, the same happens with
   `WPHX2100`. The next build starts a new server for that kind.
-- When the server reports a typing error, `wphx dev` shows it at once, as
-  before, and then checks it with a direct compile of the same source in the
-  background, in a new temporary directory. If the direct compile passes,
-  the server was wrong: `wphx dev` warns (`WPHX2104`), drops the server and
-  builds again directly, which replaces the wrong error. If it fails too,
-  nothing more is printed. A newer save cancels the check, as it does the
-  background PHP quality gate.
+- When the server reports a typing error, `wphx dev` shows it at once and
+  checks it with a direct compile in the background. The check reads the
+  project and writes to a new temporary directory. If it passes and the
+  inputs still match, `wphx dev` warns (`WPHX2104`), drops the server and
+  builds again directly. If it fails too, nothing more is printed. A build
+  for changed inputs cancels the check. If a repair is still present when
+  the check finishes, `wphx dev` ignores the stale result and keeps the
+  server. The comparison cannot detect a repair undone before it finishes.
 
 `packages/cli/scripts/test-warm-server.py` makes the server's typing folder
 read-only (its typing compile then fails with an error the source does not
