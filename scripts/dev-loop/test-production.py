@@ -266,6 +266,11 @@ function compile(hxml) {
       ? fs.readFileSync(modePath, 'utf8').trim()
       : process.env.WPHX_FAKE_SERVICE_PLAN;
     writeServicePlan(serviceMode, source);
+    // The first direct check consumed typing-save.hx. Let the next direct
+    // compile succeed on that same input just as a different edit lands.
+    if (!server && !staged && fs.existsSync('../typing-build.hx')) {
+      fs.renameSync('../typing-build.hx', sourcePath);
+    }
     process.exit(0);
   }, delay);
 }
@@ -2397,7 +2402,7 @@ def run_service_cases(
 
 
 def check_typing_save(runtime: Path, parent: Path) -> None:
-    """Check a repair undone before the child exits, a lasting repair and an identical save."""
+    """Distinguish a real disagreement from edits during either direct compile."""
     def sequence(events):
         return [
             event["payload"]["diagnostic"]["code"] if event["event"] == "diagnostic" else event["event"]
@@ -2439,29 +2444,40 @@ amend(site, '// BROKEN_HAXE undo\n', '');
         assert owned_bytes(project) == owned
         assert lease.read_bytes() == server
 
-        for generation, rejected, saved, warnings in (
-            (2, "BROKEN_HAXE", "repaired", []),
-            (3, "SERVER_ONLY_ERROR", "SERVER_ONLY_ERROR", ["WPHX2104"]),
+        # Both direct compiles read the same input in the server-only cases.
+        # Only the edit during the direct build invalidates its verdict.
+        stale = ["WPHX2200", "build-retained", "rebuild-scheduled"]
+        for generation, rejected, background, foreground, expected in (
+            (2, "BROKEN_HAXE", "repaired", None, []),
+            (3, "SERVER_ONLY_ERROR", "SERVER_ONLY_ERROR", "later edit", stale),
+            (4, "SERVER_ONLY_ERROR", "SERVER_ONLY_ERROR", None, ["WPHX2104"]),
         ):
             start = len(session.events)
             edit_project(
                 session,
                 rf"""
 const bytes = fs.readFileSync(original(site));
-fs.writeFileSync('../typing-save.hx', Buffer.concat([Buffer.from('// {saved}\n'), bytes]), {{flag: 'wx'}});
-save(site, Buffer.concat([Buffer.from('// {rejected}\n'), bytes]));
+const snapshot = tag => Buffer.concat([Buffer.from('// ' + tag + '\n'), bytes]);
+const foreground = {json.dumps(foreground)};
+fs.writeFileSync('../typing-save.hx', snapshot('{background}'), {{flag: 'wx'}});
+if (foreground !== null) fs.writeFileSync('../typing-build.hx', snapshot(foreground), {{flag: 'wx'}});
+save(site, snapshot('{rejected}'));
 """,
             )
-            end, published = session.wait_for("build-published", after=start)
+            first, _ = session.wait_for("build-retained", after=start)
+            end, published = session.wait_for("build-published", after=first + 1)
             events = session.events[start : end + 1]
             observed = sequence(events)
-            assert observed == [*failure, "rebuild-scheduled", *warnings, "build-published"], observed
-            retained = next(event for event in events if event["event"] == "build-retained")
-            assert retained["payload"]["retainedManifestDigest"] == live["payload"]["manifestDigest"]
+            assert observed == [*failure, "rebuild-scheduled", *expected, "build-published"], observed
+            for retained in (event for event in events if event["event"] == "build-retained"):
+                assert retained["payload"]["retainedManifestDigest"] == live["payload"]["manifestDigest"]
+            if foreground is not None:
+                assert lease.read_bytes() == server
             assert published["payload"]["generation"] == generation
             assert not (evidence / "typing-save.hx").exists()
+            assert not (evidence / "typing-build.hx").exists()
             source = (project / site).read_bytes()
-            assert source.startswith(f"// {saved}\n".encode())
+            assert source == f"// {foreground or background}\n".encode() + original
             inputs = json.loads((project / "build/nextjs/.wphx/effective-inputs.json").read_bytes())
             recorded = next(entry for entry in inputs["files"] if entry["path"] == site)
             assert recorded["sha256"] == hashlib.sha256(source).hexdigest()
