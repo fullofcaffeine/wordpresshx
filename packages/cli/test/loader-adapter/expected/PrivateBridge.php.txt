@@ -112,7 +112,7 @@ class PrivateBridge {
 			$block_context = $block_instance instanceof \WP_Block ? $block_instance->context : array();
 			$block_context = array(
 				'postId'   => $block_context['postId'] ?? 0,
-				'featured' => $block_context['featured'] ?? false,
+				'featured' => $block_context['probe-plugin/featured'] ?? false,
 			);
 			if ( \is_int( $size ) && $size >= -2147483648 && $size <= 2147483647 && \is_string( $label ) && \is_int( $block_context['postId'] ) && $block_context['postId'] >= -2147483648 && $block_context['postId'] <= 2147483647 && \is_bool( $block_context['featured'] ) ) {
 				$loaded_data = self::loadFramedShelf( $size, $label, $block_context['postId'], $block_context['featured'] );

@@ -9115,9 +9115,14 @@ namespace {
     // A block with a context, inner content and a loader, still outside a block render: WordPress's
     // three arguments, the context's defaults without a WP_Block, and mismatches before the loader runs.
     $framed = array(
-        'framedGiven' => array(array('size' => 2, 'label' => 'Top'), '<p>Inner</p>', new \WP_Block(array('postId' => 42, 'featured' => true, 'other' => 'x'))),
+        'framedGiven' => array(
+            array('size' => 2, 'label' => 'Top'),
+            '<p>Inner</p>',
+            new \WP_Block(array('postId' => 42, 'probe-plugin/featured' => true, 'featured' => false, 'other' => 'x'))
+        ),
         'framedDefaults' => array(array(), '', null),
         'framedMistyped' => array(array(), '', new \WP_Block(array('postId' => '42'))),
+        'framedWrongFlag' => array(array(), '', new \WP_Block(array('probe-plugin/featured' => 'true', 'featured' => true))),
         'framedContentNotString' => array(array(), array('not', 'content'), null),
     );
     foreach ($framed as $name => $arguments) {
@@ -9239,6 +9244,7 @@ LOADER_ADAPTER_BEHAVIOR = {
     },
     # A mistyped context value or inner content renders nothing, before the loader runs, and is reported.
     "framedMistyped": {"html": "", "calls": [], "reports": [FRAMED_MISMATCH]},
+    "framedWrongFlag": {"html": "", "calls": [], "reports": [FRAMED_MISMATCH]},
     "framedContentNotString": {"html": "", "calls": [], "reports": [FRAMED_MISMATCH]},
     "noRootCore": {
         "extras": [],
