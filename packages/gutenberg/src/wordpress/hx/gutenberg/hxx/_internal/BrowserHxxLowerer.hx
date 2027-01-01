@@ -632,6 +632,19 @@ class BrowserHxxLowerer {
 				case ETernary(_, consequent, alternative) | EIf(_, consequent, alternative):
 					collect(consequent);
 					collect(alternative);
+				case EBinop(OpNullCoal, left, right):
+					// Only non-null results of the left side can reach the prop.
+					for (result in resultValues(left)) {
+						if (!result.expr.match(EConst(CIdent("null")))) {
+							results.push(result);
+						}
+					}
+					collect(right);
+				case ETry(body, catches):
+					collect(body);
+					for (handler in catches) {
+						collect(handler.expr);
+					}
 				case ESwitch(_, cases, fallback):
 					for (branch in cases) {
 						collect(branch.expr);
