@@ -116,7 +116,7 @@
     {
       "path": "packages/gutenberg/hxx-tooling/package-lock.json",
       "parser": "npm-package-lock",
-      "componentObservationCount": 255
+      "componentObservationCount": 265
     },
     {
       "path": "packages/gutenberg/tooling/package-lock.json",
@@ -1072,6 +1072,31 @@
       ]
     },
     {
+      "id": "npm:@acemir/cssom@0.9.33#4acaeced8acf6118",
+      "ecosystem": "npm",
+      "name": "@acemir/cssom",
+      "version": "0.9.33",
+      "resolution": "integrity:sha512-52IMmrBsIsDZLp/KFM+KmaMLJ8GTj113K+iFGFCoOjstZSZbsAxMJE8KYtwao7bz1LsEG810ts1m5wvkVEqPlg==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/@acemir/cssom",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
       "id": "npm:@ampproject/remapping@2.3.0#d648f10bb5174574",
       "ecosystem": "npm",
       "name": "@ampproject/remapping",
@@ -1233,10 +1258,102 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:@asamuzakjp/css-color@5.1.11#657ccb44f316b0a7",
+      "ecosystem": "npm",
+      "name": "@asamuzakjp/css-color",
+      "version": "5.1.11",
+      "resolution": "integrity:sha512-KVw6qIiCTUQhByfTd78h2yD1/00waTmm9uy/R7Ck/ctUyAPj+AEDLkQIdJW0T8+qGgj3j5bpNKK7Q3G+LedJWg==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/@asamuzakjp/css-color",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "npm:@asamuzakjp/dom-selector@6.8.1#a2b354dd4b435901",
+      "ecosystem": "npm",
+      "name": "@asamuzakjp/dom-selector",
+      "version": "6.8.1",
+      "resolution": "integrity:sha512-MvRz1nCqW0fsy8Qz4dnLIvhOlMzqDVBabZx6lH+YywFDdjXhMY37SmpV1XFX3JzG5GWHn63j6HX6QPr3lZXHvQ==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/@asamuzakjp/dom-selector",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "npm:@asamuzakjp/generational-cache@1.0.1#57f55147bea375fa",
+      "ecosystem": "npm",
+      "name": "@asamuzakjp/generational-cache",
+      "version": "1.0.1",
+      "resolution": "integrity:sha512-wajfB8KqzMCN2KGNFdLkReeHncd0AslUSrvHVvvYWuU8ghncRJoA50kT3zP9MVL0+9g4/67H+cdvBskj9THPzg==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/@asamuzakjp/generational-cache",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "npm:@asamuzakjp/nwsapi@2.3.9#a1755e61c4f5fa94",
+      "ecosystem": "npm",
+      "name": "@asamuzakjp/nwsapi",
+      "version": "2.3.9",
+      "resolution": "integrity:sha512-n8GuYSrI9bF7FFZ/SjhwevlHc8xaVlb/7HmHelnc/PZXBD2ZR49NnN9sMMuDdEGPeeRQ5d0hqlSlEpgCX3Wl0Q==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/@asamuzakjp/nwsapi",
           "scope": "development",
           "declaredLicenses": [
             "MIT"
@@ -7051,6 +7168,31 @@
       ]
     },
     {
+      "id": "npm:@bramus/specificity@2.4.7#41ee7454f373ce13",
+      "ecosystem": "npm",
+      "name": "@bramus/specificity",
+      "version": "2.4.7",
+      "resolution": "integrity:sha512-W0doWyFTlTqNUJffTNHIO7BP4e8rEDDGCvmjJOcFMl4yQH31PQ1O+01wxKwm+FEcb1ToUdtW14F4ffycrpV2kg==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/@bramus/specificity",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
       "id": "npm:@cacheable/memory@2.2.0#dcd80a88f9e83d2e",
       "ecosystem": "npm",
       "name": "@cacheable/memory",
@@ -7146,7 +7288,24 @@
           "declaredLicenses": [
             "MIT-0"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:@csstools/color-helpers@6.1.3#b012add5a781b219",
+      "ecosystem": "npm",
+      "name": "@csstools/color-helpers",
+      "version": "6.1.3",
+      "resolution": "integrity:sha512-c6CpX5G1pvuOKTXiRFJ54Lzc8zQrZ3qUjp44QC5DJNt1OmA1vmfUxOMCcKdDqsvffVDG0/MHnY63J+Mn0nmdUg==",
+      "declaredLicenses": [
+        "MIT-0"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/@csstools/color-helpers",
@@ -7187,7 +7346,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:@csstools/css-calc@3.4.4#213134ce226fb836",
+      "ecosystem": "npm",
+      "name": "@csstools/css-calc",
+      "version": "3.4.4",
+      "resolution": "integrity:sha512-Jwo1Z8DUsZ8xVOLBdLMfhjJFvWD6pqaUTlBNQZ+qIB2i9g7yG8kd/UBJj2c9J9Twr+u87cjy9BjkmfvMbyOk3Q==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/@csstools/css-calc",
@@ -7228,7 +7404,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:@csstools/css-color-parser@4.2.8#99ea3a547cb8f2ce",
+      "ecosystem": "npm",
+      "name": "@csstools/css-color-parser",
+      "version": "4.2.8",
+      "resolution": "integrity:sha512-JLsKBee9dmnA3L+H+vYK4lQ6n5CoY3yEnh33zdlMutRfrTxtqt+hFeoZ1maHRt5vLw67huDLpOkDb3rl9A51MQ==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/@csstools/css-color-parser",
@@ -7269,7 +7462,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:@csstools/css-parser-algorithms@4.0.3#dbf38d231cba0bfc",
+      "ecosystem": "npm",
+      "name": "@csstools/css-parser-algorithms",
+      "version": "4.0.3",
+      "resolution": "integrity:sha512-EpCfUDaJtwohPHC7egoXxPGT/R1/WyyAhw87MKB/7BPPZvZU+IcEqo4er5FpLnby2Gvwt9Lpxy+WNEDyFjoXtA==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/@csstools/css-parser-algorithms",
@@ -7297,6 +7507,14 @@
       "observedIn": [
         {
           "source": "benchmarks/recipe-cards-php/package-lock.json",
+          "locator": "/packages/node_modules/@csstools/css-syntax-patches-for-csstree",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT-0"
+          ]
+        },
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/@csstools/css-syntax-patches-for-csstree",
           "scope": "development",
           "declaredLicenses": [
@@ -7360,7 +7578,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:@csstools/css-tokenizer@4.0.3#fa8f697a0fe4bab3",
+      "ecosystem": "npm",
+      "name": "@csstools/css-tokenizer",
+      "version": "4.0.3",
+      "resolution": "integrity:sha512-gdkFe/Z4KU1q8Y5S3GYScXGcOnO56dgWwIs5+97Ij1VIKISItOIUlCXUq4VLbdnRclF+SSQ49sLsn3KeV111AA==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/@csstools/css-tokenizer",
@@ -9398,6 +9633,31 @@
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/@eslint/js",
           "scope": "runtime",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "npm:@exodus/bytes@1.16.0#67fbf90ee9ebbe66",
+      "ecosystem": "npm",
+      "name": "@exodus/bytes",
+      "version": "1.16.0",
+      "resolution": "integrity:sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/@exodus/bytes",
+          "scope": "development",
           "declaredLicenses": [
             "MIT"
           ]
@@ -16399,7 +16659,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:@types/jsdom@28.0.3#de0537573e620055",
+      "ecosystem": "npm",
+      "name": "@types/jsdom",
+      "version": "28.0.3",
+      "resolution": "integrity:sha512-/HQ2uFoetFTXuye8vzIcHw2z6Fwi7Hi/qcgC+RoS9NCyewiqxhVGqlG+ViGB6lkax481R6dmhf1I7lIGlzJStQ==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/@types/jsdom",
@@ -26342,6 +26619,31 @@
       ]
     },
     {
+      "id": "npm:bidi-js@1.1.0#cb2eba7fbedd2f1b",
+      "ecosystem": "npm",
+      "name": "bidi-js",
+      "version": "1.1.0",
+      "resolution": "integrity:sha512-fX1Onk0tdVPC7obPWB5EbJ1z7NVhLq4m2xZLq2YXBkxzMXIGRpNMU88n0EPgWseKl12J7zXs7qrDxPK4sRs2fg==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/bidi-js",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
       "id": "npm:big.js@5.2.2#bf1d81d2a51700cc",
       "ecosystem": "npm",
       "name": "big.js",
@@ -29944,6 +30246,14 @@
           "declaredLicenses": [
             "MIT"
           ]
+        },
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/css-tree",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
         }
       ]
     },
@@ -30192,7 +30502,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:cssstyle@6.2.0#15ea99030c7d09c6",
+      "ecosystem": "npm",
+      "name": "cssstyle",
+      "version": "6.2.0",
+      "resolution": "integrity:sha512-Fm5NvhYathRnXNVndkUsCCuR63DCLVVwGOOwQw782coXFi5HhkXdu289l59HlXZBawsyNccXfWRYvLzcDCdDig==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/cssstyle",
@@ -30390,7 +30717,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:data-urls@7.0.0#93223af9456e51ce",
+      "ecosystem": "npm",
+      "name": "data-urls",
+      "version": "7.0.0",
+      "resolution": "integrity:sha512-23XHcCF+coGYevirZceTVD7NdJOqVn+49IHyxgszm+JIiHLoB2TkmPtsYkNWT1pvRSGkc35L6NHs0yHkN2SumA==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/data-urls",
@@ -32856,14 +33200,6 @@
           "declaredLicenses": [
             "BSD-2-Clause"
           ]
-        },
-        {
-          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
-          "locator": "/packages/node_modules/entities",
-          "scope": "development",
-          "declaredLicenses": [
-            "BSD-2-Clause"
-          ]
         }
       ]
     },
@@ -32886,6 +33222,14 @@
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/dom-serializer/node_modules/entities",
           "scope": "runtime",
+          "declaredLicenses": [
+            "BSD-2-Clause"
+          ]
+        },
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/entities",
+          "scope": "development",
           "declaredLicenses": [
             "BSD-2-Clause"
           ]
@@ -38569,7 +38913,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:html-encoding-sniffer@6.0.0#17f5a8f00cdc19ae",
+      "ecosystem": "npm",
+      "name": "html-encoding-sniffer",
+      "version": "6.0.0",
+      "resolution": "integrity:sha512-CV9TW3Y3f8/wT0BRFc1/KAVQ3TUHiXmaAb6VW9vtiMFf7SLoMd1PdAc4W3KFOFETBJUb90KatHqlsZMWV+R9Gg==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/html-encoding-sniffer",
@@ -43618,7 +43979,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:jsdom@28.1.0#834a5356cced25be",
+      "ecosystem": "npm",
+      "name": "jsdom",
+      "version": "28.1.0",
+      "resolution": "integrity:sha512-0+MoQNYyr2rBHqO1xilltfDjV9G7ymYGlAUazgcDLQaUf8JDHbuGwsxN6U9qWaElZ4w1B2r7yEGIL3GdeW3Rug==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/jsdom",
@@ -45642,13 +46020,30 @@
           "declaredLicenses": [
             "ISC"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:lru-cache@11.6.9#c4f18dbc74738143",
+      "ecosystem": "npm",
+      "name": "lru-cache",
+      "version": "11.6.9",
+      "resolution": "integrity:sha512-S9Si6keZAP3+JCmr+SK2GnQlSatozVlPCuiZfo5/afBiDKVBfn1f7m5W2VcAk5IgeztzvsfM7Qe8ndF4f5F+jQ==",
+      "declaredLicenses": [
+        "BlueOak-1.0.0"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/lru-cache",
           "scope": "development",
           "declaredLicenses": [
-            "ISC"
+            "BlueOak-1.0.0"
           ]
         }
       ]
@@ -46266,6 +46661,14 @@
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/mdn-data",
           "scope": "runtime",
+          "declaredLicenses": [
+            "CC0-1.0"
+          ]
+        },
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/mdn-data",
+          "scope": "development",
           "declaredLicenses": [
             "CC0-1.0"
           ]
@@ -48609,14 +49012,6 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
-        {
-          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
-          "locator": "/packages/node_modules/nwsapi",
-          "scope": "development",
-          "declaredLicenses": [
-            "MIT"
-          ]
         }
       ]
     },
@@ -49903,7 +50298,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:parse5@8.1.1#94a3baddca65a5a3",
+      "ecosystem": "npm",
+      "name": "parse5",
+      "version": "8.1.1",
+      "resolution": "integrity:sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/parse5",
@@ -54900,6 +55312,14 @@
           "declaredLicenses": [
             "MIT"
           ]
+        },
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/require-from-string",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
         }
       ]
     },
@@ -55616,14 +56036,6 @@
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/rrweb-cssom",
           "scope": "runtime",
-          "declaredLicenses": [
-            "MIT"
-          ]
-        },
-        {
-          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
-          "locator": "/packages/node_modules/rrweb-cssom",
-          "scope": "development",
           "declaredLicenses": [
             "MIT"
           ]
@@ -58232,6 +58644,14 @@
       "observedIn": [
         {
           "source": "benchmarks/recipe-cards-php/package-lock.json",
+          "locator": "/packages/node_modules/source-map-js",
+          "scope": "development",
+          "declaredLicenses": [
+            "BSD-3-Clause"
+          ]
+        },
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/source-map-js",
           "scope": "development",
           "declaredLicenses": [
@@ -60920,7 +61340,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:tldts@7.6.10#11fb2d3f031694dd",
+      "ecosystem": "npm",
+      "name": "tldts",
+      "version": "7.6.10",
+      "resolution": "integrity:sha512-wtF8fVtodOhD/V/JmDIE9HrE1y6tTaLWlCQXHiJ3C7dMEMQqd6QPVMnY4zHlYaLwHZ27vrNSMkb2HAGgPobH7Q==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/tldts",
@@ -60961,14 +61398,6 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
-        {
-          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
-          "locator": "/packages/node_modules/tldts-core",
-          "scope": "development",
-          "declaredLicenses": [
-            "MIT"
-          ]
         }
       ]
     },
@@ -60991,6 +61420,31 @@
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/tldts-core",
           "scope": "runtime",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "npm:tldts-core@7.6.10#22f4977ccc39218b",
+      "ecosystem": "npm",
+      "name": "tldts-core",
+      "version": "7.6.10",
+      "resolution": "integrity:sha512-vzgx1/xfJPXPeq9CsQn1iWvAAlwRiMuy62EXUNo8Sxgb5T2BHKhSt0uFLmx0OCTIECZS5qwaRz1IdolM4UneRA==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/tldts-core",
+          "scope": "development",
           "declaredLicenses": [
             "MIT"
           ]
@@ -61234,7 +61688,24 @@
           "declaredLicenses": [
             "BSD-3-Clause"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:tough-cookie@6.1.1#6867dde8318068a8",
+      "ecosystem": "npm",
+      "name": "tough-cookie",
+      "version": "6.1.1",
+      "resolution": "integrity:sha512-rc1lW5ADTz0l5vDXcz/9SU9ud2n5c3eNyDHOaQjf1Qxiu6F4s/DcyCDRsRQ1E2jrgxrS9ig3WhK50nZtuoQ0Dw==",
+      "declaredLicenses": [
+        "BSD-3-Clause"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/tough-cookie",
@@ -61275,7 +61746,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:tr46@6.0.0#464e3128fe5e3688",
+      "ecosystem": "npm",
+      "name": "tr46",
+      "version": "6.0.0",
+      "resolution": "integrity:sha512-bLVMLPtstlZ4iMQHpFHTR7GAGj2jxi8Dg0s2h2MafAE4uSWF98FC/3MomU51iQAMf8/qDUbKWf5GxuvvVcXEhw==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/tr46",
@@ -62270,6 +62758,31 @@
       ]
     },
     {
+      "id": "npm:undici@7.30.5#aa94838e0c7dcada",
+      "ecosystem": "npm",
+      "name": "undici",
+      "version": "7.30.5",
+      "resolution": "integrity:sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/undici",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
       "id": "npm:undici-types@6.21.0#490b7097a0e6353a",
       "ecosystem": "npm",
       "name": "undici-types",
@@ -62303,6 +62816,31 @@
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/undici-types",
+          "scope": "development",
+          "declaredLicenses": [
+            "MIT"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "npm:undici-types@7.30.5#d37cdcb455033b41",
+      "ecosystem": "npm",
+      "name": "undici-types",
+      "version": "7.30.5",
+      "resolution": "integrity:sha512-a7IeEusGkDAIezxBxsQW2NZLJrNtxPChjxarkNgU2st5aaIq1Ergu5s0NuU3yJE64bUrj92BGWSWFoCpEEHUng==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
+        {
+          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
+          "locator": "/packages/node_modules/@types/jsdom/node_modules/undici-types",
           "scope": "development",
           "declaredLicenses": [
             "MIT"
@@ -63397,7 +63935,24 @@
           "declaredLicenses": [
             "BSD-2-Clause"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:webidl-conversions@8.0.1#5072d19c198794f4",
+      "ecosystem": "npm",
+      "name": "webidl-conversions",
+      "version": "8.0.1",
+      "resolution": "integrity:sha512-BMhLD/Sw+GbJC21C/UgyaZX41nPt8bUTg+jWyDeg7e7YN4xOM05YPSIXceACnXVtqyEw/LMClUQMtMZ+PGGpqQ==",
+      "declaredLicenses": [
+        "BSD-2-Clause"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/webidl-conversions",
@@ -63769,14 +64324,6 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
-        {
-          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
-          "locator": "/packages/node_modules/whatwg-encoding",
-          "scope": "development",
-          "declaredLicenses": [
-            "MIT"
-          ]
         }
       ]
     },
@@ -63810,7 +64357,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:whatwg-mimetype@5.0.0#55586050a11e867f",
+      "ecosystem": "npm",
+      "name": "whatwg-mimetype",
+      "version": "5.0.0",
+      "resolution": "integrity:sha512-sXcNcHOC51uPGF0P/D4NVtrkjSU2fNsm9iog4ZvZJsL3rjoDAzXZhkm2MWt1y+PUdggKAYVoMAIYcs78wJ51Cw==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/whatwg-mimetype",
@@ -63851,7 +64415,24 @@
           "declaredLicenses": [
             "MIT"
           ]
-        },
+        }
+      ]
+    },
+    {
+      "id": "npm:whatwg-url@16.0.1#fd15d3c1359e9343",
+      "ecosystem": "npm",
+      "name": "whatwg-url",
+      "version": "16.0.1",
+      "resolution": "integrity:sha512-1to4zXBxmXHV3IiSSEInrreIlu02vUOvrhxJJH5vcxYTBDAx51cqZiKdyTxlecdKNSjj8EcxGBxNf6Vg+945gw==",
+      "declaredLicenses": [
+        "MIT"
+      ],
+      "licenseEvidenceStatus": "lock-or-exact-source-metadata-recorded",
+      "distributionClass": "repository-build-input",
+      "publicationDecision": "not-a-final-artifact-conclusion",
+      "reviewBindings": [],
+      "exactLicenseEvidenceIds": [],
+      "observedIn": [
         {
           "source": "packages/gutenberg/hxx-tooling/package-lock.json",
           "locator": "/packages/node_modules/whatwg-url",
@@ -64499,14 +65080,6 @@
           "source": "packages/gutenberg/build-tooling/package-lock.json",
           "locator": "/packages/node_modules/ws",
           "scope": "runtime",
-          "declaredLicenses": [
-            "MIT"
-          ]
-        },
-        {
-          "source": "packages/gutenberg/hxx-tooling/package-lock.json",
-          "locator": "/packages/node_modules/ws",
-          "scope": "development",
           "declaredLicenses": [
             "MIT"
           ]
@@ -65825,8 +66398,8 @@
   "unresolvedLicenseEvidence": [],
   "summary": {
     "sourceCount": 29,
-    "componentObservationCount": 3765,
-    "uniqueComponentCount": 2093,
+    "componentObservationCount": 3775,
+    "uniqueComponentCount": 2122,
     "unresolvedLicenseEvidenceCount": 0
   }
 }

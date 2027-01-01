@@ -184,17 +184,15 @@ The other high entries that `npm audit` counts are parents flagged through
 these packages, such as `@wordpress/scripts`, webpack-dev-server, lighthouse,
 puppeteer-core and jsdom. `@wordpress/scripts` 37.3.0 cleared the advisories
 known on 2026-12-10, but it is outside the WordPress 7.0 profile. parse5 is
-fixed only in 8.1.1; jsdom 26.1.0 needs parse5 7, and the newest
-jest-environment-jsdom (30.5.2) still needs jsdom 26 (`wordpresshx-g8.16`).
+fixed in 8.1.1. Here and in the Recipe Cards benchmark, `@wordpress/scripts`
+31.5.0 requires `jest-environment-jsdom` ^30.2.0. Through 30.5.2 that
+environment still requires jsdom 26, which needs parse5 7 (`wordpresshx-g8.16`).
 
 ### `packages/gutenberg/hxx-tooling/package-lock.json`
 
-These packages run only in the repository's HXX and differential checks.
-`wphx` does not install them.
-
-| Package | Path | High advisories | Why the vulnerable code is not reached |
-| --- | --- | --- | --- |
-| parse5 7.3.0 | `jsdom` | GHSA-wp8c-jm64-5g84 | `verify-hxx.mjs` and `test/differential-runtime/run.mjs` give jsdom one fixed empty page each. React then builds the document with DOM calls, and any markup a library parses comes from the committed fixtures. Two low surrogates in a row could only fail the test. |
+The HXX and differential checks pin jsdom 28.1.0 and `@types/jsdom` 28.0.3
+directly. Both use parse5 8.1.1, so this lock needs no parse5 exception.
+`wphx` does not install these test dependencies.
 
 ### `benchmarks/recipe-cards-php/package-lock.json`
 

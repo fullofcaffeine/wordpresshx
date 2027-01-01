@@ -6,6 +6,10 @@ All notable project changes will be recorded here once versioning policy is acce
 
 ### Fixed
 
+- The Gutenberg HXX and differential tests now use parse5 8.1.1 through
+  jsdom 28 and its types. The separate WordPress build tools and Recipe
+  Cards benchmark still use parse5 7 through Jest.
+
 - The block compiler now flags `EitherType` values that can hide an object
   in a save view or migration. For example, passing a `Stamp` to a string
   helper through `EitherType<String, Stamp>` could run `Stamp.toString()`
