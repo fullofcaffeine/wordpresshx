@@ -44,8 +44,9 @@ entry given as the first argument (packages/cli/build/wphx.js), this script:
 5. deactivates and deletes each plugin as the Plugins screen does.
 
 In the same site it then uses the block of packages/cli/test/rest-calls, which
-calls its own plugin's REST routes: test-rest-calls.py builds and checks it, and
-rest-calls-playwright.mjs lists the steps.
+calls its own plugin's REST routes. test-rest-calls.py builds and checks it
+alongside the two editor examples, before the site starts. The browser steps
+are in rest-calls-playwright.mjs.
 
 Every expected value is written by hand from the examples' source and
 WordPress 7.0 behavior.
@@ -72,6 +73,9 @@ sys.path.insert(0, str(ROOT / "scripts/scaffold"))
 sys.path.insert(0, str(ROOT / "scripts/examples"))
 
 sys.path.insert(0, str(ROOT / "packages/cli/scripts"))
+sys.path.insert(0, str(ROOT / "scripts/lib"))
+
+from parallel_checks import run_checks  # noqa: E402
 
 plugin_production = import_module("test-plugin-production")
 plugin_blocks = import_module("test-plugin-blocks")
@@ -430,10 +434,13 @@ def run(cli: Path) -> dict[str, object]:
 
     with tempfile.TemporaryDirectory(prefix="wordpresshx-editor-examples-") as raw:
         scratch = Path(raw).resolve()
-        built = build(cli, scratch)
+        # The two suites share only the compiled CLI and SDK. Each owns its projects
+        # and runs its edits in order. Wait for both before starting the shared site.
+        built, rest_calls_package = run_checks([
+            lambda: build(cli, scratch),
+            lambda: rest_calls.check(cli, scratch / "rest-calls"),
+        ])
         lap("build")
-        rest_calls_package = rest_calls.check(cli, scratch / "rest-calls")
-        lap("restCallsBuild")
         site = Site()
         try:
             site.start()
