@@ -120,7 +120,7 @@ class DevEngine {
 		this.invocation = invocation;
 		this.events = events;
 		this.compiler = new ManagedCompiler(message -> warning(message), message -> note(message), message -> serverWrong(message));
-		this.watcher = new WatchGraph(context.bootstrap.root, path -> changed(path), message -> watcherProblem(message), () -> checkInputs());
+		this.watcher = new WatchGraph(context.bootstrap.root, changed, watcherProblem, checkInputs, warning);
 		this.services = new ServiceSupervisor(events, failure -> serviceFatal(failure), invocation.fresh);
 	}
 

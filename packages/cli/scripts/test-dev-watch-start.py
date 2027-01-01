@@ -49,8 +49,8 @@ Two more sessions cover the check's other ends:
 6. Ctrl-C while the first check waits out the 5 s gap: exit 130, no
    `watch-ready`, and no check directory left.
 
-Two last sessions cover events lost or late long after the subscriptions
-report events. Node on macOS gets file events from fseventsd, which serves
+Two last sessions cover events lost or late long after watch-ready.
+Node on macOS gets file events from fseventsd, which serves
 every process of the machine; on a Mac at load average 30 to 40 it reported
 single writes into a directory watched for minutes 1.6 to 19.5 s late, or not
 within 60 s. `wphx dev` therefore also compares the file times of its inputs
@@ -65,8 +65,9 @@ that `watch-ready` waits for the event check.
 8. In the same session, a new folder in the source folder and, once `wphx
    dev` subscribed to it, a new module in it: a `change-detected` that names
    the module, then `build-published`.
-9. With the same module, a comment saved long after `watch-ready` is built
-   once, as in 1; then the module reports the save's event, late, as
+9. The module also refuses to watch the private probe directory. The warning
+   must not report a change to wordpress-hx.json. A comment saved long after
+   `watch-ready` is built once, as in 1. The module reports the save's event, late, as
    fseventsd does under load, in the same turn as an event about a file that
    does not exist: the `change-detected` of that file does not name the
    saved one.
@@ -133,6 +134,7 @@ import { syncBuiltinESMExports } from "node:module";
 
 const gapMs = __GAP_MS__;
 const mute = __MUTE__;
+const refuse = __REFUSE__;
 const requests = __REQUESTS__;
 const muted = new Map();
 setInterval(() => {
@@ -157,6 +159,7 @@ const log = __LOG__;
 const realWatch = fs.watch;
 let deafUntil = 0;
 fs.watch = function (target, options, listener) {
+  if (refuse && String(target).includes(refuse)) throw new Error("cannot watch the probe directory");
   deafUntil = performance.now() + gapMs;
   fs.appendFileSync(log, "watch " + String(target) + "\\n");
   const callback = typeof options === "function" ? options : listener;
@@ -213,13 +216,14 @@ def main() -> None:
         session_temporary = scratch / "session-tmp"
         session_temporary.mkdir()
 
-        def environment(gap_ms: int, mute: str) -> dict[str, str]:
+        def environment(gap_ms: int, mute: str, *, refuse: str = "") -> dict[str, str]:
             """The environment of a wphx dev session whose fs.watch has a gap of `gap_ms` and mutes directories naming `mute`."""
             log.write_text("", encoding="utf-8")
             preload = scratch / f"watch-{gap_ms}-{bool(mute)}.mjs"
             preload.write_text(
                 PRELOAD.replace("__GAP_MS__", str(gap_ms))
                 .replace("__MUTE__", json.dumps(mute))
+                .replace("__REFUSE__", json.dumps(refuse))
                 .replace("__REQUESTS__", json.dumps(str(requests)))
                 .replace("__LOG__", json.dumps(str(log))),
                 encoding="utf-8",
@@ -315,8 +319,7 @@ def main() -> None:
         finally:
             stopped("Ctrl-C stops wphx dev and removes its event check directory", session)
 
-        session = warm.Session(executable, project, environment(0, PROBE_PREFIX))
-        try:
+        def warned_before_ready(name: str) -> int:
             ready = session.wait_for(lambda value: value.get("event") == "watch-ready", 0, EVENT_TIMEOUT_S * 5)
             warned = [
                 value
@@ -325,7 +328,12 @@ def main() -> None:
                 and value.get("payload", {}).get("diagnostic", {}).get("code") == "WPHX2100"
                 and "could not confirm" in str(value.get("payload", {}).get("diagnostic", {}).get("message", ""))
             ]
-            check("a check that never sees an event warns before watch-ready", [] if len(warned) == 1 else [f"expected one WPHX2100 warning, got {warned}"])
+            check(name, [] if len(warned) == 1 else [f"expected one WPHX2100 warning, got {warned}"])
+            return ready
+
+        session = warm.Session(executable, project, environment(0, PROBE_PREFIX))
+        try:
+            warned_before_ready("a check that never sees an event warns before watch-ready")
         finally:
             stopped("then Ctrl-C stops wphx dev and removes its event check directory", session)
 
@@ -384,9 +392,9 @@ def main() -> None:
             stopped("then Ctrl-C stops wphx dev and removes its event check directory", session)
         shutil.rmtree(project / SOURCE / "fresh", ignore_errors=True)
 
-        session = warm.Session(executable, project, environment(0, str(SOURCE)))
+        session = warm.Session(executable, project, environment(0, str(SOURCE), refuse=PROBE_PREFIX))
         try:
-            session.wait_for(lambda value: value.get("event") == "watch-ready", 0, EVENT_TIMEOUT_S * 5)
+            ready = warned_before_ready("an unwatchable probe warns before watch-ready")
             time.sleep(SAVE_AFTER_READY_S)
             name = "a save whose file event comes late is built once"
             before = save("5")
@@ -394,6 +402,14 @@ def main() -> None:
             if index is None:
                 check(name, [f"no change-detected named {EDITED} within {EVENT_TIMEOUT_S:.0f} s"])
             else:
+                # Only Kitchen.hx changed. A probe warning used to schedule a configuration change
+                # that could also start a rebuild in the middle of a burst of saves.
+                spurious = [
+                    value
+                    for value in session.events[ready + 1 : index + 1]
+                    if value["event"] == "change-detected" and "wordpress-hx.json" in value["payload"]["changedPaths"]
+                ]
+                check("an unconfirmed probe does not invent a configuration edit", [f"unexpected change: {value}" for value in spurious])
                 built_once(name, before)
                 # Now the stand-in reports the save's event, as fseventsd does seconds late under load, together with an
                 # event about a file that does not exist. Both reach wphx dev in the same turn, so the second one's
