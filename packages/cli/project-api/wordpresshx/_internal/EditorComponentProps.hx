@@ -52,7 +52,10 @@ private function suppliedType(field:ClassField):Null<Type> {
  * Omission, React nodes, refs and unrelated Haxe records stay untouched.
  */
 function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
-	var propChecks = 0;
+	// HXX already has checks in the typed tree. Seeing one matters for
+	// rest arguments, but only a rewrite needs a copy of the function.
+	var propSites = 0;
+	var changed = false;
 	function walk(e:TypedExpr, expected:Null<Type>, returns:Null<Type>):TypedExpr {
 		function same(expr:TypedExprDef):TypedExpr {
 			return {expr: expr, pos: e.pos, t: e.t};
@@ -77,12 +80,12 @@ function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
 					final checked = [];
 					var needsSpread = false;
 					for (i => value in values) {
-						final before = propChecks;
+						final before = propSites;
 						checked.push(walk(value, i < fixed ? args[i].t : rest, returns));
 						// Haxe 4.3.7 stops checking after the last parameter.
 						// Later arguments can contain a nested component call
 						// even when the outer helper takes ordinary values.
-						if (i >= args.length && propChecks > before) {
+						if (i >= args.length && propSites > before) {
 							needsSpread = true;
 						}
 					}
@@ -92,6 +95,7 @@ function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
 						final items = checked.splice(fixed, values.length - fixed);
 						final array:TypedExpr = {expr: TArrayDecl(items), t: last.followWithAbstracts(), pos: pos};
 						checked.push({expr: TUnop(OpSpread, false, array), t: last, pos: pos});
+						changed = true;
 					}
 					checked;
 				case _:
@@ -104,6 +108,11 @@ function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
 			case TBinop(OpAssign, target, value):
 				same(TBinop(OpAssign, visit(target), walk(value, target.t, returns)));
 			case TCall(target, values):
+				// BrowserHxxLowerer places named and inline prop checks
+				// inside the arguments of these JSX markers.
+				if (target.expr.match(TField(_, FStatic(_.get() => {module: "genes.react.internal.Jsx"}, _)))) {
+					propSites++;
+				}
 				same(TCall(visit(target), arguments(target.t, values)));
 			case TNew(owner, params, values):
 				final type = owner.get();
@@ -149,7 +158,8 @@ function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
 						final checked = if (type != null && NullCopies.mayBeNull(value)) {
 							// Haxe types (value : T) as TCast with the supplied type.
 							// Only null safety reads this copy. No conversion reaches JS.
-							propChecks++;
+							propSites++;
+							changed = true;
 							{expr: TCast(value, null), pos: value.pos, t: type};
 						} else {
 							value;
@@ -162,6 +172,6 @@ function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
 		}
 	}
 	final copy = walk(body, initial, null);
-	return propChecks > 0 ? copy : null;
+	return changed ? copy : null;
 }
 #end
