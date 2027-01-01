@@ -43,6 +43,13 @@ class WatchGraph {
 	/** Called when the file-time check found a change that no read of the inputs has covered since (`checkTimes`). */
 	final onUnseen:Void->Void;
 
+	/**
+		A failed event check leaves the input subscriptions in place. Warn and
+		let the waiting callbacks recheck the inputs. Scheduling a repair as
+		for a broken subscription can split the first burst of saves.
+	**/
+	final onUnconfirmed:String->Void;
+
 	final watchers:Map<String, FSWatcher> = [];
 
 	/**
@@ -83,11 +90,12 @@ class WatchGraph {
 	var probeWatcher:Null<FSWatcher> = null;
 	var probeTimer:Null<Timer> = null;
 
-	public function new(root:String, onChange:String->Void, onProblem:String->Void, onUnseen:Void->Void) {
+	public function new(root:String, onChange:String->Void, onProblem:String->Void, onUnseen:Void->Void, onUnconfirmed:String->Void) {
 		this.root = root;
 		this.onChange = onChange;
 		this.onProblem = onProblem;
 		this.onUnseen = onUnseen;
+		this.onUnconfirmed = onUnconfirmed;
 	}
 
 	/**
@@ -370,7 +378,7 @@ class WatchGraph {
 
 	/** Run the waiting callbacks without a confirmed event, and say so. */
 	function unconfirmed(reason:String):Void {
-		onProblem("wphx dev could not confirm that its new watch subscriptions report file events ("
+		onUnconfirmed("wphx dev could not confirm that its new watch subscriptions report file events ("
 			+ reason
 			+ "); until they do, it finds a save only by its file-time check, about a second later");
 		live();
