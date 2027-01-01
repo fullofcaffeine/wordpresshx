@@ -406,12 +406,17 @@ final class ButtonView {
 		final local:ButtonProps = {disabled: maybe};
 		final first = show({disabled: maybe});
 		final group = buttons({disabled: maybe}, false, {disabled: maybe}, {disabled: maybe});
-		return <div>{first}{group}<Button {...local}/></div>;
+		final nested = stack(show({}), buttons({}, false, {}, {disabled: maybe}));
+		return <div>{first}{group}{nested}<Button {...local}/></div>;
 	}
 
 	static function buttons(first:ButtonProps, ?compact:Bool, ...rest:ButtonProps):BrowserNode {
 		if (rest.length < 2) return show(first);
 		return <div>{show(first)}{show(rest[0])}{show(rest[1])}</div>;
+	}
+
+	static function stack(...nodes:BrowserNode):BrowserNode {
+		return <div>{nodes[0]}{nodes[1]}</div>;
 	}
 
 	static function count(...items:{final ?disabled:Bool;}):Int {
@@ -423,7 +428,7 @@ final class ButtonView {
 		final optional:{final ?disabled:Bool;} = {disabled: maybe};
 		final total = count(optional, {disabled: maybe});
 		if (maybe == null) return buttons({});
-		final guarded = buttons({}, null, {}, {disabled: maybe});
+		final guarded = stack(show({}), buttons({}, null, {}, {disabled: maybe}));
 		final local:ButtonProps = {disabled: maybe, ref: null};
 		return <div>{show(local)}{show({disabled: maybe})}{show({disabled: false})}{show({disabled: true})}</div>;
 	}
@@ -1451,6 +1456,7 @@ class Checks:
                 f"{button}:11:36: Null safety: Cannot cast nullable value to not nullable type.",
                 f"{button}:11:62: Null safety: Cannot cast nullable value to not nullable type.",
                 f"{button}:11:81: Null safety: Cannot cast nullable value to not nullable type.",
+                f"{button}:12:68: Null safety: Cannot cast nullable value to not nullable type.",
                 "  fix: " + cast_form,
             ],
             expected_remediations=[cast_form],
