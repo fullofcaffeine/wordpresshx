@@ -1,9 +1,11 @@
 package wordpress.hx.gutenberg.hxx._internal;
 
 #if macro
-import haxe.Json;
 import haxe.macro.Context;
 import sys.io.File;
+import wordpress.hx.build._internal.JsonObjectReader;
+import wordpress.hx.build._internal.JsonObjectReader.JsonReadError;
+import wordpress.hx.build._internal.JsonParser;
 
 typedef BrowserHxxComponentProfile = {
 	final tag:String;
@@ -86,11 +88,7 @@ class BrowserHxxProfile {
 			Context.error('WPX3201: no browser HXX profile data exists for ${selected}.', Context.currentPos());
 		}
 		Context.registerModuleDependency(Context.getLocalModule(), path);
-		final profile:BrowserHxxProfileData = try {
-			Json.parse(File.getContent(path));
-		} catch (_:haxe.Exception) {
-			Context.error('WPX3202: browser HXX profile data for ${selected} is malformed.', Context.currentPos());
-		}
+		final profile = read(path, 'browser HXX profile data for ${selected}', BrowserHxxProfileReader.profile);
 		validate(profile, selected);
 		var resolved = profile;
 		final origins = [for (component in profile.components) component.tag => "the base catalog"];
@@ -134,6 +132,20 @@ class BrowserHxxProfile {
 		return null;
 	}
 
+	/** Keep JSON failures at the markup that requested the profile, before caching any data. */
+	private static function read<T>(path:String, label:String, decode:JsonObjectReader->T):T {
+		final value = try {
+			JsonParser.parse(File.getContent(path));
+		} catch (_:haxe.Exception) {
+			Context.error('WPX3202: $label is malformed.', Context.currentPos());
+		}
+		return try {
+			decode(JsonObjectReader.from(value, "root", "WPX3202"));
+		} catch (error:JsonReadError) {
+			Context.error('${error.code}: $label is malformed: ${error.message}.', Context.currentPos());
+		}
+	}
+
 	private static function validate(profile:BrowserHxxProfileData, selected:String):Void {
 		if (profile.schemaVersion != 1 || profile.profileId != selected || profile.catalogRevision != '${selected}/catalog-v1') {
 			Context.error('WPX3202: browser HXX profile identity does not match ${selected}.', Context.currentPos());
@@ -153,11 +165,7 @@ class BrowserHxxProfile {
 			Context.error('WPX3201: no browser HXX catalog ${catalogId} exists for ${selected}.', Context.currentPos());
 		}
 		Context.registerModuleDependency(Context.getLocalModule(), path);
-		final catalog:BrowserHxxCatalogData = try {
-			Json.parse(File.getContent(path));
-		} catch (_:haxe.Exception) {
-			Context.error('WPX3202: browser HXX catalog ${catalogId} for ${selected} is malformed.', Context.currentPos());
-		}
+		final catalog = read(path, 'browser HXX catalog ${catalogId} for ${selected}', BrowserHxxProfileReader.catalog);
 		if (catalog.schemaVersion != 1
 			|| catalog.profileId != selected
 			|| catalog.catalogId != catalogId

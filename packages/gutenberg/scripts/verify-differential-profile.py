@@ -78,6 +78,7 @@ def main() -> None:
     assert common == [
         "-lib genes-ts",
         "-lib tink_hxx",
+        "-cp ../build/src",
         "-cp ../hxx/src",
         "-cp src",
         "-cp test/differential-fixture/src",

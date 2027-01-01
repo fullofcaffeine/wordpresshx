@@ -199,6 +199,11 @@ all_catalogs="$(
     -main Main \
     -js "${tooling_root}/catalog-fixture/index.tsx"
 )
+expect_compile_failure "malformed_profile" \
+  "test-negative-hxx/malformed_profile/Main.hx:7: characters 10-45 : WPX3202: browser HXX profile data for wp70-release is malformed: root is missing field policy."
+expect_compile_failure "malformed_catalog" \
+  "test-negative-hxx/malformed_catalog/Main.hx:7: characters 10-48 : WPX3202: browser HXX catalog incomplete for wp70-release is malformed: components[0] is missing field request." \
+  -D wordpress_hx_browser_hxx_catalog=incomplete
 expect_compile_failure "conflicting_catalog" \
   "WPX3202: browser HXX component PanelBody differs between catalog editor-plugin and catalog conflict-fixture." \
   -D wordpress_hx_browser_hxx_catalog=editor-plugin,conflict-fixture

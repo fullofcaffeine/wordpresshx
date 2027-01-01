@@ -2114,8 +2114,6 @@ def arguments(entry_point: str, api: Path, output: Path, extensions: bool) -> li
     )
     return [
         "profiles/hxx-common.hxml",
-        "-cp",
-        "../build/src",
         "-D",
         f"wordpress_hx_browser_hxx_catalog={catalogs()}",
         "-cp",
