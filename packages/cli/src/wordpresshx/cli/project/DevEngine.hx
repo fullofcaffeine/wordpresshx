@@ -163,11 +163,14 @@ class DevEngine {
 	function initialBuild():Void {
 		building = true;
 		final attempt = context;
+		// A save found by the read just after watch-ready can be the first of a burst,
+		// even if the platform has yet to report a single file event.
+		final finish = () -> finishAttempt(attempt, DEBOUNCE_MS);
 		final buildId = nextBuildId();
 		final failed = (failure:CliFailure) -> {
 			retain(attempt, buildId, "initial", failure);
 			activateWatcher(attempt, () -> {
-				finishAttempt(attempt);
+				finish();
 				if (Std.isOfType(failure, ServerTypingFailure)) {
 					checkTyping(attempt);
 				}
@@ -181,7 +184,7 @@ class DevEngine {
 			beforePublication(attempt, buildId, "initial", () -> guarded(failed, () -> {
 				final result = publish == null ? null : publish();
 				if (result == null) {
-					activateWatcher(attempt, () -> finishAttempt(attempt));
+					activateWatcher(attempt, finish);
 					return;
 				}
 				generation++;
@@ -190,7 +193,7 @@ class DevEngine {
 				settleQuality(result);
 				reconcileServices(attempt, buildId, false, () -> {
 					activateWatcher(attempt, () -> {
-						finishAttempt(attempt);
+						finish();
 						// After the watcher is live: the gate's processes compete with the first file events of a session.
 						startQuality(attempt, buildId, result.deferredQuality);
 					});
@@ -269,10 +272,7 @@ class DevEngine {
 			return;
 		}
 		pending.set(path, true);
-		if (debounce != null) {
-			debounce.stop();
-		}
-		debounce = Timer.delay(flush, DEBOUNCE_MS);
+		schedulePending(DEBOUNCE_MS);
 	}
 
 	function flush():Void {
@@ -610,7 +610,7 @@ class DevEngine {
 		]));
 	}
 
-	function finishAttempt(attempt:ProjectContext):Void {
+	function finishAttempt(attempt:ProjectContext, pendingDelayMs:Int = 0):Void {
 		final read = PluginCompilationRegistry.takeExternPhp(attempt.bootstrap.root);
 		if (read != null) {
 			externPhp = read;
@@ -649,7 +649,7 @@ class DevEngine {
 			pending.set(path, true);
 		}
 		building = false;
-		schedulePending();
+		schedulePending(pendingDelayMs);
 	}
 
 	/** The `externPhp` files whose bytes are not those that the last build read. */
@@ -720,10 +720,18 @@ class DevEngine {
 		schedulePending();
 	}
 
-	function schedulePending():Void {
-		if (!shuttingDown && pending.keys().hasNext() && debounce == null) {
-			debounce = Timer.delay(flush, 0);
+	/** A fresh save restarts the debounce. Draining queued work after a build must respect a timer already running. */
+	function schedulePending(delayMs:Int = 0):Void {
+		if (shuttingDown || !pending.keys().hasNext()) {
+			return;
 		}
+		if (debounce != null) {
+			if (delayMs == 0) {
+				return;
+			}
+			debounce.stop();
+		}
+		debounce = Timer.delay(flush, delayMs);
 	}
 
 	function drainPending():Array<String> {
