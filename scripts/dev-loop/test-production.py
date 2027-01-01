@@ -70,17 +70,37 @@ def owned_bytes(project: Path) -> dict[str, bytes]:
     return {path.as_posix(): (project / path).read_bytes() for path in OWNED_PATHS}
 
 
-def save(project: Path, relative: str, content: bytes) -> None:
-    """Replace a file of the project in one step, while wphx dev runs.
+def edit_project(session: DevSession, source: str) -> None:
+    """Make edits where the watcher runs. Docker Desktop may delay host changes.
 
-    write_text empties the file first and writes it after that. wphx dev reads
-    its inputs again as soon as a build ends, so a write right after a build
-    could be read in between: it then builds the empty file first.
+    Stage whole files beside the watched project so a rebuild cannot read a
+    truncated input. Keep the original bytes there until the matching repair.
     """
-    # Next to the project, where wphx dev does not look.
-    partial = project.parent / "save.partial"
-    partial.write_bytes(content)
-    os.replace(partial, project / relative)
+    session.run_node(
+        """
+const fs = require('fs');
+const site = 'src/acme/site/Site.hx';
+const added = 'src/acme/site/components/Added.hxx';
+const renamed = 'src/acme/site/components/Renamed.hxx';
+const lock = '.wphx/project.lock.json';
+const hxml = '.wphx/bootstrap/project.hxml';
+const original = file => '../' + require('path').basename(file) + '.original';
+
+function save(file, bytes) {
+  fs.writeFileSync('../save.partial', bytes, {flag: 'wx'});
+  fs.renameSync('../save.partial', file);
+}
+function amend(file, prefix, suffix) {
+  const bytes = fs.readFileSync(file);
+  fs.writeFileSync(original(file), bytes, {flag: 'wx'});
+  save(file, Buffer.concat([Buffer.from(prefix), bytes, Buffer.from(suffix)]));
+}
+function restore(file) {
+  fs.renameSync(original(file), file);
+}
+"""
+        + source
+    )
 
 
 def make_tools(evidence: Path) -> Path:
@@ -220,6 +240,11 @@ function compile(hxml) {
   if (hxml !== '.wphx/bootstrap/project.hxml') process.exit(64);
   const sourcePath = path.join(process.cwd(), 'src/acme/site/Site.hx');
   const initial = fs.readFileSync(sourcePath, 'utf8');
+  // Apply the staged second save only once this compile has read the first.
+  // A separate docker exec could miss the entire slow compile on a busy host.
+  if (initial.includes('SLOW_HAXE first snapshot')) {
+    fs.renameSync('../next-site', sourcePath);
+  }
   const delay = initial.includes('SLOW_HAXE') ? 500 : 10;
   setTimeout(() => {
     const source = fs.readFileSync(sourcePath, 'utf8');
@@ -2388,8 +2413,6 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             assert (project / ".wphx/runtime/compiler-server.json").is_file()
 
             burst_start = len(session.events)
-            site = "src/acme/site/Site.hx"
-            source = project / site
             session.run_node(
                 "const fs=require('fs');"
                 "fs.appendFileSync('src/acme/site/Site.hx','\\n// burst source\\n');"
@@ -2418,7 +2441,7 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             generation_two_owned = owned_bytes(project)
 
             failed_start = len(session.events)
-            save(project, site, b"// BROKEN_HAXE\n" + source.read_bytes())
+            edit_project(session, r"amend(site, '// BROKEN_HAXE\n', '');")
             _, diagnostic = session.wait_for(
                 "diagnostic",
                 after=failed_start,
@@ -2446,14 +2469,14 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             }, diagnostic
 
             repair_start = len(session.events)
-            save(project, site, source.read_bytes().replace(b"// BROKEN_HAXE\n", b"", 1))
-            nested = project / "src/acme/site/components"
-            nested.mkdir()
-            added = nested / "Added.hxx"
-            save(
-                project,
-                "src/acme/site/components/Added.hxx",
-                b"package acme.site.components;\nclass Added {}\n",
+            # One exec keeps the repair and the new module in the same edit burst.
+            edit_project(
+                session,
+                r"""
+restore(site);
+fs.mkdirSync('src/acme/site/components');
+save(added, 'package acme.site.components;\nclass Added {}\n');
+""",
             )
             _, generation_three = session.wait_for(
                 "build-published",
@@ -2465,15 +2488,14 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             ]
 
             rename_start = len(session.events)
-            renamed = nested / "Renamed.hxx"
-            added.rename(renamed)
+            edit_project(session, "fs.renameSync(added, renamed);")
             session.wait_for(
                 "build-published",
                 after=rename_start,
                 predicate=lambda value: value["payload"].get("generation") == 4,
             )
             delete_start = len(session.events)
-            renamed.unlink()
+            edit_project(session, "fs.unlinkSync(renamed);")
             session.wait_for(
                 "build-published",
                 after=delete_start,
@@ -2488,9 +2510,8 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             )
             time.sleep(0.3)
 
-            lock_bytes = (project / ".wphx/project.lock.json").read_bytes()
             lock_failure_start = len(session.events)
-            save(project, ".wphx/project.lock.json", lock_bytes + b" ")
+            edit_project(session, "amend(lock, '', ' ');")
             session.wait_for(
                 "change-detected",
                 after=lock_failure_start,
@@ -2501,7 +2522,7 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             lock_retained = owned_bytes(project)
             time.sleep(0.2)
             lock_repair_start = len(session.events)
-            save(project, ".wphx/project.lock.json", lock_bytes)
+            edit_project(session, "restore(lock);")
             session.wait_for(
                 "change-detected",
                 after=lock_repair_start,
@@ -2516,9 +2537,7 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             assert owned_bytes(project) == lock_retained
 
             restart_start = len(session.events)
-            hxml = ".wphx/bootstrap/project.hxml"
-            hxml_source = (project / hxml).read_bytes()
-            save(project, hxml, hxml_source + b"# compiler identity change\n")
+            edit_project(session, r"amend(hxml, '', '# compiler identity change\n');")
             _, replacement_server = session.wait_for(
                 "compiler-server-ready", after=restart_start
             )
@@ -2544,7 +2563,7 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             )
 
             projection_repair_start = len(session.events)
-            save(project, hxml, hxml_source)
+            edit_project(session, "restore(hxml);")
             _, restored_server = session.wait_for(
                 "compiler-server-ready", after=projection_repair_start
             )
@@ -2558,14 +2577,16 @@ def run(runtime: Path, browser_tooling: Path) -> dict[str, object]:
             )
 
             stability_start = len(session.events)
-            save(project, site, source.read_bytes() + b"\n// SLOW_HAXE first snapshot\n")
-            session.wait_for("rebuild-scheduled", after=stability_start)
-            time.sleep(0.12)
-            save(
-                project,
-                site,
-                source.read_bytes().replace(b"first snapshot", b"second snapshot"),
+            edit_project(
+                session,
+                r"""
+const source = fs.readFileSync(site);
+const snapshot = name => Buffer.concat([source, Buffer.from('\n// SLOW_HAXE ' + name + ' snapshot\n')]);
+fs.writeFileSync('../next-site', snapshot('second'), {flag: 'wx'});
+save(site, snapshot('first'));
+""",
             )
+            session.wait_for("rebuild-scheduled", after=stability_start)
             session.wait_for(
                 "diagnostic",
                 after=stability_start,
