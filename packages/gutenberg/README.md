@@ -151,9 +151,11 @@ another type.
 
 For named props and values written directly inside a spread such as
 `{...{checked: maybe}}`, a guard can narrow `maybe`. In a project, `wphx`
-uses Haxe's null safety to check these values. Without null safety, including
-in code with `@:nullSafety(Off)`, a typed nullable expression can still reach
-the generated TSX, where TypeScript can reject it.
+uses Haxe's null safety to check these values. For a helper such as
+`stack(...nodes:BrowserNode)`, this includes markup in every argument.
+Without null safety, including in code with `@:nullSafety(Off)`, a typed
+nullable expression can still reach the generated TSX, where TypeScript
+can reject it.
 
 The registration-proof fixture in
 [`test/hxx-fixture`](test/hxx-fixture/src/sdk032/fixture/Main.hx) is a complete
