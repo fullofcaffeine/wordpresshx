@@ -428,8 +428,6 @@ class PluginEditorBuild {
 	static function sdkArguments(sdk:String):Array<String> {
 		return [
 			"profiles/hxx-common.hxml",
-			"-cp",
-			"../build/src",
 			"-D",
 			"wordpress_hx_browser_hxx_catalog=" + catalogIds(sdk).join(",")
 		];

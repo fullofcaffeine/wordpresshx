@@ -200,7 +200,6 @@ generate_browser() {
   (
     cd "${package_root}"
     "${lix_haxe}" profiles/hxx-common.hxml \
-      -cp ../build/src \
       -D wordpress_hx_browser_hxx_catalog=static-block \
       -cp test/save-effects-fixture/src \
       -main recipes.Main \
@@ -214,7 +213,6 @@ generate_browser() {
   (
     cd "${package_root}"
     "${lix_haxe}" profiles/hxx-common.hxml \
-      -cp ../build/src \
       -D wordpress_hx_browser_hxx_catalog=static-block \
       -cp test/comment-attributes-fixture/src \
       -main comments.Reads \
@@ -229,7 +227,6 @@ generate_browser() {
   (
     cd "${package_root}"
     "${lix_haxe}" profiles/hxx-common.hxml \
-      -cp ../build/src \
       -D wordpress_hx_browser_hxx_catalog=static-block \
       -cp test/enum-attributes-fixture/src \
       -main panels.Main \
@@ -260,7 +257,6 @@ check_compile_failure() {
     cd "${package_root}"
     "${lix_haxe}" \
       profiles/hxx-common.hxml \
-      -cp ../build/src \
       -D wordpress_hx_browser_hxx_catalog=static-block \
       -cp "test-negative-static-block/${fixture}" \
       -cp test/static-block-fixture/src \
@@ -543,7 +539,7 @@ expect_weak_failure() {
   cat >"${root}/Main.hx"
   if (
     cd "${package_root}"
-    "${lix_haxe}" profiles/hxx-common.hxml -cp ../build/src -D wordpress_hx_browser_hxx_catalog=static-block \
+    "${lix_haxe}" profiles/hxx-common.hxml -D wordpress_hx_browser_hxx_catalog=static-block \
       -cp "${root}" -cp test/static-block-fixture/src -main Main \
       -D "wordpress_hx_static_block_plan=${root}/plan.json" -js "${root}/out/editor.tsx"
   ) >"${root}.txt" 2>&1; then
@@ -619,7 +615,6 @@ mkdir -p "${checks_root}"
   cd "${package_root}"
   "${lix_haxe}" \
     profiles/hxx-common.hxml \
-    -cp ../build/src \
     -D wordpress_hx_browser_hxx_catalog=static-block \
     -cp test/save-effects-fixture/src \
     -cp test/static-block-fixture/src \
@@ -674,7 +669,6 @@ mkdir -p "${initializer_root}"
   cd "${package_root}"
   "${lix_haxe}" \
     profiles/hxx-common.hxml \
-    -cp ../build/src \
     -D wordpress_hx_browser_hxx_catalog=static-block \
     -cp test/attribute-initializer-fixture/src \
     -main initializers.Main \
@@ -713,7 +707,6 @@ mkdir -p "${toggle_root}"
   cd "${package_root}"
   "${lix_haxe}" \
     profiles/hxx-common.hxml \
-    -cp ../build/src \
     -D wordpress_hx_browser_hxx_catalog=static-block \
     "${toggle_arguments[@]}" \
     -main toggle.Main \
