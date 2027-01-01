@@ -52,7 +52,7 @@ private function suppliedType(field:ClassField):Null<Type> {
  * Omission, React nodes, refs and unrelated Haxe records stay untouched.
  */
 function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
-	var changed = false;
+	var propChecks = 0;
 	function walk(e:TypedExpr, expected:Null<Type>, returns:Null<Type>):TypedExpr {
 		function same(expr:TypedExprDef):TypedExpr {
 			return {expr: expr, pos: e.pos, t: e.t};
@@ -66,11 +66,34 @@ function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
 		function arguments(signature:Null<Type>, values:Array<TypedExpr>):Array<TypedExpr> {
 			return switch signature == null ? null : Context.follow(signature) {
 				case TFun(args, _):
-					// Haxe may leave trailing optional arguments out of the call.
-					[
-						for (i => value in values)
-							walk(value, i < args.length ? args[i].t : null, returns)
-					];
+					// Haxe keeps a single Rest<T> parameter in the signature but
+					// gives each supplied value its own slot in the typed call.
+					final last = args.length > 0 && values.length >= args.length ? Context.follow(args[args.length - 1].t) : null;
+					final rest = switch last {
+						case TAbstract(_.get() => {pack: ["haxe"], name: "Rest"}, [element]): element;
+						case _: null;
+					};
+					final fixed = rest == null ? args.length : args.length - 1;
+					final checked = [];
+					var needsSpread = false;
+					for (i => value in values) {
+						final before = propChecks;
+						checked.push(walk(value, i < fixed ? args[i].t : rest, returns));
+						// Haxe 4.3.7 stops checking after the last parameter.
+						// Later arguments can contain a nested component call
+						// even when the outer helper takes ordinary values.
+						if (i >= args.length && propChecks > before) {
+							needsSpread = true;
+						}
+					}
+					if (rest != null && needsSpread) {
+						// Keep every prop check in reach as one spread in the copy.
+						final pos = values[fixed].pos;
+						final items = checked.splice(fixed, values.length - fixed);
+						final array:TypedExpr = {expr: TArrayDecl(items), t: last.followWithAbstracts(), pos: pos};
+						checked.push({expr: TUnop(OpSpread, false, array), t: last, pos: pos});
+					}
+					checked;
 				case _:
 					values.map(visit);
 			}
@@ -126,7 +149,7 @@ function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
 						final checked = if (type != null && NullCopies.mayBeNull(value)) {
 							// Haxe types (value : T) as TCast with the supplied type.
 							// Only null safety reads this copy. No conversion reaches JS.
-							changed = true;
+							propChecks++;
 							{expr: TCast(value, null), pos: value.pos, t: type};
 						} else {
 							value;
@@ -139,6 +162,6 @@ function checked(body:TypedExpr, initial:Null<Type>):Null<TypedExpr> {
 		}
 	}
 	final copy = walk(body, initial, null);
-	return changed ? copy : null;
+	return propChecks > 0 ? copy : null;
 }
 #end
