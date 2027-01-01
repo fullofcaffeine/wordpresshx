@@ -2496,14 +2496,14 @@ save(added, 'package acme.site.components;\nclass Added {}\n');
             )
             delete_start = len(session.events)
             edit_project(session, "fs.unlinkSync(renamed);")
-            session.wait_for(
+            delete_index, _ = session.wait_for(
                 "build-published",
                 after=delete_start,
                 predicate=lambda value: value["payload"].get("generation") == 5,
             )
             session.wait_for(
                 "stage-skipped",
-                after=delete_start,
+                after=delete_index + 1,
                 predicate=lambda value: value["stage"] == "watching"
                 and value["payload"].get("reason")
                 == "published generation has no admitted reload adapter",
