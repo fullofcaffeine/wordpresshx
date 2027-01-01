@@ -122,7 +122,7 @@ def main() -> None:
         "@types/react-dom": "18.3.7",
         "@wordpress/element": "6.40.0",
         "esbuild": "0.27.2",
-        "jsdom": "26.1.0",
+        "jsdom": "28.1.0",
         "react": "18.3.1",
         "react-dom": "18.3.1",
         "typescript": "5.9.3",
