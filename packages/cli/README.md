@@ -2340,6 +2340,8 @@ own names; the error message fills it in.
 | <a id="wphx7414"></a>`WPHX7414` | A block context key is missing, repeated or not namespaced. | Give each provided field its own namespaced key, such as `@:key("acme/tone")`. |
 | <a id="wphx7415"></a>`WPHX7415` | A field named for a WordPress context value sets its own key. | Remove `@:key` to read the WordPress value or rename the field to read a different value. |
 | <a id="wphx7416"></a>`WPHX7416` | A block provides a context field without a matching stored attribute. | Provide `{field}` from a saved `{type}` attribute of the same name. |
+| <a id="wphx7417"></a>`WPHX7417` | An edit view takes a second parameter other than its block's required context class. | Take `context:{class}` after the edit props or remove the second parameter. |
+| <a id="wphx7418"></a>`WPHX7418` | An edit view's context class declares a constructor that can change the values WordPress gives it. | Remove the constructor of `{class}` so that the editor uses the declared fields directly. |
 | <a id="wphx7501"></a>`WPHX7501` | A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `KsesHtml`, which markup would trust without checking it again. | Change `{type}` to `{underlying}`. |
 | <a id="wphx7502"></a>`WPHX7502` | A loader returns `Void`, one value, or an `Array` of something other than records or `String` values, where markup takes a record, an `Array` of records or an `Array<String>`. | Change the return type of `{loader}` to a record, an `Array` of records or `Array<String>`, such as `{example}`. |
 | <a id="wphx7503"></a>`WPHX7503` | A record in a loader's result has a field that holds a record or an `Array`. | Replace `{field}` with fields of type `String`, `Int`, `Bool` or an enum abstract over `String` or `Int`. |
@@ -4998,7 +5000,27 @@ public static function render(card:Card, context:CardContext, content:BlockConte
   attributes and those extracted from HTML, so neither can supply the value. Set
   `context: CardContext` on the dynamic child. Its render function reads
   `context.title` from `nested-cards/title` or gets `""` outside the parent.
-  This types the server value only. The edit view's props are unchanged.
+- **Context while editing.** An edit view that needs the card title can
+  take the same context class after its usual props.
+
+  ```haxe
+  public static function edit(props:EditProps<Shelf>, context:CardContext):BrowserNode {
+      return <section {...BlockProps.edit({className: "shelf"})}>
+          <h2>{props.attributes.heading}</h2>
+          <p>{context.title == "" ? "No card" : context.title}</p>
+          <div {...InnerBlocksProps.edit(props, {className: "shelf__items"})} />
+      </section>;
+  }
+  ```
+
+  Gutenberg still calls the registered edit view with one props object.
+  The generated adapter reads the declared keys from `props.context` on
+  each render. In the editor a missing, null or mistyped value uses its
+  field's default. On the server a mistyped value still stops the render.
+  Use the declared class as a required second parameter
+  ([`WPHX7417`](#wphx7417)) and let Haxe generate its constructor
+  ([`WPHX7418`](#wphx7418)). Views that need no context keep their single
+  `EditProps` parameter. The saved block stores no copy of its parent's title.
 - **Inner content.** A render function that takes a `BlockContent`
   parameter, after the context record and before the loader's result, gets
   WordPress's `$content`: the markup WordPress rendered for the block's inner
@@ -5308,7 +5330,9 @@ What checks it:
   action of the Duplicate menu item); copy and paste of a block through the
   editor's clipboard handler, with a `ClipboardEvent` as Gutenberg's own
   end-to-end tests send it: refused at the root, accepted in a container
-  that admits it; the dynamic shelf, whose paragraphs (one picked in the
+  that admits it; a nested shelf that follows its card's title as it changes
+  and a standalone shelf that gets the context default; the dynamic shelf,
+  whose paragraphs (one picked in the
   inserter, removed by Undo and put back by Redo) are stored inside its
   comment, reload valid with no invalid-content warning, and appear on the
   public page inside the shelf that its render function prints around them;

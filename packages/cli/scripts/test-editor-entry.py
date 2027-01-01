@@ -1618,6 +1618,57 @@ final class Context{_case} {{
     )
 
 
+# Only the exact declared context can follow EditProps. The normal builder must still check the props.
+_edit_context_error = (
+    "WPHX7417: The edit view of `shop/banner` must take its context `Values` as a required second parameter when it reads context. "
+    "Fix: Take `context:Values` after the edit props or remove the second parameter."
+)
+_context_edit_views = {}
+for _name, _props, _context, _message in (
+    ("Undeclared", "Banner", "context:Banner",
+     "WPX6112: edit must be a one-argument function, found (props : wordpress.hx.gutenberg.block.EditProps<shop.Banner>, "
+     "context : shop.Banner) -> wordpress.hx.gutenberg.browser.BrowserNode."),
+    ("Wrong", "Banner", "context:Banner", _edit_context_error),
+    ("Optional", "Banner", "?context:Values", _edit_context_error),
+    ("Nullable", "Banner", "context:Null<Values>", _edit_context_error),
+    ("Props", "Note", "context:Values", "WPX6112: edit must accept wordpress.hx.gutenberg.block.EditProps<shop.Banner.Banner>."),
+    ("Constructor", "Banner", "context:Values", "WPHX7418: Context class `Values` has a custom constructor. "
+     "Fix: Remove the constructor of `Values` so that the editor uses the declared fields directly."),
+):
+    _case = f"EditContext{_name}"
+    _declared = "" if _name == "Undeclared" else "context: Values, "
+    _constructor = "public function new() {}" if _name == "Constructor" else ""
+    GENERATED_NEGATIVES[f"shop.{_case}"] = (
+        5 if _constructor else 11,
+        _message,
+        f"""package shop;
+import shop.editor.{_case}Views;
+import shop.markup.BannerView;
+import wordpresshx.WordPress;
+@:structInit final class Values {{
+    public final postId = 0;
+    {_constructor}
+}}
+final class {_case} {{
+    public static final definition = WordPress.plugin({{
+        blocks: [Blocks.dynamicBlock(Banner, {{title: "Banner", category: Widgets, {_declared}edit: {_case}Views.edit, render: BannerView.render}})]
+    }});
+}}
+""",
+    )
+    _context_edit_views[f"shop.{_case}"] = f"""package shop.editor;
+import shop.Banner;
+import shop.{_case}.Values;
+import wordpress.hx.gutenberg.block.EditProps;
+import wordpress.hx.gutenberg.browser.BrowserNode;
+final class {_case}Views {{
+    public static function edit(props:EditProps<{_props}>, {_context}):BrowserNode {{
+        return <p>Banner</p>;
+    }}
+}}
+"""
+
+
 # Each case supplies shop.editor.<name>Views for a static deck beside the note (view_entry_point).
 # (entry point: (line in the views, message, source of the views))
 GENERATED_VIEW_NEGATIVES: dict[str, tuple[int, str, str]] = {
@@ -1858,6 +1909,8 @@ def write_generated(api: Path) -> None:
     sources: dict[Path, str] = {}
     for entry_point, (_, _, source) in GENERATED_NEGATIVES.items():
         sources[generated_entry(api, entry_point)] = source
+    for entry_point, views in _context_edit_views.items():
+        sources[generated_views(api, entry_point)] = views
     for entry_point, (_, _, views) in GENERATED_VIEW_NEGATIVES.items():
         sources[generated_entry(api, entry_point)] = view_entry_point(entry_point)
         sources[generated_views(api, entry_point)] = views

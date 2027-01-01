@@ -443,7 +443,9 @@ final class Blocks {
 		- `context`: a `@:structInit final class` whose fields are the context
 		  values the render function reads, such as `postId`, `postType` and
 		  a Query Loop's `queryId`, each with its default. Use `@:key("acme/tone")`
-		  on a field to read a namespaced value from a parent block;
+		  on a field to read a namespaced value from a parent block. An
+		  edit view can take this class as a second parameter after its
+		  `EditProps` to read the current values in the editor;
 		- `style`: the block's stylesheet, a `.css` file in an asset root, by
 		  its path from the project root, such as `"assets/card.css"`, which
 		  WordPress loads in the editor and on the front end;
@@ -3328,7 +3330,8 @@ final class WordPress {
 			if (!isDynamic) {
 				checkAttributeSets(owner);
 			}
-			editorBlocks.push(editorRegistration(isDynamic, name, owner, attributesExpr, nameExpr, fields, optionsExpr, context));
+			editorBlocks.push(editorRegistration(isDynamic, name, owner, attributesExpr, nameExpr, fields, optionsExpr,
+				context == null ? null : {owner: contextOwner, fields: context.fields}));
 		} else if (isDynamic) {
 			attributes = recordFields(owner);
 			render = renderCall(fields.get("render"), owner, name, fields.get("load"), contextOwner);
@@ -4450,6 +4453,44 @@ final class WordPress {
 	}
 
 	/**
+		An edit view can opt into the same context record as the render
+		function. Read only the keys listed in usesContext and narrow each
+		foreign value with the same own-property guards as block comments.
+	**/
+	static function contextEdit(view:TypedExpr, written:Expr, context:{owner:ClassType, fields:Array<PluginContextField>}, block:String):Expr {
+		final argument = switch Context.follow(view.t) {
+			case TFun(arguments, _) if (arguments.length == 2): arguments[1];
+			case _: return written;
+		};
+		final owner = context.owner;
+		final position = written.pos;
+		if (argument.opt || !exactly(argument.t, type -> switch type {
+			case TInst(reference, []): reference.get().module == owner.module && reference.get().name == owner.name;
+			case _: false;
+		})) {
+			PluginErrors.EditContextParameter.fail("The edit view of `" + block + "` must take its context `" + owner.name
+				+ "` as a required second parameter when it reads context",
+				owner.name, position);
+		}
+		if (owner.constructor == null || !owner.constructor.get().meta.has(":compilerGenerated")) {
+			PluginErrors.EditContextConstructor.fail("Context class `" + owner.name + "` has a custom constructor", owner.name, owner.pos);
+		}
+		final values:Array<ObjectField> = [];
+		for (field in context.fields) {
+			final key = field.key ?? field.name;
+			final read = switch field.value {
+				case ContextString(text): macro @:pos(position) wordpress.hx.gutenberg.block._internal.CommentValues.string(source, $v{key}, $v{text});
+				case ContextInt(number): macro @:pos(position) wordpress.hx.gutenberg.block._internal.CommentValues.int(source, $v{key}, $v{number});
+				case ContextBool(flag): macro @:pos(position) wordpress.hx.gutenberg.block._internal.CommentValues.bool(source, $v{key}, $v{flag});
+			};
+			values.push({field: field.name, expr: read});
+		}
+		final record:Expr = {expr: EObjectDecl(values), pos: position};
+		final edit = Context.storeTypedExpr(view);
+		return macro @:pos(position) wordpress.hx.gutenberg.block._internal.DynamicBlockRuntime.withContext($edit, source -> $record);
+	}
+
+	/**
 		The browser registration of one block: the Gutenberg builder's
 		`DynamicBlock.register` or `StaticBlock.register` call with the block
 		name and without `render`, typed here so that the views resolve through
@@ -4461,8 +4502,12 @@ final class WordPress {
 		`viewScript` with the block's view entry and any shared runtime.
 	**/
 	static function editorRegistration(isDynamic:Bool, name:String, attributesOwner:ClassType, attributesExpr:Expr, nameExpr:Null<Expr>,
-			fields:Map<String, Expr>, optionsExpr:Expr, context:Null<PluginBlockContext>):Expr {
+			fields:Map<String, Expr>, optionsExpr:Expr, context:Null<{
+			owner:ClassType,
+			fields:Array<PluginContextField>
+		}>):Expr {
 		final editor = editorPackage(optionsExpr.pos);
+		var edit = fields.get("edit");
 		for (view in (isDynamic ? ["edit"] : ["edit", "save"])) {
 			final viewExpr = fields.get(view);
 			final typedView = unwrap(Context.typeExpr(viewExpr));
@@ -4492,6 +4537,9 @@ final class WordPress {
 				PluginErrors.EditorMemberOutsidePackage.fail(subject + " is outside the editor package `" + editor + "`, whose code runs in the browser",
 					member.path, editor, viewExpr.pos);
 			}
+			if (view == "edit" && context != null) {
+				edit = contextEdit(typedView, viewExpr, context, name);
+			}
 		}
 		final options:Array<ObjectField> = [
 			{field: "name", expr: nameExpr == null ? macro @:pos(attributesExpr.pos) $v{name} : nameExpr}
@@ -4503,6 +4551,8 @@ final class WordPress {
 		for (entry in written) {
 			switch entry.field {
 				case "name" | "render" | "load":
+				case "edit":
+					options.push({field: "edit", expr: edit});
 				case "context":
 					final names:Array<Expr> = [
 						for (field in context.fields)
@@ -4558,7 +4608,7 @@ final class WordPress {
 				captured.name, captured.position);
 		}
 		return Context.storeTypedExpr(typed);
-	}
+		}
 
 	/**
 		The first local variable that a typed registration reads but does not

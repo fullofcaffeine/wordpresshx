@@ -1,5 +1,7 @@
 package wordpress.hx.gutenberg.block._internal;
 
+import genes.ts.Unknown;
+import genes.ts.UnknownNarrow;
 import wordpress.hx.gutenberg.block.EditProps;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 
@@ -43,6 +45,19 @@ private extern function jsx(type:NativeComponent, props:{}):BrowserNode;
 class DynamicBlockRuntime {
 	public static inline function register<Attributes>(name:String, edit:EditProps<Attributes>->BrowserNode):Void {
 		registerBlockType(name, {edit: edit, save: save});
+	}
+
+	/**
+		Gutenberg passes one props object. Only the generated reader sees its
+		untrusted context, which may be absent or supplied by another plugin.
+		Keep the original props and result types for the usual view checks.
+	**/
+	public static function withContext<Props, Values, Result>(view:(Props, Values) -> Result, read:Unknown->Values):Props->Result {
+		return props -> {
+			final record = UnknownNarrow.record(Unknown.fromBoundary(props));
+			final context = record == null ? Unknown.fromBoundary(null) : record.get("context");
+			return view(props, read(context));
+		};
 	}
 
 	/** Every dynamic block's save: its inner blocks, and nothing when it has none. */
