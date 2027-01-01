@@ -804,12 +804,12 @@ typedef PluginBlockContext = {
 }
 
 /**
-	One field of a block's context record: the name of the context value
-	WordPress gives the block, and its type with the default the render
-	function receives when WordPress gives none.
+	A field in the render function's context record. WordPress supplies it
+	under the namespaced key when set, otherwise under the Haxe name.
 **/
 typedef PluginContextField = {
 	final name:String;
+	final key:Null<String>;
 	final value:PluginContextValue;
 }
 

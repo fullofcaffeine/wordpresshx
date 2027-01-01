@@ -621,7 +621,7 @@ final class PluginErrors {
 	public static final UnknownSettingMetadata = entry2("WPHX7312", "A settings field has metadata other than `@:label` and `@:option`",
 		"Rename `{metadata}` to {choice}, or remove it");
 
-	public static final SettingMetadataTwice = entry1("WPHX7313", "A settings or post meta field has `@:label`, `@:option` or `@:key` twice",
+	public static final SettingMetadataTwice = entry1("WPHX7313", "A settings, post meta or block context field has `@:label`, `@:option` or `@:key` twice",
 		"Remove one of the two `{metadata}`");
 
 	public static final SettingFieldName = entry2("WPHX7314",
@@ -818,6 +818,15 @@ final class PluginErrors {
 
 	public static final UsesContextWritten = entry1("WPHX7413", "A block sets `usesContext`, which wphx writes from the block's context class",
 		"Replace it with `context: <a class whose fields are the context names>`, such as `context: {example}`");
+
+	public static final ContextKey = entry0("WPHX7414", "A block context key is missing, repeated or not namespaced",
+		"Give each provided field its own namespaced key, such as `@:key(\"acme/tone\")`");
+
+	public static final CoreContextKey = entry0("WPHX7415", "A field named for a WordPress context value sets its own key",
+		"Remove `@:key` to read the WordPress value or rename the field to read a different value");
+
+	public static final ContextAttribute = entry2("WPHX7416", "A block provides a context field without a matching stored attribute",
+		"Provide `{field}` from a saved `{type}` attribute of the same name");
 
 	// WPHX75nn: loaders.
 	public static final TrustedTypeInLoaderResult = entry2("WPHX7501",

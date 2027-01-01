@@ -232,7 +232,10 @@ class PluginBlockRenderAdapter {
 			PhpLocal(CONTEXT, PhpTernary(PhpInstanceOf(PhpVar(INSTANCE), "\\WP_Block"), PhpObjectProperty(PhpVar(INSTANCE), "context"), PhpLongArray([]))),
 			PhpAssign(PhpVar(CONTEXT), PhpLongArray([
 				for (field in context.fields)
-					{key: PhpString(field.name), value: PhpNullCoalesce(PhpArrayRead(PhpVar(CONTEXT), PhpString(field.name)), contextDefault(field))}
+					{
+						key: PhpString(field.name),
+						value: PhpNullCoalesce(PhpArrayRead(PhpVar(CONTEXT), PhpString(field.key ?? field.name)), contextDefault(field))
+					}
 			]))
 		];
 		final accepted = render.takesContent ? PhpBinop("&&", PhpFunctionCall("\\is_array", [PhpVar(ATTRIBUTES)]),

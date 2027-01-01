@@ -655,6 +655,7 @@ class PluginPlanCodec {
 	});
 
 	static final CONTEXT_FIELD:PlanRecord<PluginContextField> = PlanRecord.sorted("plugin block context field", (r:PlanFields<PluginContextField>) -> {
+		key: r.present("key", PlanCodec.text, contextField -> contextField.key),
 		name: r.field("name", PlanCodec.text, contextField -> contextField.name),
 		value: r.field("value", CONTEXT_VALUE, contextField -> contextField.value)
 	});

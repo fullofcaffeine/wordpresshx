@@ -11,6 +11,9 @@
       "default": "Untitled card"
     }
   },
+  "providesContext": {
+    "nested-cards/title": "title"
+  },
   "parent": [
     "nested-cards/card-list",
     "nested-cards/card-pair"

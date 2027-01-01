@@ -11,6 +11,9 @@
       "default": "Reading"
     }
   },
+  "usesContext": [
+    "nested-cards/title"
+  ],
   "allowedBlocks": [
     "core/paragraph"
   ],

@@ -442,14 +442,17 @@ final class Blocks {
 
 		- `context`: a `@:structInit final class` whose fields are the context
 		  values the render function reads, such as `postId`, `postType` and
-		  a Query Loop's `queryId`, each with its default;
+		  a Query Loop's `queryId`, each with its default. Use `@:key("acme/tone")`
+		  on a field to read a namespaced value from a parent block;
 		- `style`: the block's stylesheet, a `.css` file in an asset root, by
 		  its path from the project root, such as `"assets/card.css"`, which
 		  WordPress loads in the editor and on the front end;
 		- `viewScript`: a public static `() -> Void` function of the editor
 		  package, which runs on a public page displaying this block.
 
-		The other fields are the block's `block.json` metadata.
+		`providesContext` can name a context class whose keyed fields map
+		to saved attributes of the same names and types. The other fields
+		are the block's `block.json` metadata.
 
 		`attributes` and `options` are both required: a call without
 		arguments is the error `WPHX7062`, and one without options
@@ -468,6 +471,9 @@ final class Blocks {
 		```haxe
 		Blocks.staticBlock(Note, {title: "Note", category: Text, edit: NoteViews.edit, save: NoteViews.save})
 		```
+
+		As on a dynamic block, `providesContext` can name a context class
+		whose keyed fields map to saved attributes of the same names and types.
 
 		`deprecations` lists earlier saved forms as
 		`Blocks.deprecated(OldNote, {version: "1.0.0", save: ..., migrate: ...})`.
@@ -3322,7 +3328,7 @@ final class WordPress {
 			if (!isDynamic) {
 				checkAttributeSets(owner);
 			}
-			editorBlocks.push(editorRegistration(isDynamic, name, attributesExpr, nameExpr, fields, optionsExpr, context));
+			editorBlocks.push(editorRegistration(isDynamic, name, owner, attributesExpr, nameExpr, fields, optionsExpr, context));
 		} else if (isDynamic) {
 			attributes = recordFields(owner);
 			render = renderCall(fields.get("render"), owner, name, fields.get("load"), contextOwner);
@@ -3388,12 +3394,18 @@ final class WordPress {
 		editor and markup packages, which both compiles type, as they type
 		the attributes class.
 	**/
-	static function blockContextClass(expression:Expr, label:String, attributesOwner:ClassType):ClassType {
+	static function blockContextClass(expression:Expr, label:String, attributesOwner:ClassType, option:String = "context"):ClassType {
 		final owner = switch unwrap(Context.typeExpr(expression)).expr {
 			case TTypeExpr(TClassDecl(reference)): reference.get();
 			case _:
-				final problem = "`" + label + "` `context` is `" + PluginError.quote(ExprTools.toString(expression)) + "`, not the name of a class";
-				PluginErrors.NotAClass.fail(problem, "context: " + attributesOwner.name + "Context", expression.pos);
+				final problem = "`"
+					+ label
+					+ "` `"
+					+ option
+					+ "` is `"
+					+ PluginError.quote(ExprTools.toString(expression))
+					+ "`, not the name of a class";
+				PluginErrors.NotAClass.fail(problem, option + ": " + attributesOwner.name + "Context", expression.pos);
 		};
 		final path = owner.pack.concat([owner.name]).join(".");
 		final subject = "Context class `" + path + "` of `" + label + "`";
@@ -3419,9 +3431,10 @@ final class WordPress {
 		The fields of a block's context class, each with its type and the
 		default that the render function receives when WordPress gives no
 		value of that name. The class follows the rules of an attributes
-		class (`recordFields`).
+		class (`recordFields`). A provider also needs a stored attribute
+		of the same name and type for each key.
 	**/
-	static function contextFields(owner:ClassType):Array<PluginContextField> {
+	static function contextFields(owner:ClassType, ?provider:ClassType):Array<PluginContextField> {
 		final checked = recordFields(owner, "Context class", "Context field", false);
 		final declared = owner.fields.get();
 		for (parameter in checked) {
@@ -3448,9 +3461,34 @@ final class WordPress {
 					+ "`", field.pos);
 			}
 		}
+		final keys = new Map<String, Bool>();
 		return [
 			for (parameter in checked) {
 				final field = Lambda.find(declared, candidate -> candidate.name == parameter.name);
+				final role = "Context field `" + PluginError.quote(owner.name + "." + field.name) + "`";
+				final key = metaText(field, ":key", role, "acme/tone");
+				if (key != null) {
+					final pos = metaPosition(field, ":key");
+					if (coreContextValue(field.name) != null) {
+						PluginErrors.CoreContextKey.fail(role + " already names a WordPress context value", pos);
+					}
+					if (!PluginPlanRules.validBlockName(key)) {
+						PluginErrors.ContextKey.fail(role + " has the invalid key `" + PluginError.quote(key) + "`", pos);
+					}
+					if (keys.exists(key)) {
+						PluginErrors.ContextKey.fail(role + " repeats the key `" + key + "`", pos);
+					}
+					keys.set(key, true);
+				}
+				if (provider != null) {
+					if (key == null) {
+						PluginErrors.ContextKey.fail(role + " has no `@:key` for `providesContext`", field.pos);
+					}
+					if (!hasContextAttribute(provider, parameter)) {
+						PluginErrors.ContextAttribute.fail(role + " has no matching stored attribute in `" + provider.name + "`", field.name, parameter.type,
+							field.pos);
+					}
+				}
 				final initializer = unwrap(field.expr());
 				final value:PluginContextValue = switch [parameter.type, initializer.expr] {
 					case [HookString, TConst(TString(text))]: ContextString(text);
@@ -3463,9 +3501,24 @@ final class WordPress {
 							+ "`, not a literal of its type",
 							field.name, parameter.type == HookBool ? "false" : parameter.type == HookInt ? "0" : "\"\"", field.pos);
 				};
-				{name: parameter.name, value: value};
+				{name: parameter.name, key: key, value: value};
 			}
 		];
+	}
+
+	/**
+		Only attributes saved in the block comment can provide the same
+		value in the editor and on the server. Gutenberg checks the rest
+		of the attribute declaration when registering the block.
+	**/
+	static function hasContextAttribute(provider:ClassType, parameter:PluginHookParameter):Bool {
+		final attribute = Lambda.find(provider.fields.get(), field -> field.name == parameter.name);
+		if (attribute == null || !attribute.isPublic || attribute.meta.has(":wpSource")) {
+			return false;
+		}
+		final local = Lambda.exists(attribute.meta.extract(":wpRole"), role -> role.params.length == 1
+			&& writtenName(role.params[0], "") == "Local");
+		return !local && exactly(attribute.type, type -> markupParameterType(type) == parameter.type);
 	}
 
 	/**
@@ -4407,8 +4460,8 @@ final class WordPress {
 		context class's fields; `style` with the block's own `style.css`; and
 		`viewScript` with the block's view entry and any shared runtime.
 	**/
-	static function editorRegistration(isDynamic:Bool, name:String, attributesExpr:Expr, nameExpr:Null<Expr>, fields:Map<String, Expr>, optionsExpr:Expr,
-			context:Null<PluginBlockContext>):Expr {
+	static function editorRegistration(isDynamic:Bool, name:String, attributesOwner:ClassType, attributesExpr:Expr, nameExpr:Null<Expr>,
+			fields:Map<String, Expr>, optionsExpr:Expr, context:Null<PluginBlockContext>):Expr {
 		final editor = editorPackage(optionsExpr.pos);
 		for (view in (isDynamic ? ["edit"] : ["edit", "save"])) {
 			final viewExpr = fields.get(view);
@@ -4451,8 +4504,18 @@ final class WordPress {
 			switch entry.field {
 				case "name" | "render" | "load":
 				case "context":
-					final names:Array<Expr> = [for (field in context.fields) macro @:pos(entry.expr.pos) $v{field.name}];
+					final names:Array<Expr> = [
+						for (field in context.fields)
+							macro @:pos(entry.expr.pos) $v{field.key ?? field.name}
+					];
 					options.push({field: "usesContext", expr: {expr: EArrayDecl(names), pos: entry.expr.pos}});
+				case "providesContext" if (!entry.expr.expr.match(EArrayDecl(_))):
+					final provided = blockContextClass(entry.expr, name, attributesOwner, "providesContext");
+					final mappings = [
+						for (field in contextFields(provided, attributesOwner))
+							macro @:pos(entry.expr.pos) {name: $v{field.key}, attribute: $v{field.name}}
+					];
+					options.push({field: "providesContext", expr: {expr: EArrayDecl(mappings), pos: entry.expr.pos}});
 				case "style":
 					options.push({field: "style", expr: macro @:pos(entry.expr.pos) $v{"file:./" + BLOCK_STYLE}});
 				case "viewScript":
@@ -12232,7 +12295,9 @@ final class WordPress {
 			while (same < planned.length && same < declared.length && planned.charCodeAt(same) == declared.charCodeAt(same)) {
 				same++;
 			}
-			final field = planned.lastIndexOf("{\"name\":", same);
+			final named = planned.lastIndexOf("{\"name\":", same);
+			final keyed = planned.lastIndexOf("{\"key\":", same);
+			final field = keyed > named ? keyed : named;
 			final from = field < 0 ? 0 : field;
 			PluginErrors.PlanDiffers.fail("The plugin plan gives the block `" + block + "` the context field `" + PluginError.quote(planned.substr(from))
 				+ "`, but the context class `" + className + "` declares `" + PluginError.quote(declared.substr(from)) + "`",
