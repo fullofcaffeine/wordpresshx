@@ -1087,8 +1087,9 @@ does not trust such a server:
   project and writes to a new temporary directory. If it passes and the
   inputs still match, `wphx dev` warns (`WPHX2104`), drops the server and
   builds again directly. If it fails too, nothing more is printed. A build
-  for changed inputs cancels the check. If the check sees a repair before
-  that build starts, `wphx dev` ignores the stale result and keeps the server.
+  for changed inputs cancels the check. If a repair is still present when
+  the check finishes, `wphx dev` ignores the stale result and keeps the
+  server. The comparison cannot detect a repair undone before it finishes.
 
 `packages/cli/scripts/test-warm-server.py` makes the server's typing folder
 read-only (its typing compile then fails with an error the source does not
