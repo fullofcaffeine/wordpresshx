@@ -46,6 +46,14 @@
       "serialized": "<!-- wp:wordpresshx/recipe-card {\"minutes\":5,\"servings\":2147483648,\"title\":\"Rice\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--rice\"><h2 class=\"recipe-card__title\">Rice</h2><p class=\"recipe-card__meta\">20 min · servings unknown</p><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
     },
     {
+      "name": "the first native name keeps the registered minutes",
+      "attributes": {
+        "title": "Stew",
+        "minutes": 17
+      },
+      "serialized": "<!-- wp:wordpresshx/recipe-card {\"minutes\":17,\"title\":\"Stew\"} -->\n<article class=\"wp-block-wordpresshx-recipe-card recipe-card recipe-card--stew\"><h2 class=\"recipe-card__title\">Stew</h2><p class=\"recipe-card__meta\">32 min · serves 1</p><span class=\"recipe-card__heat\">mild</span></article>\n<!-- /wp:wordpresshx/recipe-card -->"
+    },
+    {
       "name": "defaults",
       "attributes": {
         "title": "Toast"
