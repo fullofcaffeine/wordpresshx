@@ -47,6 +47,8 @@ class Main {
 		return <div>
 			<button {...{disabled: maybe}}>Guarded</button>
 			<Button {...options}>Optional</Button>
+			<Main.SaveButton {...({disabled: maybe} : ButtonProps)}/>
+			<Main.SaveButton {...({} : ButtonProps)}/>
 			<Main.Caption {...caption}/>
 		</div>;
 	}

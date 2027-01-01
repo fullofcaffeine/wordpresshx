@@ -315,6 +315,8 @@ class BrowserHxxLowerer {
 					expression.pos);
 		};
 
+		final entries = spreadObject(expression);
+		final mapped = hasTsType(source);
 		final output:Array<PropContract> = [];
 		for (field in fields) {
 			final resolved = propName(field.name);
@@ -328,9 +330,17 @@ class BrowserHxxLowerer {
 			final tsOptional = field.meta.has(":ts.optional");
 			// Genes writes a Haxe optional field as T | null unless the field or
 			// the provider's TypeScript declaration owns the omission contract.
-			final nullable = optional ? !tsOptional && !hasTsType(source) : isNullType(field.type);
-			if (nullable && !acceptsNull(expected, contract)) {
-				checkSpreadValue(expression, field.name, expected, contract);
+			final nullable = optional ? !tsOptional && !mapped : isNullType(field.type);
+			if ((nullable || optional) && !acceptsNull(expected, contract)) {
+				// A type annotation can hide a nullable value. Check each written
+				// field like a named prop, leaving omitted fields out.
+				final entry = entries == null ? null : entries.get(field.name);
+				if (entry != null) {
+					rejectNull(entry.expr, field.name, expected, contract);
+					entry.expr = checked(entry.expr, expected.type, !expected.required);
+				} else if (entries == null && nullable) {
+					Context.error('WPX3230: spread prop ${field.name} on <${contract.displayName}> can be null. Supply a non-null value.', expression.pos);
+				}
 			}
 			output.push({
 				name: field.name,
@@ -344,26 +354,20 @@ class BrowserHxxLowerer {
 	}
 
 	/**
-		An object variable retains its declared field types in TSX. For an object
-		written right in the spread, check the value like a named prop instead.
-		Haxe's null safety can then see a guard in the enclosing view. Keep the
-		single spread expression, including its evaluation order and field names.
-	**/
-	private function checkSpreadValue(expression:Expr, name:String, prop:PropContract, contract:ComponentContract):Void {
-		switch expression.expr {
-			case EParenthesis(inner):
-				return checkSpreadValue(inner, name, prop, contract);
+	 * Look through a type annotation on a literal, including an imported
+	 * props type like ButtonProps. Keep the spread intact so Haxe sees guards
+	 * in the view and the runtime evaluates each field once, in source order.
+	 * A stored object only exposes its declared contract at this point.
+	 */
+	private static function spreadObject(expression:Expr):Null<Map<String, ObjectField>> {
+		return switch expression.expr {
+			case EParenthesis(inner) | ECheckType(inner, _):
+				spreadObject(inner);
 			case EObjectDecl(entries):
-				for (entry in entries) {
-					if (entry.field == name) {
-						rejectNull(entry.expr, name, prop, contract);
-						entry.expr = checked(entry.expr, prop.type, !prop.required);
-						return;
-					}
-				}
+				[for (entry in entries) entry.field => entry];
 			default:
-		}
-		Context.error('WPX3230: spread prop $name on <${contract.displayName}> can be null. Supply a non-null value.', expression.pos);
+				null;
+		};
 	}
 
 	/**

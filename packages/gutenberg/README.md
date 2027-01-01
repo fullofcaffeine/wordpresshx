@@ -134,9 +134,15 @@ only in the code it generates.)
 
 When you spread an object, its declared fields must fit the receiving props.
 For example, spreading `options` with `checked:Null<Bool>` on `ToggleControl`
-fails with `WPX3230`. A Haxe optional field can also carry null unless its
-TypeScript declaration allows omission only. Supply a fallback when building
-the object, for example `final options = {checked: maybe ?? false};`.
+fails with `WPX3230`. Haxe optional fields usually include null in the
+generated type. Give the field a fallback when building the object.
+For example, write `final options = {checked: maybe ?? false};`.
+
+A spread of a stored `ButtonProps` object relies on its WordPress type.
+HXX cannot see an earlier plain Haxe assignment or function call that
+put null in an optional field. Use a non-null value or omit the field.
+For an object written inside the spread, HXX can check the supplied
+fields even with a `ButtonProps` annotation.
 
 For named props and values written directly inside a spread such as
 `{...{checked: maybe}}`, a guard can narrow `maybe`. In a project, `wphx`
