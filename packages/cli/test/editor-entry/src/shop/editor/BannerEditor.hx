@@ -10,8 +10,12 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 final class BannerEditor {
 	static final views = {group: {note: NoteViews.edit, banner: renderBanner}};
 
+	static function group() {
+		return views.group;
+	}
+
 	public static function editNote(props:EditProps<Note>):BrowserNode {
-		final editors = views.group;
+		final editors = group();
 		return editors.note(props);
 	}
 

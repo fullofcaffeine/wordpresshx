@@ -648,6 +648,11 @@ compile follows the registered static edit view and the Haxe helpers it
 can resolve and reports `WPX6147` at a reference to `ServerPreview.of`.
 A dynamic block in the same editor script can still use it.
 
+The check follows typed Haxe references. When using the lower-level
+`StaticBlock.register` directly, pass the edit function by name or write
+it in place. A callback stored in a local before registration can hide its
+body from the check, as can calls dispatched at runtime.
+
 Besides the base catalog's `Button` and `Notice`, an edit view may use the
 components that the `static-block` catalog admits: `PlainText` from
 `@wordpress/block-editor`, `ServerSideRender` from

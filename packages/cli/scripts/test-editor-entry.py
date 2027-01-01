@@ -1581,7 +1581,7 @@ STATIC_PREVIEW_ERROR = (
 GENERATED_VIEW_NEGATIVES: dict[str, tuple[int, str, str]] = {
     # The first selection must not hide a subsequent preview reached through the same local alias.
     "shop.StaticPreview": (
-        22,
+        26,
         STATIC_PREVIEW_ERROR,
         """package shop.editor;
 
@@ -1594,8 +1594,12 @@ import wordpress.hx.gutenberg.browser.BrowserNode;
 final class StaticPreviewViews {
 \tstatic final views = {group: {label: label, preview: preview}};
 
+\tstatic function group() {
+\t\treturn views.group;
+\t}
+
 \tpublic static function edit(props:EditProps<Deck>):BrowserNode {
-\t\tfinal editors = views.group;
+\t\tfinal editors = group();
 \t\treturn <div {...BlockProps.edit({})}>{editors.label(props)}{editors.preview(props)}</div>;
 \t}
 
