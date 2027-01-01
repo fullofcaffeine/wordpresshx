@@ -641,6 +641,13 @@ DynamicBlock.register(CardAttributes, {
 });
 ```
 
+The direct registration above expects an edit view with one `EditProps`
+parameter. In a plugin, [`Blocks.dynamicBlock` can also pass a typed context
+record](../cli/README.md#block-context-inner-content-assets-and-preview)
+as the second parameter. The CLI generates the one-argument callback that
+reads the declared keys from Gutenberg's current props. The save function
+still stores only the inner blocks inside the block comment.
+
 Use `ServerPreview.of(props)` in a dynamic block's edit view to preview its
 server output. WordPress's preview endpoint needs a render function. For a
 static block, show the current attributes in the editor instead. The editor

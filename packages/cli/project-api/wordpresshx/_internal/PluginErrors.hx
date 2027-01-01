@@ -828,6 +828,13 @@ final class PluginErrors {
 	public static final ContextAttribute = entry2("WPHX7416", "A block provides a context field without a matching stored attribute",
 		"Provide `{field}` from a saved `{type}` attribute of the same name");
 
+	public static final EditContextParameter = entry1("WPHX7417", "An edit view takes a second parameter other than its block's required context class",
+		"Take `context:{class}` after the edit props or remove the second parameter");
+
+	public static final EditContextConstructor = entry1("WPHX7418",
+		"An edit view's context class declares a constructor that can change the values WordPress gives it",
+		"Remove the constructor of `{class}` so that the editor uses the declared fields directly");
+
 	// WPHX75nn: loaders.
 	public static final TrustedTypeInLoaderResult = entry2("WPHX7501",
 		"A loader's result holds an abstract other than an enum abstract, such as `ServerMarkup` or `KsesHtml`, which markup would trust without checking it again",
