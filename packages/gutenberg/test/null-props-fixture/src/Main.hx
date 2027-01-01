@@ -37,6 +37,37 @@ class Main {
 		</ul>;
 	}
 
+	/** A guard narrows the inline value. Optional native fields can be absent and Haxe props can accept null. */
+	@:keep
+	@:nullSafety(Loose)
+	public static function spreads(maybe:Null<Bool>, options:NativeButtonOptions, caption:CaptionProps):BrowserNode {
+		if (maybe == null) {
+			return <span>None</span>;
+		}
+		return <div>
+			<button {...{disabled: maybe}}>Guarded</button>
+			<button {...options}>Optional</button>
+			<Main.SaveButton {...({disabled: maybe} : ButtonProps)}/>
+			<Main.SaveButton {...({} : ButtonProps)}/>
+			<Main.Caption {...caption}/>
+		</div>;
+	}
+
+	@:keep
+	@:nullSafety(Loose)
+	public static function conditional(maybe:Null<Bool>):BrowserNode {
+		return <Main.SaveButton {...((maybe == null ? ({} : ButtonProps) : ({disabled: maybe} : ButtonProps)) : ButtonProps)}/>;
+	}
+
+	@:keep
+	@:nullSafety(Loose)
+	public static function fallback(props:Null<{final disabled:Bool;}>, maybe:Null<Bool>):BrowserNode {
+		if (maybe == null) {
+			return <span>Empty</span>;
+		}
+		return <Main.SaveButton {...(props ?? {disabled: maybe})}/>;
+	}
+
 	private static function Caption(props:CaptionProps):BrowserNode {
 		return <p>{props.note}{props.maybe}</p>;
 	}
@@ -48,6 +79,10 @@ class Main {
 	private static function LabeledButton(props:LabeledButtonProps):BrowserNode {
 		return <Button disabled={props.disabled == true}>{props.hint}</Button>;
 	}
+}
+
+private typedef NativeButtonOptions = {
+	@:ts.optional final ?disabled:Bool;
 }
 
 private typedef CaptionProps = {
