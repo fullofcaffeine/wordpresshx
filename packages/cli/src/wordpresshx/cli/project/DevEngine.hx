@@ -348,11 +348,11 @@ class DevEngine {
 			if (available && started) {
 				emitCompilerReady(attempt);
 			}
-			rebuild(attempt, buildId);
+			rebuild(attempt, buildId, compiler.typeProject);
 		});
 	}
 
-	function rebuild(attempt:ProjectContext, buildId:String):Void {
+	function rebuild(attempt:ProjectContext, buildId:String, compile:ProjectContext->Void):Void {
 		final blindLive = reinstalled(attempt) ? null : liveBlind;
 		builtInstall = ProjectPackages.installed(attempt);
 		// Until this build succeeds, the live generation stands for no inputs a later save could match.
@@ -397,7 +397,7 @@ class DevEngine {
 				published(skipped);
 				return;
 			}
-			final publish = ProjectBuild.prepare(attempt, events, "rebuild", buildId, compiler.typeProject, true, false, generation + 1, true);
+			final publish = ProjectBuild.prepare(attempt, events, "rebuild", buildId, compile, true, false, generation + 1, true);
 			beforePublication(attempt, buildId, "rebuild", () -> guarded(failed, () -> published(publish == null ? null : publish())));
 		});
 	}
@@ -405,24 +405,22 @@ class DevEngine {
 	/**
 		After the compile server reported a typing error, which the developer
 		has already seen, check it with a direct compile in the background.
-		When that passes on unchanged inputs, the server was wrong:
-		`wphx dev` warns (`WPHX2104`), drops the server and builds again
-		directly, which replaces the wrong error with a real result. When it
-		fails too, nothing more is reported. A newer build cancels the check
-		(`cancelTypingCheck`), as it does the background PHP quality gate.
+		A pass can come from a repair already undone when the child exits.
+		It warrants a direct build, which must itself pass typing before
+		we warn and drop the server. A newer build cancels the check.
 	**/
 	function checkTyping(attempt:ProjectContext):Void {
 		if (shuttingDown || building || typingCheck != null) {
 			return;
 		}
+		final install = builtInstall;
 		try {
 			typingCheck = DirectTypingCheck.start(attempt, passed -> {
 				typingCheck = null;
-				if (!passed || shuttingDown || !typingInputsCurrent(attempt)) {
+				if (!passed || shuttingDown || !typingInputsCurrent(attempt, install)) {
 					return;
 				}
-				compiler.serverWrong("the compile server reported a typing error that a direct compile of the same source does not; wphx dev builds again directly, and the next build starts a new compile server");
-				rebuildDirectly();
+				rebuildDirectly(attempt, install);
 			});
 		} catch (_:Exception) {
 			// Without a check, the reported error stands, as before.
@@ -435,11 +433,11 @@ class DevEngine {
 		before the watcher delivers the save or flush cancels the check. Compare
 		the inputs again, since a save of identical bytes still allows a verdict.
 	**/
-	function typingInputsCurrent(attempt:ProjectContext):Bool {
+	function typingInputsCurrent(attempt:ProjectContext, install:Null<String>):Bool {
 		try {
 			final latest = ProjectLoader.resolve(ProjectLoader.discover(attempt.bootstrap.root), invocation.profile);
 			return latest.fingerprint() == attempt.fingerprint()
-				&& ProjectPackages.installed(latest) == builtInstall
+				&& ProjectPackages.installed(latest) == install
 				&& changedExternPhp().length == 0;
 		} catch (_:Exception) {
 			// An unreadable project proves nothing about the server. The normal rebuild reports the problem.
@@ -455,10 +453,9 @@ class DevEngine {
 		}
 	}
 
-	/** Build the current source again after the server was dropped: ManagedCompiler then compiles directly. */
-	function rebuildDirectly():Void {
+	/** Bypass the server for this build. Keep it if the direct build also rejects the source. */
+	function rebuildDirectly(attempt:ProjectContext, install:Null<String>):Void {
 		if (shuttingDown || building) {
-			// A newer build is already running; it compiles directly, or on a new server.
 			return;
 		}
 		building = true;
@@ -466,10 +463,14 @@ class DevEngine {
 		events.emit("rebuild-scheduled", "watching", "running", CliJson.object([
 			"mode" => CliJson.text("rebuild"),
 			"buildId" => CliJson.text(buildId),
-			"fingerprint" => CliJson.text(context.fingerprint()),
-			"reason" => CliJson.text("the compile server's typing error was wrong; building the same source again directly")
+			"fingerprint" => CliJson.text(attempt.fingerprint()),
+			"reason" => CliJson.text("the background typing check passed, so the build will check the project directly")
 		]));
-		rebuild(context, buildId);
+		rebuild(attempt, buildId, project -> compiler.typeDirectly(project, () -> {
+			if (typingInputsCurrent(attempt, install)) {
+				compiler.serverWrong("the compile server reported a typing error but both direct typing checks passed with no observed input change. The next build starts a new compile server");
+			}
+		}));
 	}
 
 	/**
