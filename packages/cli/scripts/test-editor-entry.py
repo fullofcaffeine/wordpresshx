@@ -1572,7 +1572,7 @@ final class VariationsUnchecked {
 # (view_entry_point). (entry point: (line in the views, message, source of the views))
 GENERATED_VIEW_NEGATIVES: dict[str, tuple[int, str, str]] = {
     "shop.StaticPreview": (
-        15,
+        21,
         "WPX6147: The edit view of the static block `shop/deck` uses `ServerPreview.of`, but the WordPress preview endpoint only renders "
         "dynamic blocks. Fix: Show the block's attributes in the edit view or register a dynamic block "
         "with a render function.",
@@ -1585,8 +1585,14 @@ import wordpress.hx.gutenberg.block.ServerPreview;
 import wordpress.hx.gutenberg.browser.BrowserNode;
 
 final class StaticPreviewViews {
+\tstatic final views = {label: label, preview: preview};
+
 \tpublic static function edit(props:EditProps<Deck>):BrowserNode {
-\t\treturn <div {...BlockProps.edit({})}>{preview(props)}</div>;
+\t\treturn <div {...BlockProps.edit({})}>{views.label(props)}{views.preview(props)}</div>;
+\t}
+
+\tstatic function label(props:EditProps<Deck>):BrowserNode {
+\t\treturn <span>{props.attributes.tone}</span>;
 \t}
 
 \tstatic function preview(props:EditProps<Deck>):BrowserNode {
@@ -2043,7 +2049,7 @@ def check_positive(haxe: str, port: int, api: Path, scratch: Path) -> dict[str, 
     # none, so that a block without inner blocks stays a self-closing comment.
     expected_statements = [
         'registerBlockType("shop/banner", {"edit": BannerEditor.edit, "save": DynamicBlockRuntime.save});',
-        'registerBlockType("shop/note", {"edit": NoteViews.edit, "save": NoteViews.save, "deprecated": []});',
+        'registerBlockType("shop/note", {"edit": BannerEditor.editNote, "save": NoteViews.save, "deprecated": []});',
     ]
     if statements != expected_statements:
         raise SystemExit(f"the block script's main differs:\n" + "\n".join(statements))

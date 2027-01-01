@@ -6,7 +6,6 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
-import haxe.macro.TypedExprTools;
 import sys.FileSystem;
 import sys.io.File;
 import wordpress.hx.build._internal.JsonValue;
@@ -100,7 +99,7 @@ class StaticBlockBuilder {
 		];
 		final metadata = BlockOptions.registeredDraft(blockProfile(options.pos), currentAttributes, metadataFields, options.pos);
 		final typedEdit = typeEdit(fields.get("edit"), currentOwner);
-		Context.onAfterTyping(_ -> checkStaticEdit(typedEdit, name));
+		Context.onAfterTyping(_ -> StaticEditPreview.check(typedEdit, name));
 		final edit = Context.storeTypedExpr(typedEdit);
 		final written = fields.get("save");
 		// Typed once: the effect check reads this code, and the registration runs it.
@@ -316,48 +315,6 @@ class StaticBlockBuilder {
 		final edit = Context.typeExpr(expression);
 		validateViewType(edit.t, expression.pos, "wordpress.hx.gutenberg.block.EditProps", attributesOwner, "edit", "WPX6112");
 		return edit;
-	}
-
-	/**
-		Only a dynamic block has a render callback for the preview endpoint.
-		Follow the registered edit function and its typed helpers once their
-		bodies are available. Another view in the same class or plugin can
-		legitimately use the preview.
-	**/
-	static function checkStaticEdit(edit:TypedExpr, block:String):Void {
-		final visited = new Map<String, Bool>();
-		function body(owner:Ref<ClassType>, field:Ref<ClassField>):Null<TypedExpr> {
-			final type = owner.get();
-			final member = field.get();
-			final key = type.module + "." + type.name + "." + member.name;
-			if (visited.exists(key)) {
-				return null;
-			}
-			visited.set(key, true);
-			return member.expr();
-		}
-
-		function visit(expression:TypedExpr):Void {
-			final implementation = switch expression.expr {
-				case TField(_, FStatic(owner, field))
-					if (owner.get().module == "wordpress.hx.gutenberg.block.ServerPreview"
-						&& owner.get().name == "ServerPreview"
-						&& field.get().name == "of"):
-					Context.error('WPX6147: The edit view of the static block `${block}` uses `ServerPreview.of`, but the WordPress preview endpoint only renders dynamic blocks. Fix: Show the block\'s attributes in the edit view or register a dynamic block with a render function.',
-						expression.pos);
-				case TField(_, FStatic(owner, field) | FInstance(owner, _, field) | FClosure({c: owner}, field)):
-					body(owner, field);
-				case TNew(owner, _, _):
-					final constructor = owner.get().constructor;
-					constructor == null ? null : body(owner, constructor);
-				case _: null;
-			};
-			if (implementation != null) {
-				visit(implementation);
-			}
-			TypedExprTools.iter(expression, visit);
-		}
-		visit(edit);
 	}
 
 	static function validateViewType(viewType:Type, position:Position, propsPath:String, attributesOwner:ClassType, label:String, code:String):Void {
