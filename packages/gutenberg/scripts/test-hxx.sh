@@ -182,6 +182,9 @@ expect_compile_failure "null_spread_inline" \
 expect_compile_failure "null_spread_mapped" \
   "test-negative-hxx/null_spread_mapped/Main.hx:11: characters 43-48 : Null safety: Cannot cast nullable value to not nullable type."
 
+expect_compile_failure "null_spread_conditional" \
+  "test-negative-hxx/null_spread_conditional/Main.hx:11: characters 52-57 : Null safety: Cannot cast nullable value to not nullable type."
+
 # Props whose TypeScript type takes null keep taking it: an optional prop of a
 # Haxe function component whose props type Genes writes, a required Null<T>
 # prop, a ReactNode prop, key and ref.

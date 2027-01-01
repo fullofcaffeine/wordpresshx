@@ -315,7 +315,7 @@ class BrowserHxxLowerer {
 					expression.pos);
 		};
 
-		final entries = spreadObject(expression);
+		final results = resultValues(expression);
 		final mapped = hasTsType(source);
 		final output:Array<PropContract> = [];
 		for (field in fields) {
@@ -332,14 +332,8 @@ class BrowserHxxLowerer {
 			// the provider's TypeScript declaration owns the omission contract.
 			final nullable = optional ? !tsOptional && !mapped : isNullType(field.type);
 			if ((nullable || optional) && !acceptsNull(expected, contract)) {
-				// A type annotation can hide a nullable value. Check each written
-				// field like a named prop, leaving omitted fields out.
-				final entry = entries == null ? null : entries.get(field.name);
-				if (entry != null) {
-					rejectNull(entry.expr, field.name, expected, contract);
-					entry.expr = checked(entry.expr, expected.type, !expected.required);
-				} else if (entries == null && nullable) {
-					Context.error('WPX3230: spread prop ${field.name} on <${contract.displayName}> can be null. Supply a non-null value.', expression.pos);
+				for (result in results) {
+					checkSpreadField(result, field.name, expected, contract, nullable);
 				}
 			}
 			output.push({
@@ -354,20 +348,24 @@ class BrowserHxxLowerer {
 	}
 
 	/**
-	 * Look through a type annotation on a literal, including an imported
-	 * props type like ButtonProps. Keep the spread intact so Haxe sees guards
-	 * in the view and the runtime evaluates each field once, in source order.
+	 * A props annotation can hide a nullable value. Check each written field
+	 * like a named prop, in the branch where Haxe can see its guard. Leave
+	 * omitted fields out and evaluate the spread once, in source order.
 	 * A stored object only exposes its declared contract at this point.
 	 */
-	private static function spreadObject(expression:Expr):Null<Map<String, ObjectField>> {
-		return switch expression.expr {
-			case EParenthesis(inner) | ECheckType(inner, _):
-				spreadObject(inner);
+	private function checkSpreadField(result:Expr, name:String, prop:PropContract, contract:ComponentContract, nullable:Bool):Void {
+		switch result.expr {
 			case EObjectDecl(entries):
-				[for (entry in entries) entry.field => entry];
+				for (entry in entries) {
+					if (entry.field == name) {
+						rejectNull(entry.expr, name, prop, contract);
+						entry.expr = checked(entry.expr, prop.type, !prop.required);
+					}
+				}
+			case _ if (nullable):
+				Context.error('WPX3230: spread prop $name on <${contract.displayName}> can be null. Supply a non-null value.', result.pos);
 			default:
-				null;
-		};
+		}
 	}
 
 	/**
@@ -619,35 +617,40 @@ class BrowserHxxLowerer {
 		};
 	}
 
-	/**
-	 * The `null` literal that a value evaluates to: the value itself, or a
-	 * branch of a conditional or a switch, seen through parentheses, metadata,
-	 * type checks and the last expression of a block.
-	 */
-	private static function nullLiteral(value:Expr):Null<Expr> {
-		return switch value.expr {
-			case EConst(CIdent("null")):
-				value;
-			case EParenthesis(inner) | EMeta(_, inner) | ECheckType(inner, _):
-				nullLiteral(inner);
-			case EBlock(expressions) if (expressions.length > 0):
-				nullLiteral(expressions[expressions.length - 1]);
-			case ETernary(_, consequent, alternative):
-				firstNullLiteral([consequent, alternative]);
-			case EIf(_, consequent, alternative):
-				firstNullLiteral([consequent, alternative]);
-			case ESwitch(_, cases, fallback):
-				firstNullLiteral([for (entry in cases) entry.expr].concat([fallback]));
-			default:
-				null;
-		};
+	/** Follow only expressions that can supply the prop or spread, never a condition or an earlier statement. */
+	private static function resultValues(value:Expr):Array<Expr> {
+		final results:Array<Expr> = [];
+		function collect(expr:Null<Expr>):Void {
+			if (expr == null) {
+				return;
+			}
+			switch expr.expr {
+				case EParenthesis(inner) | EMeta(_, inner) | ECheckType(inner, _):
+					collect(inner);
+				case EBlock(expressions) if (expressions.length > 0):
+					collect(expressions[expressions.length - 1]);
+				case ETernary(_, consequent, alternative) | EIf(_, consequent, alternative):
+					collect(consequent);
+					collect(alternative);
+				case ESwitch(_, cases, fallback):
+					for (branch in cases) {
+						collect(branch.expr);
+					}
+					collect(fallback);
+				default:
+					results.push(expr);
+			}
+		}
+		collect(value);
+		return results;
 	}
 
-	private static function firstNullLiteral(values:Array<Null<Expr>>):Null<Expr> {
-		for (value in values) {
-			final literal = value == null ? null : nullLiteral(value);
-			if (literal != null) {
-				return literal;
+	private static function nullLiteral(value:Expr):Null<Expr> {
+		for (result in resultValues(value)) {
+			switch result.expr {
+				case EConst(CIdent("null")):
+					return result;
+				default:
 			}
 		}
 		return null;

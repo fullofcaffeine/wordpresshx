@@ -53,6 +53,12 @@ class Main {
 		</div>;
 	}
 
+	@:keep
+	@:nullSafety(Loose)
+	public static function conditional(maybe:Null<Bool>):BrowserNode {
+		return <Main.SaveButton {...((maybe == null ? ({} : ButtonProps) : ({disabled: maybe} : ButtonProps)) : ButtonProps)}/>;
+	}
+
 	private static function Caption(props:CaptionProps):BrowserNode {
 		return <p>{props.note}{props.maybe}</p>;
 	}

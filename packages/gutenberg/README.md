@@ -142,7 +142,7 @@ A spread of a stored `ButtonProps` object relies on its WordPress type.
 HXX cannot see an earlier plain Haxe assignment or function call that
 put null in an optional field. Use a non-null value or omit the field.
 For an object written inside the spread, HXX can check the supplied
-fields even with a `ButtonProps` annotation.
+fields even with a `ButtonProps` annotation or inside a conditional branch.
 
 For named props and values written directly inside a spread such as
 `{...{checked: maybe}}`, a guard can narrow `maybe`. In a project, `wphx`
