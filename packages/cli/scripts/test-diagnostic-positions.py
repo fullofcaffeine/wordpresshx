@@ -107,6 +107,21 @@ final class Panel {
 
 SITE_HEADER = "package pos.check;\n\nimport wordpresshx.WordPress;\n\nfinal class Site {\n"
 
+WARNING_HOOKS = SITE_HEADER + """\tpublic static final added:ActionHook<(objectId:Int, ttId:Int) -> Void> = Hook.declareAction("add_term_relationship");
+\tpublic static final count:FilterHook<(items:Int) -> Int> = Hook.declareFilter("dashboard_secondary_items");
+
+\tpublic static final definition = WordPress.plugin({
+\t\thooks: [Hook.action(added, Site.onAdded), Hook.filter(count, Site.limit)]
+\t});
+
+\tpublic static function onAdded(objectId:Int, ttId:Int):Void {}
+
+\tpublic static function limit(items:Int):Int {
+\t\treturn items > 5 ? 5 : items;
+\t}
+}
+"""
+
 # (case, project, file, source change, expected source, expected stderr lines)
 TYPE_ERROR = SITE_HEADER + (
     "\tpublic static final definition = WordPress.plugin();\n"
@@ -1636,20 +1651,18 @@ class Checks:
 
         # A hook-only plugin with an unused editor package would also report WPHX3507.
         panel.unlink()
-        # The two declarations in the project API fixture are intentionally different from CoreHooks.
-        hooks = (PACKAGE / "test/project-api/src/fixture/redeclared/Site.hx").read_text(encoding="utf-8")
-        site.write_text(hooks.replace("package fixture.redeclared;", "package pos.check;"), encoding="utf-8")
+        site.write_text(WARNING_HOOKS, encoding="utf-8")
         machine, terminal = self.check(self.plugin)
         expected = [
-            ("WPHX7119", 7, '"add_term_relationship"', "Use `CoreHooks.addTermRelationship`"),
-            ("WPHX7120", 8, '"dashboard_secondary_items"', "Check that this contract fits"),
+            ("WPHX7119", 6, '"add_term_relationship"', "Use `CoreHooks.addTermRelationship`"),
+            ("WPHX7120", 7, '"dashboard_secondary_items"', "Check that this contract fits"),
         ]
         self.check_warnings(machine, path, expected)
         lines = terminal.stderr.splitlines()
         if terminal.returncode != 0 or len(lines) != 4:
             raise SystemExit(f"expected two warnings with fixes, got exit {terminal.returncode}: {lines}")
         for index, (code, line, token, fix) in enumerate(expected):
-            column = hooks.splitlines()[line - 1].index(token) + 1
+            column = WARNING_HOOKS.splitlines()[line - 1].index(token) + 1
             heading = f"{path}:{line}:{column}: wphx warning {code} [{STAGE}]: "
             if not lines[2 * index].startswith(heading) or not lines[2 * index + 1].startswith("  fix: " + fix):
                 raise SystemExit(f"expected {heading} and its fix, got {lines}")
