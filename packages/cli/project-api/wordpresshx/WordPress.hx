@@ -5283,6 +5283,10 @@ final class WordPress {
 		};
 	}
 
+	static function metaFallbackHelp(slug:String):Expr {
+		return macro wordpress.hx.gutenberg.i18n.I18n.__("WordPress could not read the saved value. This field shows its default.", $v{slug});
+	}
+
 	/**
 		The editor compile's registration of a meta panel without `controls`:
 		`PostMetaPanel.register` with the panel's editor plugin name, the post
@@ -5301,7 +5305,7 @@ final class WordPress {
 		return macro @:pos(position) wordpress.hx.gutenberg.editor.PostMetaPanel.register(wordpress.hx.gutenberg.editor.PluginName.literal($v{pluginName}),
 			wordpress.hx.gutenberg.editor.PostTypeName.literal($v{postType}), @:pos(title.position) wordpress.hx.gutenberg.i18n.I18n.__($v{title.text},
 				$v{slug}),
-			${metaSettingsReader(slug, position)}, ([$a{controls}] : Array<wordpress.hx.gutenberg.editor.PostMetaField<$metaType>>));
+			${metaSettingsReader(slug, position)}, ([$a{controls}] : Array<wordpress.hx.gutenberg.editor.PostMetaField<$metaType>>), ${metaFallbackHelp(slug)});
 	}
 
 	/**
@@ -5350,7 +5354,7 @@ final class WordPress {
 			macro @:pos(position) wordpress.hx.gutenberg.editor.PostMetaPanel.registerWithControls(wordpress.hx.gutenberg.editor.PluginName.literal($v{pluginName}),
 				wordpress.hx.gutenberg.editor.PostTypeName.literal($v{postType}), @:pos(title.position)
 			wordpress.hx.gutenberg.i18n.I18n.__($v{title.text}, $v{slug}), ${metaSettingsReader(slug, position)},
-			([$a{entries}] : Array<wordpress.hx.gutenberg.editor.PostMetaControl<$metaType>>));
+			([$a{entries}] : Array<wordpress.hx.gutenberg.editor.PostMetaControl<$metaType>>), ${metaFallbackHelp(slug)});
 	}
 
 	/**

@@ -2389,7 +2389,7 @@ def check_meta_panel_controls(haxe: str, port: int, api: Path, scratch: Path) ->
     hidden = r"PostMetaControl\.Omitted" + record + r"\(PostMetaField\.BoolMeta" + record + r'\("_shop_archived", "Archived", false'
     if re.search(hidden, main) is None:
         raise SystemExit(f"the meta panel's hidden field differs:\n{main}")
-    # No field has the panel's number field, whose help text is the only other translated text of a panel.
+    # The plugin supplies its own number control, so the panel omits the integer validation message.
     if "Enter a whole number" in main:
         raise SystemExit(f"the meta panel with controls has the number field's help text:\n{main}")
     editor_plan = (output / "editor-plan.txt").read_text(encoding="utf-8")

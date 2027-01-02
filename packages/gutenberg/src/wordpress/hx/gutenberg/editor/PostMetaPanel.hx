@@ -4,6 +4,8 @@ package wordpress.hx.gutenberg.editor;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 #else
+import genes.ts.Unknown;
+import genes.ts.UnknownNarrow;
 import wordpress.hx.gutenberg.components.SelectControl;
 import wordpress.hx.gutenberg.components.SelectControlProps.SelectOption;
 import wordpress.hx.gutenberg.components.TextControl;
@@ -43,14 +45,16 @@ private enum BoundField {
 }
 
 private typedef TextFieldProps = {
-	@:optional final key:ReactKey;
+	final ?key:ReactKey;
+	final fallback:Null<String>;
 	final label:String;
 	final value:String;
 	final set:String->Void;
 }
 
 private typedef ChoiceFieldProps = {
-	@:optional final key:ReactKey;
+	final ?key:ReactKey;
+	final fallback:Null<String>;
 	final label:String;
 	final value:String;
 	final choices:Array<SelectOption>;
@@ -58,7 +62,8 @@ private typedef ChoiceFieldProps = {
 }
 
 private typedef IntFieldProps = {
-	@:optional final key:ReactKey;
+	final ?key:ReactKey;
+	final fallback:Null<String>;
 	final label:String;
 	final value:Int;
 	final help:String;
@@ -72,7 +77,8 @@ private typedef IntDraft = {
 }
 
 private typedef BoolFieldProps = {
-	@:optional final key:ReactKey;
+	final ?key:ReactKey;
+	final fallback:Null<String>;
 	final label:String;
 	final value:Bool;
 	final set:Bool->Void;
@@ -80,7 +86,7 @@ private typedef BoolFieldProps = {
 
 /** A node with a key, for a component of the plugin's own, whose props have none. */
 private typedef KeyedProps = {
-	@:optional final key:ReactKey;
+	final ?key:ReactKey;
 	final children:ReactNode;
 }
 #end
@@ -112,8 +118,10 @@ class PostMetaPanel {
 		anonymous record of optional fields because each edit copies a partial
 		record into a plain object. `wphx build` supplies both from the post type.
 	**/
-	public static macro function register(name:Expr, postType:Expr, title:Expr, access:Expr, fields:Expr):Expr {
-		return checked(macro(@:privateAccess wordpress.hx.gutenberg.editor.PostMetaPanel.registerFields)($name, $postType, $title, $access, $fields), fields);
+	public static macro function register(name:Expr, postType:Expr, title:Expr, access:Expr, fields:Expr, ?fallbackHelp:Expr):Expr {
+		final notice = fallbackHelp ?? macro null;
+		return checked(macro(@:privateAccess wordpress.hx.gutenberg.editor.PostMetaPanel.registerFields)($name, $postType, $title, $access, $fields, $notice),
+			fields);
 	}
 
 	/**
@@ -123,8 +131,10 @@ class PostMetaPanel {
 		panel with `controls` and `register` for one without, whose code
 		stays apart so that a panel without `controls` keeps its script.
 	**/
-	public static macro function registerWithControls(name:Expr, postType:Expr, title:Expr, access:Expr, fields:Expr):Expr {
-		return checked(macro(@:privateAccess wordpress.hx.gutenberg.editor.PostMetaPanel.registerControls)($name, $postType, $title, $access, $fields), fields);
+	public static macro function registerWithControls(name:Expr, postType:Expr, title:Expr, access:Expr, fields:Expr, ?fallbackHelp:Expr):Expr {
+		final notice = fallbackHelp ?? macro null;
+		return checked(macro(@:privateAccess wordpress.hx.gutenberg.editor.PostMetaPanel.registerControls)($name, $postType, $title, $access, $fields,
+			$notice), fields);
 	}
 
 	#if macro
@@ -136,7 +146,7 @@ class PostMetaPanel {
 	static function checked(call:Expr, fields:Expr):Expr {
 		final typed = Context.typeExpr(call);
 		final valid = switch typed.expr {
-			case TCall({t: TFun([_, _, _, _, {t: TInst(_, [TEnum(_, [meta])])}], _)}, _):
+			case TCall({t: TFun([_, _, _, _, {t: TInst(_, [TEnum(_, [meta])])}, _], _)}, _):
 				switch Context.follow(meta) {
 					case TAnonymous(record):
 						Lambda.foreach(record.get().fields,
@@ -164,9 +174,9 @@ class PostMetaPanel {
 
 	@:native("register")
 	static function registerFields<Settings, Meta:{}>(name:PluginName, postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
-			fields:Array<PostMetaField<Meta>>):RegisteredEditorPlugin {
+			fields:Array<PostMetaField<Meta>>, fallbackHelp:Null<String>):RegisteredEditorPlugin {
 		// Its own component, so its hooks run in the same order on every render, whichever post type the editor shows.
-		final Panel = () -> panel(postType, title, access, fields);
+		final Panel = () -> panel(postType, title, access, fields, fallbackHelp);
 		return EditorPlugins.register(name, () -> {
 			final shown = CurrentPost.isType(postType);
 			return <if {shown}>
@@ -179,8 +189,8 @@ class PostMetaPanel {
 
 	@:native("registerWithControls")
 	static function registerControls<Settings, Meta:{}>(name:PluginName, postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
-			fields:Array<PostMetaControl<Meta>>):RegisteredEditorPlugin {
-		final Panel = () -> controlledPanel(postType, title, access, fields);
+			fields:Array<PostMetaControl<Meta>>, fallbackHelp:Null<String>):RegisteredEditorPlugin {
+		final Panel = () -> controlledPanel(postType, title, access, fields, fallbackHelp);
 		return EditorPlugins.register(name, () -> {
 			final shown = CurrentPost.isType(postType);
 			return <if {shown}>
@@ -191,20 +201,21 @@ class PostMetaPanel {
 		});
 	}
 
-	static function panel<Settings, Meta:{}>(postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
-			fields:Array<PostMetaField<Meta>>):ReactNode {
+	static function panel<Settings, Meta:{}>(postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>, fields:Array<PostMetaField<Meta>>,
+			fallbackHelp:Null<String>):ReactNode {
 		final settings:Settings = EditorSettings.current();
-		final meta = EntityProp.ofPost(postType, "meta");
+		final meta = EntityProp.metaOfPost(postType);
 		final id = EntityProp.ofPost(postType, "id");
 		final writable = writableKeys(access(settings), id.first);
 		final record = meta.first;
 		final edit = meta.second;
+		final fallback = fallbackFor(record, meta.third, fallbackHelp);
 		final shown = [for (field in fields) if (writable.indexOf(keyOf(field)) >= 0) field];
 		final left = record == null ? {} : leftOut(fields, record);
 		final bound = record == null ? [] : [for (field in shown) bind(field, record, left, edit)];
 		return <if {bound.length > 0}>
 			<PluginDocumentSettingPanel name="meta" title={title}>
-				{[for (field in bound) control(field)]}
+				{[for (field in bound) control(field, fallback)]}
 			</PluginDocumentSettingPanel>
 		<else>
 			<></>
@@ -283,19 +294,20 @@ class PostMetaPanel {
 		each edit; a panel whose writable fields have no control is not shown.
 	**/
 	static function controlledPanel<Settings, Meta:{}>(postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
-			fields:Array<PostMetaControl<Meta>>):ReactNode {
+			fields:Array<PostMetaControl<Meta>>, fallbackHelp:Null<String>):ReactNode {
 		final settings:Settings = EditorSettings.current();
-		final meta = EntityProp.ofPost(postType, "meta");
+		final meta = EntityProp.metaOfPost(postType);
 		final id = EntityProp.ofPost(postType, "id");
 		final writable = writableKeys(access(settings), id.first);
 		final record = meta.first;
 		final edit = meta.second;
+		final fallback = fallbackFor(record, meta.third, fallbackHelp);
 		final shown = [
 			for (field in fields)
 				if (hasControl(field) && writable.indexOf(keyOf(fieldOf(field))) >= 0) field
 		];
 		final left = record == null ? {} : leftOut([for (field in fields) fieldOf(field)], record);
-		final nodes = record == null ? [] : [for (field in shown) controlOf(field, record, left, edit)];
+		final nodes = record == null ? [] : [for (field in shown) controlOf(field, record, left, edit, fallback)];
 		return <if {nodes.length > 0}>
 			<PluginDocumentSettingPanel name="meta" title={title}>
 				{nodes}
@@ -328,10 +340,10 @@ class PostMetaPanel {
 		a hidden field, or the plugin's component with the field's
 		`MetaControl`. An edit passes the whole meta record, as `bind`'s do.
 	**/
-	static function controlOf<Meta:{}>(field:PostMetaControl<Meta>, record:Meta, left:{}, edit:Meta->Void):ReactNode {
+	static function controlOf<Meta:{}>(field:PostMetaControl<Meta>, record:Meta, left:{}, edit:Meta->Void, fallback:String->Null<String>):ReactNode {
 		final change = (next:Meta) -> edit(NativeObject.assign({}, record, left, next));
 		return switch field {
-			case Generated(field): control(bind(field, record, left, edit));
+			case Generated(field): control(bind(field, record, left, edit), fallback);
 			case Omitted(_): null;
 			case OwnText(key, label, initial, read, write, view):
 				ownText(key, metaControl(label, read(record), initial, isText, value -> change(write(value))), view);
@@ -401,21 +413,41 @@ class PostMetaPanel {
 		return Std.isOfType(value, Bool);
 	}
 
-	static function control(field:BoundField):ReactNode {
+	/**
+		A saved null means the REST schema refused the stored value. An edit
+		of another field replaces that null with an own undefined (leftOut).
+		Neither a missing key nor a real edit back to the default is evidence
+		of a fallback. Never pass the saved data itself to a control.
+	**/
+	static function fallbackFor<Meta:{}>(record:Null<Meta>, saved:Unknown, message:Null<String>):String->Null<String> {
+		final original = UnknownNarrow.record(saved);
+		final current = UnknownNarrow.record(Unknown.fromBoundary(record));
+		return key -> {
+			if (original == null || current == null || !current.hasOwn(key) || !UnknownNarrow.isNull(original.get(key))) {
+				return null;
+			}
+			final value = current.get(key);
+			return UnknownNarrow.isNull(value) || UnknownNarrow.isUndefined(value) ? message : null;
+		};
+	}
+
+	static function control(field:BoundField, fallback:String->Null<String>):ReactNode {
 		return switch field {
-			case BoundText(key, label, value, set): <TextField key={key} label={label} value={value} set={set} />;
-			case BoundInt(key, label, value, help, set): <IntField key={key} label={label} value={value} help={help} set={set} />;
-			case BoundChoice(key, label, value, choices, set): <ChoiceField key={key} label={label} value={value} choices={choices} set={set} />;
-			case BoundBool(key, label, value, set): <BoolField key={key} label={label} value={value} set={set} />;
+			case BoundText(key, label, value, set): <TextField key={key} label={label} value={value} fallback={fallback(key)} set={set} />;
+			case BoundInt(key, label, value, help, set): <IntField key={key} label={label} value={value} fallback={fallback(key)} help={help} set={set} />;
+			case BoundChoice(key, label, value, choices,
+				set): <ChoiceField key={key} label={label} value={value} fallback={fallback(key)} choices={choices} set={set} />;
+			case BoundBool(key, label, value, set): <BoolField key={key} label={label} value={value} fallback={fallback(key)} set={set} />;
 		};
 	}
 
 	static function TextField(props:TextFieldProps):ReactNode {
-		return <TextControl __next40pxDefaultSize={true} label={props.label} value={props.value} onChange={props.set} />;
+		return <TextControl __next40pxDefaultSize={true} help={props.fallback} label={props.label} value={props.value} onChange={props.set} />;
 	}
 
 	static function ChoiceField(props:ChoiceFieldProps):ReactNode {
-		return <SelectControl __next40pxDefaultSize={true} label={props.label} value={props.value} options={props.choices} onChange={props.set} />;
+		return
+			<SelectControl __next40pxDefaultSize={true} help={props.fallback} label={props.label} value={props.value} options={props.choices} onChange={props.set} />;
 	}
 
 	/**
@@ -448,13 +480,13 @@ class PostMetaPanel {
 				}
 			}
 		};
-		final help:ReactNode = invalid ? props.help : null;
+		final help:ReactNode = invalid ? props.help : props.fallback;
 		return
 			<TextControl __next40pxDefaultSize={true} ariaInvalid={invalid} help={help} label={props.label} max={MAX_INT} min={MIN_INT} onChange={change} step={1} type={TextControlType.Number} value={text} />;
 	}
 
 	static function BoolField(props:BoolFieldProps):ReactNode {
-		return <ToggleControl checked={props.value} label={props.label} onChange={props.set} />;
+		return <ToggleControl checked={props.value} help={props.fallback} label={props.label} onChange={props.set} />;
 	}
 
 	/** `text` as an `Int` when it is a whole number from -2147483648 to 2147483647; null otherwise. */

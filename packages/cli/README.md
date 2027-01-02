@@ -4611,8 +4611,16 @@ final class Site {
     changes a field the user may no longer write is refused.
   - A stored value that the REST schema refuses, such as an `Int` outside
     32 bits in a key adopted with `@:key`, reads as null through the REST
-    API. The panel shows the field's default and leaves the value out of a
-    save, so the stored value stays until the field is set. But an Undo of
+    API. The panel shows the field's default. A generated control explains
+    when it shows that default because WordPress returned null for the
+    saved value. A new post with ordinary defaults gets no warning.
+    The number control checks each input as you type. If it shows `1`,
+    clearing it and entering `1` again makes no edit. With a default of
+    `12`, clearing it and typing `1` then `2` makes an edit at the first digit.
+    Saving then replaces the unreadable value even though the final
+    number matches the default.
+    Editing another field leaves the unreadable value out of the save,
+    so the stored value stays until the field is set. But an Undo of
     the first panel edit on such a post puts the null back, and a save then
     still gets WordPress's 500 (`rest_invalid_stored_value`)
     (`wordpresshx-g4.12`).
