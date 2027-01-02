@@ -26,12 +26,15 @@ class UrlRule {
 	/** The start of an `http(s)` URL without a space in its host, which no browser can open. **/
 	public static inline final WEB = "https?://(?![^/?#]* [^ \\t\\r\\n])";
 
+	/** The relative links for which WordPress can mistake the text before a colon for a scheme. **/
+	public static inline final RELATIVE = "(?:[?#]|[a-z0-9-]+\\.php(?=[/?#]|" + AROUND + "*+\\z))";
+
 	/**
 		How an admitted URL starts, for `PATTERN`'s flags (`i`, `s`). The
 		name of a PHP file is the one that `esc_url` takes as a relative URL:
 		it writes `http://` before every other one, such as `recipes/`.
 	**/
-	public static inline final START = "(?:" + WEB + "|/(?!/)|[?#]|[a-z0-9-]+\\.php(?=[/?#]|" + AROUND + "*+\\z)|" + CONTACT + ")";
+	public static inline final START = "(?:" + WEB + "|/(?!/)|" + RELATIVE + "(?=[^:]*(?:/\\?|\\z))|" + CONTACT + ")";
 
 	/**
 		One byte of an admitted URL, for `PATTERN`'s flags: a byte that
@@ -54,6 +57,9 @@ class UrlRule {
 		- starts with `https://` or `http://` (`i`: in any letter case), a
 		  single `/` (not `//`), `?`, `#`, `mailto:`, `tel:` or `sms:`, or is
 		  a PHP file such as `index.php`, alone or before `/`, `?` or `#`;
+		- in a query, fragment or relative PHP link, the part before the first
+		  colon must contain /? or there must be no colon. Otherwise esc_url
+		  treats the start as a scheme and returns an empty link.
 		- holds only the bytes that WordPress's `esc_url` keeps
 		  (`a-z`, `A-Z`, `0-9` and `-~+_.?#=!&;,/:%@$|*'()[]`, and every byte
 		  from 0x80), so `esc_url` deletes nothing: a deleted `"` would turn
@@ -80,11 +86,9 @@ class UrlRule {
 		`esc_url` can still change an admitted URL, but not into a link to
 		another site or another scheme. It writes `&` as `&#038;` and `'` as
 		`&#039;`, which a browser reads back, can write `[`, `]` as `%5B`,
-		`%5D`, and writes a scheme such as `HTTP://` in lower case. It gives `""`
-		for a URL that starts with `#`, `?` or a PHP file and has a `:`, such as
-		`#a:b` or `?at=10:30`, whose start it reads as a scheme (unless `/?` comes before
-		the `:`). It writes `;//` as `://`,
-		so `/;//host` becomes the path `/://host`. A named reference, such as
+		`%5D`, and writes a scheme such as `HTTP://` in lower case. It writes `;//`
+		as `://`, so `/;//host` becomes the path `/://host` and `#a;//b`
+		can still give an empty link. A named reference, such as
 		`&quot;`, stays one, and a browser decodes it to its character; a
 		name that is not in WordPress's list of entity names, such as
 		`&sol;`, is written as text (`&#038;sol;`). That list is the global

@@ -198,6 +198,7 @@ expect_compile_failure url_attribute_backslash 'Main.hx:9: characters 19-31 : WP
 # writes a literal once, so nothing takes away the space around it.
 expect_compile_failure url_literal_space_in_host 'Main.hx:10: characters 31-50 : WPXHXX2021 URL literal "https://a b.test/" contains a space in its host, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_space_after 'Main.hx:10: characters 31-36 : WPXHXX2021 URL literal "/x " contains a space at byte 3, which the URL rule refuses; remove it' "${server_hxx_enable[@]}"
+expect_compile_failure url_literal_fragment_colon 'Main.hx:10: characters 31-37 : WPXHXX2021 URL literal "#a:b" contains : at byte 3, which would make WordPress discard the link. Write the colon as %3A' "${server_hxx_enable[@]}"
 expect_compile_failure url_literal_relative_path 'Main.hx:10: characters 31-41 : WPXHXX2021 URL literal "recipes/" must start with' "${server_hxx_enable[@]}"
 # A mailto:, tel: or sms: URL is for a link: a browser cannot load it or send a form to it.
 expect_compile_failure url_attribute_contact_in_src 'WPXHXX2024 URL literal "mailto:a@example.test" opens a mail, phone or message program, so src on <img> cannot use it; only the href of an <a> can' "${server_hxx_enable[@]}"

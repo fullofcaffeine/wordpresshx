@@ -109,6 +109,11 @@ Every `ValidatedUrl` passes one URL rule
   earlier turns into `&#`;
 - is at most 8,192 bytes long, counted with any white space around it.
 
+For a link starting with `#`, `?` or a PHP filename, write a colon as
+`%3A`, as in `#part%3Aone` or `?at=10%3A30`. WordPress keeps a raw colon
+only if `/?` comes before the first one, as in `index.php/?at=10:30`.
+A path such as `/posts/10:30` can keep its colon.
+
 At run time, spaces, tabs and line breaks around a URL are taken away
 first, and markup prints exactly the rest. In a literal they are an error.
 
@@ -124,9 +129,8 @@ protocol-relative `//other.test/x`. Two things are outside the rule, as for
 any plugin's escaped URL: a `clean_url` filter, which can return any URL,
 and a plugin that adds names to WordPress's list of entity names
 (`$allowedentitynames`), which can make a browser decode a reference such
-as `&sol;`. `esc_url` can still empty an admitted URL: it gives `""` for most
-URLs that start with `#`, `?` or a PHP file and have a `:`, such as `#a:b`
-or `?at=10:30`. Write that `:` as `%3A`.
+as `&sol;`. WordPress can still change a link before it checks it.
+For example, `esc_url` rewrites `;//` to `://`, so `#a;//b` still gives an empty link.
 
 A URL literal, in `Url.literal` or in a URL attribute, is checked at
 compile time. A refused literal is error `WPXHXX2021` at the literal, which
