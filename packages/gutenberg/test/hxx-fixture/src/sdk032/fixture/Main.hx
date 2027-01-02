@@ -2,6 +2,7 @@ package sdk032.fixture;
 
 import wordpress.hx.gutenberg.browser.BrowserNode;
 import wordpress.hx.gutenberg.components.Button;
+import wordpress.hx.gutenberg.components.ButtonProps;
 import wordpress.hx.gutenberg.components.ButtonProps.ButtonVariant;
 import wordpress.hx.gutenberg.components.Notice;
 import wordpress.hx.gutenberg.components.NoticeProps.NoticePoliteness;
@@ -23,6 +24,18 @@ class Main {
 
 	public static function main():Void {
 		// The verification harness mounts `App` as a real React component.
+	}
+
+	/** Prefer the supplied Button props. A missing fallback flag must stay absent. */
+	@:keep
+	@:nullSafety(Loose)
+	public static function forwardButton(props:Null<ButtonProps>, options:ButtonOptions):BrowserNode {
+		if (props != null) {
+			final supplied:ButtonProps = props;
+			return <Button {...supplied}/>;
+		}
+		final disabled = options.disabled;
+		return disabled == null ? <Button/> : <Button disabled={disabled}/>;
 	}
 
 	@:keep
@@ -209,6 +222,10 @@ private typedef ActionDefaults = {
 	final ariaExpanded:Bool;
 	final className:String;
 	final ref:wordpress.hx.gutenberg.react.ReactTypes.ReactRefObject<HtmlButtonElement>;
+}
+
+private typedef ButtonOptions = {
+	@:ts.optional final ?disabled:Bool;
 }
 
 private typedef ProofCheck = {

@@ -1,17 +1,23 @@
 import { act, createElement } from "react";
+import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { Main } from "@sdk032/generated";
 
 let activeRoot: Root | null = null;
 
-export async function mount(container: HTMLElement): Promise<void> {
+export const forwardButton = Main.forwardButton;
+
+export async function mount(
+  container: HTMLElement,
+  element: ReactElement = createElement(Main.App)
+): Promise<void> {
   if (activeRoot !== null) {
     throw new Error("SDK-032 fixture is already mounted");
   }
   activeRoot = createRoot(container);
   await act(async () => {
-    activeRoot?.render(createElement(Main.App));
+    activeRoot?.render(element);
   });
 }
 
