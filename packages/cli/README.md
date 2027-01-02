@@ -6197,8 +6197,13 @@ before markup gets it. The rule keeps:
   without a report.
 
 Spaces, tabs and line breaks before and after a link are taken away, so a text that an author typed with a line break after it
-still works. A space inside a link is written as `%20`. Most links that start with `?`, `#` or a PHP file and have a `:`, such as
-`?at=10:30`, pass the rule, but `esc_url` then empties them without a report, as in hand-written PHP: write that `:` as `%3A`.
+still works. A space inside a link is written as `%20`.
+
+For a fragment, query or relative PHP link, write a colon as `%3A`, as in `#part%3Aone` or `?at=10%3A30`.
+WordPress discards `#part:one` and `?at=10:30`. For a literal, `WPXHXX2021` points to the source
+and names the byte position of the colon. A loader reports the refused link and gives the markup an empty string. WordPress keeps the link
+when `/?` comes before the first colon, as in `index.php/?at=10:30`. A path such as `/posts/10:30` also works.
+
 Every other text becomes `""`:
 
 - `javascript:`, `data:` and all other URLs with a scheme;
@@ -6244,7 +6249,7 @@ Three limits. An `Array<ValidatedUrl>` can be a loader's result, but `<for>` rea
 in a record. A route's answer holds a link as `String` (`WPHX7041`). And a `String` becomes a `ValidatedUrl` only
 outside the markup package; inside it, that is a compile error, because nothing there would check it.
 
-`scripts/scaffold/plugin-content-reads.py` shows 21 links from a block attribute in WordPress 7.0, among them
+`scripts/scaffold/plugin-content-reads.py` shows 26 links from a block attribute in WordPress 7.0, among them
 these attacks, with the report of each refused one, and a permalink that another plugin changed to `//other.test/x`. With the check taken out
 of the built plugin, that link reaches the page.
 
@@ -7567,6 +7572,7 @@ The generated PHP writes the link as:
   as `index.php`; it holds only spaces and bytes that `esc_url` keeps
   (letters, digits, `-~+_.?#=!&;,/:%@$|*'()[]` and bytes from 0x80); it holds
   no `%0a`, `%0d`, `&#` or `&amp;#`; and it is at most 8,192 bytes long.
+  For a query, fragment or relative PHP link, `/?` must precede the first raw colon.
   White space around it is taken away. Anything else gives `href=""`: a
   `javascript:` URL, a protocol-relative `//host` URL, and a value such as `/"/host` or
   `/&#47;host` that `esc_url` or the browser would turn into `//host`.
@@ -7613,9 +7619,8 @@ Limits:
 - A multisite network is not tested; `admin_url()` gives the current site's
   admin there, as for any plugin.
 - A refused `admin_url` result leaves an `<a href="">` in the markup, which
-  links to the current page. That includes an admin URL with a literal space,
-  such as from a `siteurl` that holds one, which `esc_url` alone would write
-  as `%20`.
+  links to the current page. This includes a filtered query such as `?at=10:30`.
+  Use `?at=10%3A30` instead.
 - `esc_url`'s own `clean_url` filter runs after the check, in every
   `esc_url` call of the site, and is outside it.
 - A loader cannot call these functions, and a text notice outside the markup
@@ -7626,7 +7631,7 @@ for project code outside the package that markup calls, and a compile
 without the plan's names), and compiles a fixture through reflaxe.php, whose
 PHP must equal the reviewed `test/admin-urls/expected/Links.php`. It runs
 that PHP with stand-ins for `admin_url`, `esc_url` and `esc_html` on the
-host's PHP and in the pinned PHP 7.4 and 8.4 images. For 70 `admin_url`
+host's PHP and in the pinned PHP 7.4 and 8.4 images. For 82 `admin_url`
 results, 4 byte strings (2 that are not UTF-8, 2 of 2 MB) and 4 values that
 are not strings, each link must be exactly the text written
 by hand: the result, the result without the white space around it, or `""`.
@@ -10496,7 +10501,8 @@ record declares, inside WordPress's own Loop. A template whose record has no
   (`UrlRule.PATTERN`): it starts with `https://`, `http://`, `mailto:`,
   `tel:`, `sms:`, a single `/`, `?` or `#`, or is a PHP file such as
   `index.php`; it holds only spaces, but none in the host, and the bytes that `esc_url` keeps, and no `%0a`, `%0d`,
-  `&#` or `&amp;#`; and it is at most 8,192 bytes long. White space around it is taken away. Anything else is `""`: `javascript:alert(1)`,
+  `&#` or `&amp;#`. The limit is 8,192 bytes. For a query, fragment or relative PHP link,
+  `/?` must precede the first raw colon. White space around the link is taken away. Anything else is `""`: `javascript:alert(1)`,
   `//other.test/x`, a value such as `/"/other.test/x` or
   `/&#47;other.test/x` that `esc_url` or the browser would turn into
   `//other.test/x`, and a filter result that is `null`, `false` or an array. An object
@@ -10777,9 +10783,9 @@ markup and requires `WPHX7327` and `WPHX7980`: a theme has no settings pages
 or post types of its own. The
 reflaxe.php compile's check of a rewritten plan is a compile-negative case of
 `test-project-api.py` (`WPHX7005`). `scripts/scaffold/test-theme-url-rule.py`
-runs the generated reader's URL check in PHP over 119 URLs and 4 values that
+runs the generated reader's URL check in PHP over 137 URLs and 4 values that
 are not strings, and requires the results written by hand;
-`Url.literalRejection`, in Haxe, must admit, of the 116 that a Haxe
+`Url.literalRejection`, in Haxe, must admit, of the 134 that a Haxe
 string can hold, exactly those that stay unchanged.
 In WordPress 7.0 `test-theme.py`:
 
@@ -10812,8 +10818,8 @@ In WordPress 7.0 `test-theme.py`:
 - gives each URL that `test-theme-url-rule.py` lists as admitted to WordPress's
   own `esc_url`, and requires Chromium to resolve the link to the kind written
   there by hand: a path of the site, a fragment, the origin of an http(s)
-  URL, or no link for `https://`, which has no host. Three refused URLs, such as `//other.test/x`, given to the same check
-  as admitted, must be reported;
+  URL, or no link for `https://`, which has no host. The check also gives WordPress six refused URLs.
+  Chromium must observe three links to another host and three empty links.
 - checks where `loop_start`, `loop_end` and `loop_no_results` output lands;
 - checks menus, the logo and a featured image: with no menu assigned, the
   primary location writes nothing and the footer location its fallback, the

@@ -36,6 +36,7 @@ FRAGMENT = "fragment"
 # tel:, sms: (in any letter case), a single / (not //), ? or #, or is a PHP file such as index.php, holds only the bytes
 # that esc_url keeps (letters, digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and, outside the host, spaces, but
 # no %0a, %0d, &# or &amp;#, and is at most 8,192 bytes long.
+# For a query, fragment or relative PHP link, /? must precede the first raw colon.
 # The kind of a kept URL is written from the URL Standard; that of a refused one is False. This file checks only which
 # URLs are kept. scripts/scaffold/test-theme.py gives the kept ones to WordPress 7.0's esc_url and compares their
 # kinds with the links that Chromium resolves.
@@ -54,6 +55,24 @@ CASES = [
     ("/x\u2028y", PATH),  # LINE SEPARATOR, Unicode whitespace outside ASCII: bytes from 0x80 are kept
     ("#", FRAGMENT),
     ("#section", FRAGMENT),
+    # WordPress discards the link at a raw colon unless /? comes before the first colon.
+    ("#a:b", False),
+    (" \t#a:b\n", False),
+    ("#:~:text=hello", False),
+    ("#a:b/?c", False),
+    ("#a?b:c", False),
+    ("#a/b:c", False),
+    ("#a%3Ab", FRAGMENT),
+    ("#x/?y:z", FRAGMENT),
+    ("#a/?:c", FRAGMENT),
+    ("?at=10:30", False),
+    ("?at=10%3A30", PATH),
+    ("?q=/?at=10:30", PATH),
+    ("index.php?at=10:30", False),
+    ("index.php/?at=10:30", PATH),
+    ("index.php?at=10%3A30", PATH),
+    ("/posts/10:30", PATH),
+    ("https://example.test:8080/notes", "https://example.test:8080"),
     ("/&sol;other.test/x", PATH),  # a named reference: esc_url writes its & as &#038;, so it stays text
     ("/&amp;amp;#47;other.test/x", PATH),  # esc_url decodes one &amp; at most, which leaves &amp;#47;: text
     # Other admitted ways to put something between two slashes, none of which may leave "//other.test/x".
@@ -166,6 +185,7 @@ TRIMMED = [
     ("https://example.test ", "https://example.test", "https://example.test"),
     ("index.php \n", "index.php", PATH),
     (" ?paged=2 ", "?paged=2", PATH),
+    (" #a/?b:c ", "#a/?b:c", FRAGMENT),
     ("\nmailto:a@example.test\n", "mailto:a@example.test", "mailto:"),
     (" / /other.test/x ", "/ /other.test/x", PATH),
     ("/" + "a" * 8190 + " ", "/" + "a" * 8190, PATH),

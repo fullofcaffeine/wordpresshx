@@ -58,8 +58,8 @@ argument builds it. The script then checks:
      through WordPress's own esc_url() into an href, and Chromium resolves
      each to the kind of link written there by hand (a path of the site, a
      fragment, the origin of an http(s) URL, or no link for `https://`, which
-     has no host), while three URLs that the rule refuses, given to the same
-     check as admitted, are reported;
+     has no host), while six refused URLs, given to the same check
+     as admitted, produce three links to another host and three empty links;
    - a loop_start hook that prints writes its output inside main#content
      before the template's markup on the front page, and before the article
      on a post page, and loop_no_results before a search's empty results
@@ -305,10 +305,14 @@ README_THEME_FILES = [
 # URLs that the URL rule refuses, given to check_url_rule as if it admitted them as paths of the site, with the kind of
 # link that the check must report for each: esc_url keeps the first and the character reference of the third (which the
 # browser decodes to /), and deletes the quote of the second, so each goes to other.test.
+# For the last three WordPress writes an empty href, which loses the intended destination.
 WRONGLY_ADMITTED = {
     b"//other.test/x": "http://other.test",
     b'/"/other.test/x': "http://other.test",
     b"/&#47;other.test/x": "http://other.test",
+    b"#a:b": "empty",
+    b"?at=10:30": "empty",
+    b"index.php?at=10:30": "empty",
 }
 # Translations (check_messages and check_translations). Every message of the theme's text domain that `wp i18n make-pot`
 # must find in the built theme, as (msgctxt, msgid, msgid_plural), written by hand: the skip link of header.php, the

@@ -5878,6 +5878,7 @@ ADMIN_URL_NEGATIVE = {
 # digits, -~+_.?#=!&;,/:%@$|*'()[] and bytes from 0x80) and, outside the host, spaces, but no %0a, %0d, &# or &amp;#,
 # and is at most 8,192 bytes long. A refused one must reach esc_url as "". A text in the place of `kept` is the URL that
 # is left when the white space around it is taken away; Url.literal refuses such a literal.
+# For a query, fragment or relative PHP link, /? must precede the first raw colon.
 URL_RULE_CASES = [
     ("http://example.test/wp-admin/options-general.php?page=link-board", True),
     ("https://example.test/blog/wp-admin/edit.php?post_type=link_board_task", True),
@@ -5891,6 +5892,19 @@ URL_RULE_CASES = [
     ("/x\u2028y", True),  # LINE SEPARATOR, Unicode whitespace outside ASCII: bytes from 0x80 are kept
     ("#", True),
     ("#section", True),
+    # A colon after /? survives esc_url. The reverse order loses the entire link.
+    ("#a:b", False),
+    ("#notes%3Aday", True),
+    ("#a/?b:c", True),
+    ("#a:b/?c", False),
+    ("?at=10:30", False),
+    ("?at=10%3A30", True),
+    ("index.php?time=10:30", False),
+    ("index.php/?time=10:30", True),
+    ("/posts/10:30", True),
+    ("https://example.test:8080/notes", True),
+    (" \t#a:b\n", False),
+    (" #notes/?a:b ", "#notes/?a:b"),
     ("/&sol;other.test/x", True),  # a named reference: esc_url writes its & as &#038;, so it stays text
     ("/&amp;amp;#47;other.test/x", True),  # esc_url decodes one &amp; at most, which leaves &amp;#47;: text
     ("", False),

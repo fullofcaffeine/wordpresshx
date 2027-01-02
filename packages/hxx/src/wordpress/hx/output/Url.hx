@@ -20,7 +20,8 @@ class Url {
 		starts with `https://`, `http://`, a single `/`, `?`, `#`, `mailto:`,
 		`tel:` or `sms:`, or is a PHP file such as `index.php?p=3`; it holds
 		only spaces and the bytes that WordPress's `esc_url` keeps, and no
-		`%0a`, `%0d`, `&#` or `&amp;#`; and it is at most 8,192 bytes long. At run
+		`%0a`, `%0d`, `&#` or `&amp;#`. In a query, fragment or relative PHP
+		link, `/?` must precede the first raw colon. The limit is 8,192 bytes. At run
 		time the rule takes away white space around a URL; in a literal that
 		is an error. Anything else is a compile error at the literal.
 	**/
@@ -48,6 +49,7 @@ class Url {
 	static final flags = UrlRule.PATTERN.substr(delimiter + 1);
 	static final refused = new EReg(UrlRule.PATTERN.substring(1, delimiter), flags);
 	static final start = new EReg("^" + UrlRule.START, flags);
+	static final relative = new EReg("^" + UrlRule.RELATIVE, flags);
 	static final units = new EReg("^" + UrlRule.UNIT + "*+", flags);
 	static final around = new EReg("^" + UrlRule.AROUND + "++", flags);
 	static final contact = new EReg("^" + UrlRule.CONTACT, flags);
@@ -83,6 +85,9 @@ class Url {
 		// byte, which can only be removed: no URL that the rule admits starts
 		// with one.
 		if (!start.match(url) && (at > 0 || refusedByte == -1 || refusedByte == "%".code || refusedByte == "&".code)) {
+			if (relative.match(url)) {
+				return 'contains : at byte ${url.indexOf(":") + 1}, which would make WordPress discard the link. Write the colon as %3A';
+			}
 			return ~/^https?:\/\/[^\/?#]* /i.match(url) ? "contains a space in its host, which the URL rule refuses; remove it" : wrongStart;
 		}
 		if (bytes.length > UrlRule.MAX_BYTES) {
