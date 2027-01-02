@@ -7,7 +7,8 @@ declare(strict_types=1);
 //
 //   prepare                  an editor without manage_options and a German-speaking
 //                            administrator, with each user's editor preferences as after
-//                            a first visit (docker/wordpress/editor-preferences.php)
+//                            a first visit (docker/wordpress/editor-preferences.php).
+//                            Only the German-speaking administrator enables Custom Fields.
 //   adopt                    a draft task of the administrator whose estimate
 //                            row holds 3000000000, outside the Int range, as a
 //                            key adopted with @:key may hold from before
@@ -51,7 +52,7 @@ require_once '/opt/wordpresshx/editor-preferences.php';
 $mode = $argv[1];
 $keys = array(
     'task_panel_task' => array('_task_panel_due', '_task_panel_done', '_task_panel_estimate'),
-    'task_panel_review' => array('_task_panel_score'),
+    'task_panel_review' => array('_task_panel_score', 'review_votes'),
     'task_panel_chore' => array('_task_panel_room', '_task_panel_effort', '_task_panel_urgent', '_task_panel_archived', '_task_panel_day', '_task_panel_backup'),
 );
 $settingsKey = 'wphx_task_panel_post_meta';
@@ -85,6 +86,10 @@ if ($mode === 'prepare') {
         $user = get_user_by('login', $login);
         // The block editor keeps each user's preferences, among them the open panels, in user meta: here none but these.
         wordpresshx_store_editor_preferences($user->ID);
+        // Exercise the two saves only for the administrator who checks the translated title.
+        if ($login === 'wordpresshx_translator') {
+            update_user_meta($user->ID, 'enable_custom_fields', true);
+        }
         $users[$login] = array(
             'roles' => array_values($user->roles),
             'locale' => get_user_locale($user),

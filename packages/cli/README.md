@@ -4619,15 +4619,22 @@ final class Site {
     `12`, clearing it and typing `1` then `2` makes an edit at the first digit.
     Saving then replaces the unreadable value even though the final
     number matches the default.
-    Editing another field leaves the unreadable value out of the save,
-    so the stored value stays until the field is set. But an Undo of
-    the first panel edit on such a post puts the null back, and a save then
-    still gets WordPress's 500 (`rest_invalid_stored_value`)
+    Editing another field leaves the unreadable value out of the panel's
+    REST save. A separate Custom Fields save can still send it back
+    (see below). Undoing the first panel edit restores the null. Saving
+    then still returns HTTP 500 with `rest_invalid_stored_value`
     (`wordpresshx-g4.12`).
   - There is no panel in the site editor, or where the block editor is off
     (the Classic Editor plugin, `use_block_editor_for_post_type`).
-  - A key set with `@:key` without a leading `_` also shows in the Custom
-    Fields box, whose save can replace a panel edit (`wordpresshx-g4.13`).
+  - If you adopt a key such as `@:key("review_votes")` without a leading
+    `_`, check the block editor preferences **before you start editing**.
+    If **Custom fields** is on, turn it off and choose
+    **Hide & Reload Page**. The reload can discard unsaved changes.
+    With the box enabled, the panel can save a new value through the
+    REST API and the box can then restore the old value. It also sends
+    untouched fields, so an invalid value can pass through the field's
+    sanitizer again. Reload the post to check what was stored. Default
+    keys start with `_` and stay out of that box (`wordpresshx-g4.13`).
   - A control of your own gets its own field only. `set` returns nothing,
     so a control that must say why a value is not written checks it first.
   - `set` applies its value to the post's meta as the render that gave it
@@ -7707,14 +7714,19 @@ made of the slug's initials, such as `rcp_ingredient` for `recipe-cards-pro`.
 `register_post_type` replaces a type of the same name without a warning,
 which is why the default starts with the plugin's prefix.
 
-Meta keys start with `_`, so the Custom Fields box does not show them: that
-box stores any text, whatever the field's type. `Editor.metaPanel` edits it
-in the block editor; the classic editor has no field for it. Name an
-existing key with `@:key("...")` to edit it through the REST API and the
-panel, or to keep the values that posts already have. Values stored before the plugin was active are read as they
-are: a `Bool` row that other code stored as `''` reads as false, but the REST
-API answers 500 to a reset of it with `null` until the value is written
-again.
+By default, meta keys start with `_`, so the Custom Fields box does not
+show them. Use `Editor.metaPanel` to edit these fields in the block editor.
+The classic editor has no panel for them.
+
+Name an existing key with `@:key("...")` to keep its values and edit it
+through the REST API and the panel. If the key has no leading `_`, turn
+off Custom fields in the block editor preferences before you start
+editing these posts. Applying that change reloads the page. Leaving the
+box enabled can send an old value even when you edit a different field.
+
+Values stored before the plugin was active are read as they are. A `Bool`
+row that other code stored as `''` reads as false, but the REST API answers
+500 to a reset of it with `null` until the value is written again.
 
 The options object is optional; its fields are `name`, `urlSlug`, `singular`,
 `plural`, `supports`, `hierarchical`, `hasArchive`, `hiddenFromVisitors`
