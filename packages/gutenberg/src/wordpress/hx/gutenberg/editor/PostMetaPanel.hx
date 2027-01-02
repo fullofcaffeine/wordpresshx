@@ -167,16 +167,9 @@ class PostMetaPanel {
 		</if>;
 	}
 
-	/**
-		The meta keys that the settings say the user may write, when they are
-		about the post that the editor opens; none otherwise. The settings come
-		from PHP as JSON, so each value is checked.
-	**/
+	/** An answer for a different post never enables fields in the current editor. */
 	static function writableKeys(access:Null<PostMetaAccess>, postId:Null<Int>):Array<String> {
-		if (access == null || postId == null || !Std.isOfType(access.postId, Int) || access.postId != postId || !Std.isOfType(access.writable, Array)) {
-			return [];
-		}
-		return [for (key in access.writable) if (Std.isOfType(key, String)) key];
+		return access != null && postId != null && access.postId == postId ? access.writable : [];
 	}
 
 	static function keyOf<Meta>(field:PostMetaField<Meta>):String {
