@@ -4627,10 +4627,11 @@ final class Site {
   - There is no panel in the site editor, or where the block editor is off
     (the Classic Editor plugin, `use_block_editor_for_post_type`).
   - If you adopt a key such as `@:key("review_votes")` without a leading
-    `_`, turn off **Custom fields** in the block editor preferences before
-    saving any changes to posts that use that key. For an existing row,
-    the panel can save a new value through the REST API and the Custom
-    Fields box can then write the old value back. The box also sends
+    `_`, check the block editor preferences **before you start editing**.
+    If **Custom fields** is on, turn it off and choose
+    **Hide & Reload Page**. The reload can discard unsaved changes.
+    With the box enabled, the panel can save a new value through the
+    REST API and the box can then restore the old value. It also sends
     untouched fields, so an invalid value can pass through the field's
     sanitizer again. Reload the post to check what was stored. Default
     keys start with `_` and stay out of that box (`wordpresshx-g4.13`).
@@ -7719,9 +7720,9 @@ The classic editor has no panel for them.
 
 Name an existing key with `@:key("...")` to keep its values and edit it
 through the REST API and the panel. If the key has no leading `_`, turn
-off Custom fields in the block editor preferences before saving changes
-to these posts. Otherwise the box can send an old value even when you
-edit a different field.
+off Custom fields in the block editor preferences before you start
+editing these posts. Applying that change reloads the page. Leaving the
+box enabled can send an old value even when you edit a different field.
 
 Values stored before the plugin was active are read as they are. A `Bool`
 row that other code stored as `''` reads as false, but the REST API answers
