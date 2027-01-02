@@ -23,7 +23,7 @@ final class Site {
 		],
 		editor: [
 			Editor.metaPanel(Task, {title: "Task details"}),
-			Editor.metaPanel(Review, {title: "Review"}),
+			Editor.metaPanel(Review),
 			Editor.metaPanel(Chore, {
 				title: "Chore details",
 				controls: {

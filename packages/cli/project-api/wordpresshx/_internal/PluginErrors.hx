@@ -251,7 +251,7 @@ final class PluginErrors {
 		"Change the return type of `{function}` to `ServerMarkup`");
 
 	public static final OptionMissing = entry2("WPHX7060",
-		"A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar",
+		"A declaration leaves out a required option, such as `edit` for a block or `title` for a sidebar. A meta panel can use its post type's singular label",
 		"Add `{option}` to the options, such as `{example}`");
 
 	public static final OutsideSourceRoots = entry2("WPHX7061",
@@ -261,7 +261,8 @@ final class PluginErrors {
 	public static final DeclarationWithoutArguments = entry1("WPHX7062",
 		"A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments", "Complete the call, such as `{example}`");
 
-	public static final OptionsLeftOut = entry1("WPHX7063", "A declaration that takes options, such as a block or a sidebar, is called without them",
+	public static final OptionsLeftOut = entry1("WPHX7063",
+		"A block, sidebar or other declaration with required options is called without them. `Editor.metaPanel` takes its post type alone",
 		"Pass the options as an object literal, such as `{example}`");
 
 	public static final PathLetterCase = entry1("WPHX7064",

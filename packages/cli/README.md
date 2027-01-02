@@ -1871,8 +1871,7 @@ written can answer with an error such as [`WPHX7060`](#wphx7060). VS Code
 sends the entry point to the server configuration, which does not run
 these checks in a display request.
 
-A build still requires each argument, and names the one that is missing,
-with its fix:
+A build names each missing required argument and suggests a fix:
 
 - a declaration called without arguments, such as `Hook.filter()`, is
   [`WPHX7062`](#wphx7062);
@@ -2175,10 +2174,10 @@ own names; the error message fills it in.
 | <a id="wphx7057"></a>`WPHX7057` | A field of a settings class, a block's attributes or context class, or a post type class has no default. | Write its default as the initializer, such as `{example}`. |
 | <a id="wphx7058"></a>`WPHX7058` | The default of a field of a settings class, a block's attributes or context class, or a post type class is not a literal or an inline constant. | Write the default of `{field}` as a literal, such as `{example}`. |
 | <a id="wphx7059"></a>`WPHX7059` | A render function, a settings page intro or an admin notice's message function in the markup package returns another type than exactly `ServerMarkup`. | Change the return type of `{function}` to `ServerMarkup`. |
-| <a id="wphx7060"></a>`WPHX7060` | A declaration does not set an option that it needs, such as `edit` of a block or `title` of a sidebar. | Add `{option}` to the options, such as `{example}`. |
+| <a id="wphx7060"></a>`WPHX7060` | A declaration leaves out a required option, such as `edit` for a block or `title` for a sidebar. A meta panel can use its post type's singular label. | Add `{option}` to the options, such as `{example}`. |
 | <a id="wphx7061"></a>`WPHX7061` | A callback or a settings class is declared outside the project's source roots, which wphx compiles and packages. | Use a function or class declared under `{root}` in place of `{declaration}`. |
 | <a id="wphx7062"></a>`WPHX7062` | A declaration, such as `Hook.filter` or `Blocks.dynamicBlock`, is called without arguments. | Complete the call, such as `{example}`. |
-| <a id="wphx7063"></a>`WPHX7063` | A declaration that takes options, such as a block or a sidebar, is called without them. | Pass the options as an object literal, such as `{example}`. |
+| <a id="wphx7063"></a>`WPHX7063` | A block, sidebar or other declaration with required options is called without them. `Editor.metaPanel` takes its post type alone. | Pass the options as an object literal, such as `{example}`. |
 | <a id="wphx7064"></a>`WPHX7064` | A path from the project root names a file of the project with other letter case than the file's name on disk, which a build on Linux does not find. | Write `"{path}"`. |
 | <a id="wphx7065"></a>`WPHX7065` | Two constants of an enum abstract in post meta or a block attribute have one value, or values that differ only in letter case. | Give `{constant}` another word than `{other}`, or remove it. |
 | <a id="wphx7066"></a>`WPHX7066` | A constant of an enum abstract in post meta or a block attribute has a character outside printable ASCII in its value. | Replace `{character}` in the value of `{constant}` with printable ASCII; its `@:label` is ASCII too, and a translation of the label gives the text with `{character}`. |
@@ -4470,14 +4469,20 @@ final class Site {
   digit). `wphx build` reports the names in the `browser-emission` stage. The
   Gutenberg SDK function that renders it is
   `wordpress.hx.gutenberg.editor.EditorSidebar.register`.
-- **`Editor.metaPanel(postType, {title, controls})`** adds a panel of the editor's
+- **`Editor.metaPanel(postType)`** adds a panel of the editor's
   Document settings that edits the post meta of a post type class of the
   plugin (see [Post types and post meta](#post-types-and-post-meta)), whose
   class has fields and whose `supports` has `Editor`: WordPress opens the
   posts of a type without it in the classic editor, which shows no panels.
-  `title` is a literal string, translated with `__` and the plugin slug,
-  that heads the panel and names it in the editor's Preferences. The panel
-  has one control per field, in the class's order, labelled with the
+  `Editor.metaPanel(Task)` uses the singular label from `PostTypes.of` for
+  the heading and the entry in Preferences. For instance, `PostTypes.of(Task,
+  {singular: "Work item"})` gives the panel the heading “Work item”. Omit
+  `singular` and the label comes from the class name. Pass a literal `title`
+  to override it, as in `Editor.metaPanel(Task, {title: "Task details"})`.
+  Both the default and the override use `__` with the plugin slug. You can
+  also pass just `controls` and keep the default heading.
+
+  The panel has one control per field, in the class's order, labelled with the
   field's label: a text field (`TextControl`) for a `String`, a number field
   (`TextControl` of type number) for an `Int`, a toggle
   (`ToggleControl`) for a `Bool`, and a list to choose from
@@ -4586,7 +4591,8 @@ final class Site {
   SDK function that renders it is
   `wordpress.hx.gutenberg.editor.PostMetaPanel.register`, and
   `registerWithControls` for a panel with `controls`. Checked in
-  WordPress 7.0 by `scripts/scaffold/test-plugin-meta-panel.py`, also a panel
+  WordPress 7.0 by `scripts/scaffold/test-plugin-meta-panel.py`, including the
+  default title in English and German and a panel
   with controls of the plugin's own and a hidden field: the hidden field has
   no control, and a save keeps its stored value; the plugin's controls show,
   edit and save their fields, with Undo and Redo, and one keeps state of its
@@ -4597,7 +4603,6 @@ final class Site {
 
   Limits:
   - The panel starts closed for each user, and no option opens it.
-  - `title` is required; there is no default from the post type's label.
   - A save stores a row for every field the user may write, also a default
     the user did not touch, so a later change of a default does not reach
     those posts.

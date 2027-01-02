@@ -2335,8 +2335,8 @@ def check_meta_panel(haxe: str, port: int, api: Path, scratch: Path) -> int:
     main = entry[entry.index("static main(): void {") : entry.index("static get __name__()")]
     # The editor plugin name of the panel: the slug `2fa-shop` gives no valid one, so the `my-` rule of a sidebar's
     # suggested name applies, then the class and `-meta`. The post type is the one that `name` sets, and the title is
-    # translated with the slug as the text domain.
-    registration = 'PostMetaPanel.register(PluginName.parse("my-2fa-shop-ticket-meta"), PostTypeName.parse("fa_ticket"), __("Ticket", "2fa-shop")'
+    # taken from the explicit singular label and translated with the slug as the text domain.
+    registration = 'PostMetaPanel.register(PluginName.parse("my-2fa-shop-ticket-meta"), PostTypeName.parse("fa_ticket"), __("Support ticket", "2fa-shop")'
     if registration not in main:
         raise SystemExit(f"the meta panel's registration differs:\n{main}")
     # The panel reads the plugin's own key of the editor settings, and each meta value by its key, also `new`.
@@ -2360,6 +2360,7 @@ def check_meta_panel_controls(haxe: str, port: int, api: Path, scratch: Path) ->
         raise SystemExit(f"the meta panel with controls failed to compile:\n{result.stderr}")
     entry = (output / "tsx/wordpresshx/EditorEntry.tsx").read_text(encoding="utf-8")
     main = entry[entry.index("static main(): void {") : entry.index("static get __name__()")]
+    # With only controls supplied, the label belongs to shop.Errand, declared as Chore.
     # One field per field of `Errand`: the place and the minutes with the author's components, the urgent flag with
     # the panel's own toggle (no entry in `controls`), the size, a closed set, with the panel's own list of the constants
     # in the type's order, labelled with their names in words or their `@:label`, and `archived` hidden, still read so that a save leaves out a
@@ -2369,7 +2370,7 @@ def check_meta_panel_controls(haxe: str, port: int, api: Path, scratch: Path) ->
     record = r"<\{[^<>]*\}>"
     expected = [
         r'PostMetaPanel\.registerWithControls\(PluginName\.parse\("shop-errand-meta"\), PostTypeName\.parse\("shop_errand"\), '
-        r'__\("Errand", "shop"\)',
+        r'__\("Local errand", "shop"\)',
         r"settings\.wphx_shop_post_meta",
         r"PostMetaControl\.OwnText" + record + r'\("_shop_place", __\("Place", "shop"\), ""',
         r"ErrandControls\.place\)",

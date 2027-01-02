@@ -5,8 +5,8 @@ declare(strict_types=1);
 // Observe the meta panel plugin of scripts/scaffold/test-plugin-meta-panel.py
 // inside WordPress 7.0 through public APIs only.
 //
-//   prepare                  an editor without manage_options, with the test
-//                            password; both users' editor preferences as after
+//   prepare                  an editor without manage_options and a German-speaking
+//                            administrator, with each user's editor preferences as after
 //                            a first visit (docker/wordpress/editor-preferences.php)
 //   adopt                    a draft task of the administrator whose estimate
 //                            row holds 3000000000, outside the Int range, as a
@@ -64,29 +64,30 @@ $leaveDay = static function (int $postId, string $word): void {
 };
 
 if ($mode === 'prepare') {
-    $editor = get_user_by('login', 'wordpresshx_editor');
-    if ($editor === false) {
-        $editorId = wp_insert_user(
-            array(
-                'user_login' => 'wordpresshx_editor',
-                'user_pass' => 'wordpresshx-test-only',
-                'user_email' => 'editor@wordpresshx.test',
-                'role' => 'editor',
-            )
-        );
-        if (is_wp_error($editorId)) {
-            fwrite(STDERR, $editorId->get_error_message() . "\n");
-            exit(1);
-        }
-        $editor = get_user_by('id', $editorId);
-    }
     $users = array();
-    foreach (array('wordpresshx_admin', 'wordpresshx_editor') as $login) {
+    foreach (array('wordpresshx_admin', 'wordpresshx_editor', 'wordpresshx_translator') as $login) {
+        if ($login !== 'wordpresshx_admin' && !get_user_by('login', $login)) {
+            $translator = $login === 'wordpresshx_translator';
+            $id = wp_insert_user(
+                array(
+                    'user_login' => $login,
+                    'user_pass' => 'wordpresshx-test-only',
+                    'user_email' => $login . '@wordpresshx.test',
+                    'role' => $translator ? 'administrator' : 'editor',
+                    'locale' => $translator ? 'de_DE' : 'en_US',
+                )
+            );
+            if (is_wp_error($id)) {
+                fwrite(STDERR, $id->get_error_message() . "\n");
+                exit(1);
+            }
+        }
         $user = get_user_by('login', $login);
         // The block editor keeps each user's preferences, among them the open panels, in user meta: here none but these.
         wordpresshx_store_editor_preferences($user->ID);
         $users[$login] = array(
             'roles' => array_values($user->roles),
+            'locale' => get_user_locale($user),
             'manageOptions' => user_can($user, 'manage_options'),
         );
     }
