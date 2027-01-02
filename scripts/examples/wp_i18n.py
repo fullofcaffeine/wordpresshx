@@ -15,6 +15,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,8 +41,14 @@ def wp_cli(work: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
     changed by the host user afterwards. HOME points at /tmp, because that
     user has no home directory in the image.
     """
+    # An implicit pull can fail before WP-CLI starts. Keep cached images
+    # usable offline and give only a missing image the normal fetch policy.
+    image = subprocess.run(["docker", "image", "inspect", WP_CLI_IMAGE], capture_output=True, check=False)
+    if image.returncode != 0:
+        subprocess.run(["bash", str(ROOT / "scripts/ci/fetch.sh"), "docker", "pull", WP_CLI_IMAGE], check=True, stdout=sys.stderr)
+
     result = subprocess.run(
-        ["docker", "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+        ["docker", "run", "--rm", "--pull=never", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
          "-v", f"{work}:/work", WP_CLI_IMAGE, "wp", *arguments],
         text=True,
         capture_output=True,
