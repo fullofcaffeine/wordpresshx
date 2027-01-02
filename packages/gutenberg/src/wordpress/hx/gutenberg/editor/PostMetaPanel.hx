@@ -1,5 +1,9 @@
 package wordpress.hx.gutenberg.editor;
 
+#if macro
+import haxe.macro.Context;
+import haxe.macro.Expr;
+#else
 import wordpress.hx.gutenberg.components.SelectControl;
 import wordpress.hx.gutenberg.components.SelectControlProps.SelectOption;
 import wordpress.hx.gutenberg.components.TextControl;
@@ -79,6 +83,7 @@ private typedef KeyedProps = {
 	@:optional final key:ReactKey;
 	final children:ReactNode;
 }
+#end
 
 /**
 	A panel of the block editor's Document settings that edits typed post
@@ -99,6 +104,55 @@ private typedef KeyedProps = {
 	component of the plugin's own that receives its `MetaControl`.
 **/
 class PostMetaPanel {
+	/**
+		Register the panel `title` of `postType`'s editor as the editor plugin
+		`name`, with `fields` in that order. `access` reads the plugin's own
+		key of the editor settings. Direct callers must decode that value with
+		`PostMetaAccess.decode` before returning it. The fields must use an
+		anonymous record of optional fields because each edit copies a partial
+		record into a plain object. `wphx build` supplies both from the post type.
+	**/
+	public static macro function register(name:Expr, postType:Expr, title:Expr, access:Expr, fields:Expr):Expr {
+		return checked(macro(@:privateAccess wordpress.hx.gutenberg.editor.PostMetaPanel.registerFields)($name, $postType, $title, $access, $fields), fields);
+	}
+
+	/**
+		Register with the same record and `PostMetaAccess.decode` rules as
+		`register`. Each field uses the panel's control, no control or a
+		component of the plugin's own. `wphx build` writes this call for a
+		panel with `controls` and `register` for one without, whose code
+		stays apart so that a panel without `controls` keeps its script.
+	**/
+	public static macro function registerWithControls(name:Expr, postType:Expr, title:Expr, access:Expr, fields:Expr):Expr {
+		return checked(macro(@:privateAccess wordpress.hx.gutenberg.editor.PostMetaPanel.registerControls)($name, $postType, $title, $access, $fields), fields);
+	}
+
+	#if macro
+	/**
+		Type the whole call once, so enum constructors and callbacks keep their
+		expected types. Both runtime methods take an Array of field or control
+		enums whose single type argument is the record copied on each edit.
+	**/
+	static function checked(call:Expr, fields:Expr):Expr {
+		final typed = Context.typeExpr(call);
+		final valid = switch typed.expr {
+			case TCall({t: TFun([_, _, _, _, {t: TInst(_, [TEnum(_, [meta])])}], _)}, _):
+				switch Context.follow(meta) {
+					case TAnonymous(record):
+						Lambda.foreach(record.get().fields,
+							field -> field.meta.has(":optional") && field.kind.match(FVar(AccNormal, AccNormal | AccNo | AccNever)));
+					case _: false;
+				}
+			case _: false;
+		};
+		if (!valid) {
+			Context.error("WPX6306: a meta panel copies edits into a plain object. Use an anonymous record of optional fields like { ?due:String }.",
+				fields.pos);
+		}
+		return Context.storeTypedExpr(typed);
+	}
+	#else
+
 	/** The smallest and largest `Int` that WordPress stores for a field, as the meta's REST schema allows. */
 	static inline final MIN_INT = -2147483648;
 
@@ -106,14 +160,10 @@ class PostMetaPanel {
 
 	static final WHOLE_NUMBER = ~/^-?[0-9]+$/;
 
-	/**
-		Register the panel `title` of `postType`'s editor as the editor plugin
-		`name`, with `fields` in that order. `access` reads the plugin's own
-		key of the editor settings. `Meta` is the record of the post type's
-		meta, an anonymous structure of optional fields, which an edit copies
-		with `Object.assign`; `wphx build` writes it from the post type class.
-	**/
-	public static function register<Settings, Meta:{}>(name:PluginName, postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
+	// Keep both emitted registration names stable while Haxe checks each call through the macros above.
+
+	@:native("register")
+	static function registerFields<Settings, Meta:{}>(name:PluginName, postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
 			fields:Array<PostMetaField<Meta>>):RegisteredEditorPlugin {
 		// Its own component, so its hooks run in the same order on every render, whichever post type the editor shows.
 		final Panel = () -> panel(postType, title, access, fields);
@@ -127,15 +177,9 @@ class PostMetaPanel {
 		});
 	}
 
-	/**
-		Register the panel as `register` does, with each field of `fields`
-		shown as it says: with the panel's own control, with none, or with a
-		component of the plugin's own. `wphx build` writes this call for a
-		panel with `controls` and `register` for one without, whose code
-		stays apart so that a panel without `controls` keeps its script.
-	**/
-	public static function registerWithControls<Settings, Meta:{}>(name:PluginName, postType:PostTypeName, title:String,
-			access:Settings->Null<PostMetaAccess>, fields:Array<PostMetaControl<Meta>>):RegisteredEditorPlugin {
+	@:native("registerWithControls")
+	static function registerControls<Settings, Meta:{}>(name:PluginName, postType:PostTypeName, title:String, access:Settings->Null<PostMetaAccess>,
+			fields:Array<PostMetaControl<Meta>>):RegisteredEditorPlugin {
 		final Panel = () -> controlledPanel(postType, title, access, fields);
 		return EditorPlugins.register(name, () -> {
 			final shown = CurrentPost.isType(postType);
@@ -421,4 +465,5 @@ class PostMetaPanel {
 		final number = Std.parseFloat(text);
 		return number < MIN_INT || number > MAX_INT ? null : Std.int(number);
 	}
+	#end
 }
