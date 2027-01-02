@@ -1476,10 +1476,12 @@ read with the `core/editor` selector `getEditorSettings`, and nothing when
 the user may write none. Each edit passes the whole meta record, which Redo
 replays as it is, and leaves out a key that the record holds as null: the
 REST API reads a stored value that the schema refuses as null and answers a
-save of null with 500. Generated controls explain the displayed default
-when the saved meta in the third item of `useEntityProp` contains null for
-that key. The explanation remains while an unrelated edit omits the value
-and clears when the user sets it. A number input error takes precedence.
+save of null with 500. For a panel built with `Editor.metaPanel`, generated
+controls explain the displayed default when the saved meta in the third
+item of `useEntityProp` contains null for that key. The explanation remains
+while an unrelated edit omits the value and clears on a replacement.
+A number input error takes precedence. Retyping the displayed number
+leaves the stored value alone and restores the explanation.
 `wphx build` replays `Editor.metaPanel(Task, {title})`
 as a call to it, with a record type of the class's meta keys. A panel with
 `controls` is `PostMetaPanel.registerWithControls` instead, with a
@@ -1501,7 +1503,10 @@ list for a class, an abstract or a record with required fields. Decode the
 plugin setting with `PostMetaAccess.decode` in the access callback.
 If you need to pass registration as a function, wrap the call in a closure
 so Haxe can check the concrete record at the call site. `Editor.metaPanel`
-already supplies the record and decoder.
+already supplies the record and decoder. For the same explanation on
+generated controls, pass a translated string as the optional sixth
+argument (`fallbackHelp`) to either macro. Direct calls that omit it
+display no explanation.
 
 The editor-plugin catalog admits these from the exact WordPress 7.0 sources, with
 their npm provenance: `PluginDocumentSettingPanel` (`@wordpress/editor`

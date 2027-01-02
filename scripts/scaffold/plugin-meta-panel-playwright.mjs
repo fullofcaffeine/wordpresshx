@@ -483,10 +483,14 @@ const adoptedEstimate = await admin.evaluate(
 );
 assert.equal(adoptedEstimate, null, "the save of the due date changed the stored estimate");
 await expect(controls.estimate).toHaveAccessibleDescription(FALLBACK);
-// An invalid draft needs the number error instead. Only a valid edit replaces the row.
+// An invalid draft needs the number error instead. Only a different valid number replaces the row.
 await controls.estimate.fill("2.5");
 await expect(controls.estimate).toHaveAccessibleDescription(HELP);
 await expect(admin.getByText(FALLBACK, { exact: true })).toHaveCount(0);
+// Retyping the displayed default clears the error without editing the record.
+await controls.estimate.fill("1");
+await expect(controls.estimate).toHaveAccessibleDescription(FALLBACK);
+assert.equal(await admin.evaluate(() => window.wp.data.select("core/editor").isEditedPostDirty()), false);
 await controls.estimate.fill("7");
 await expect(controls.estimate).toHaveValue("7");
 await expect(controls.estimate).toHaveAccessibleDescription("");

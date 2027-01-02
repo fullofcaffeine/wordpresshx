@@ -4614,6 +4614,8 @@ final class Site {
     API. The panel shows the field's default. A generated control explains
     when it shows that default because WordPress returned null for the
     saved value. A new post with ordinary defaults gets no warning.
+    Retyping the displayed number leaves the stored value unchanged.
+    Enter a different number to replace it.
     Editing another field leaves the unreadable value out of the save,
     so the stored value stays until the field is set. But an Undo of
     the first panel edit on such a post puts the null back, and a save then
