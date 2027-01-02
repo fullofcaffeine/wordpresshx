@@ -7,7 +7,7 @@ import wordpresshx.WordPress;
 
 /**
 	A task board declared in Haxe: tasks with typed post meta, one value of
-	which needs `manage_options`, reviews, whose one value needs it too, and
+	which needs `manage_options`, reviews, whose two values need it too, and
 	chores, whose effort needs it, each with a panel of the block editor's
 	Document settings for its meta. The chore panel has controls of the
 	plugin's own for three fields and hides one. A route plans a chore for a
@@ -18,7 +18,7 @@ final class Site {
 	public static final definition = WordPress.plugin({
 		postTypes: [
 			PostTypes.of(Task, {plural: "Tasks", auth: {estimate: ManageOptions}}),
-			PostTypes.of(Review, {auth: {score: ManageOptions}}),
+			PostTypes.of(Review, {auth: {score: ManageOptions, votes: ManageOptions}}),
 			PostTypes.of(Chore, {auth: {effort: ManageOptions}})
 		],
 		editor: [

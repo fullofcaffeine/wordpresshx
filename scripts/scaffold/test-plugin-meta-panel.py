@@ -3,8 +3,8 @@
 
 The project packages/cli/test/plugin-meta-panel declares, in `task.panel.Site`,
 three post types: tasks, whose class has a due date (String), a done flag (Bool)
-and an estimate (Int) that needs manage_options; reviews, whose one field, a
-score (Int), needs it too; and chores, with a room (String), an effort (Int)
+and an estimate (Int) that needs manage_options; reviews, whose
+score and votes (Int) need it too; and chores, with a room (String), an effort (Int)
 that needs manage_options, an urgent flag and an archived flag (Bool), and a
 day and a backup day (the closed set Day); two blocks, one static and one
 dynamic, with an attribute of the same set; and an
@@ -47,7 +47,9 @@ with expected values written by hand:
   hold) saves a change of its due date and keeps the row, then replaces it
   when the estimate is set, a meta edit of one key leaves every key in the
   post's edits, an editor sees no estimate and saves without one, and gets
-  no review panel at all; in the chore panel, the hidden field has no
+  no review panel at all; with Custom Fields enabled, the classic box sends
+  the previous vote count after the REST edit of both review fields, and
+  the score on its default key survives; in the chore panel, the hidden field has no
   control, and an archived chore stays archived through a save; the plugin's
   own controls show, edit and save the room and the effort as undo levels,
   the room's control keeps state of its own (a hook) while the panel renders
@@ -101,7 +103,8 @@ PLAYWRIGHT_IMAGE = inner_blocks.PLAYWRIGHT_IMAGE
 SERVICE = inner_blocks.SERVICE
 SLUG = "task-panel"
 HELPER = "/opt/wordpresshx/plugin-meta-panel-wordpress.php"
-DUE, DONE, ESTIMATE, SCORE = "_task_panel_due", "_task_panel_done", "_task_panel_estimate", "_task_panel_score"
+DUE, DONE, ESTIMATE = "_task_panel_due", "_task_panel_done", "_task_panel_estimate"
+SCORE, VOTES = "_task_panel_score", "review_votes"
 ROOM, EFFORT, URGENT, ARCHIVED = "_task_panel_room", "_task_panel_effort", "_task_panel_urgent", "_task_panel_archived"
 DAY, BACKUP = "_task_panel_day", "_task_panel_backup"
 TASK_KEYS = sorted([DUE, DONE, ESTIMATE])
@@ -292,9 +295,11 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         task, editor_task = editor["task"], editor["editorTask"]
         review, editor_review = editor["adminReview"], editor["editorReview"]
         chore = editor["chore"]
+        translated = editor["customFields"]["post"]
 
-        # Seven saves: the administrator's task, twice (the second after an edit and its undo), the administrator's
-        # adopted task, twice, the administrator's two chores, and the editor's task. Each answered 200 and sent every
+        # The administrator's task, twice (the second after an edit and its undo), the administrator's adopted task,
+        # twice, the administrator's two chores, the editor's task and two saves of the translator's review.
+        # Each REST save answered 200 and sent every
         # meta value of the post that the REST API read: the administrator's edits, also the hidden archived flag of a
         # chore, and the editor's changed due date with the done flag and the estimate it read, the default 1 of a
         # task without a stored estimate. The adopted task's estimate, which the REST API reads as null, is not sent
@@ -310,6 +315,8 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                 {"user": "wordpresshx_admin", "postType": "task_panel_chore", "post": chore, "status": 200, "metaKeys": CHORE_KEYS},
                 {"user": "wordpresshx_admin", "postType": "task_panel_chore", "post": largest["post"], "status": 200, "metaKeys": [key for key in CHORE_KEYS if key != DAY]},
                 {"user": "wordpresshx_editor", "postType": "task_panel_task", "post": editor_task, "status": 200, "metaKeys": TASK_KEYS},
+                {"user": "wordpresshx_translator", "postType": "task_panel_review", "post": translated, "status": 200, "metaKeys": [SCORE, VOTES]},
+                {"user": "wordpresshx_translator", "postType": "task_panel_review", "post": translated, "status": 200, "metaKeys": [SCORE, VOTES]},
             ],
             f"unexpected saves: {editor['saves']!r}",
         )
@@ -319,6 +326,7 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         stored = {
             "task": site.php(HELPER, "read", str(task)),
             "editorTask": site.php(HELPER, "read", str(editor_task)),
+            "review": site.php(HELPER, "read", str(translated)),
             "adopted": site.php(HELPER, "read", str(adopted["post"])),
             "chore": site.php(HELPER, "read", str(chore)),
             "largest": site.php(HELPER, "read", str(largest["post"])),
@@ -342,6 +350,15 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
                         DUE: value(["2027-01-15"], "2027-01-15", "2027-01-15"),
                         DONE: value(["0"], "0", False),
                         ESTIMATE: value(None, 1, 1),
+                    },
+                },
+                # The REST response showed 8 and 9. The Custom Fields form then rewrote only the adopted key.
+                "review": {
+                    "status": 200,
+                    "author": "wordpresshx_translator",
+                    "meta": {
+                        SCORE: value(["8"], "8", 8),
+                        VOTES: value(["3"], "3", 3),
                     },
                 },
                 # The due date changed, the done flag stored its default, and the estimate, kept by the first save
@@ -404,7 +421,7 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
             == {
                 "adminTask": {"panel": {"postId": task, "writable": [DUE, DONE, ESTIMATE]}, "otherKept": True},
                 "editorTask": {"panel": {"postId": task, "writable": [DUE, DONE]}, "otherKept": True},
-                "adminReview": {"panel": {"postId": review, "writable": [SCORE]}, "otherKept": True},
+                "adminReview": {"panel": {"postId": review, "writable": [SCORE, VOTES]}, "otherKept": True},
                 "editorReview": {"panel": {"postId": editor_review, "writable": []}, "otherKept": True},
                 # The hidden field is writable too: `Hidden` leaves out its control, not the capability.
                 "adminChore": {"panel": {"postId": chore, "writable": [ROOM, EFFORT, URGENT, ARCHIVED, DAY, BACKUP]}, "otherKept": True},

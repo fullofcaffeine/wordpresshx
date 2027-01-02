@@ -4626,8 +4626,13 @@ final class Site {
     (`wordpresshx-g4.12`).
   - There is no panel in the site editor, or where the block editor is off
     (the Classic Editor plugin, `use_block_editor_for_post_type`).
-  - A key set with `@:key` without a leading `_` also shows in the Custom
-    Fields box, whose save can replace a panel edit (`wordpresshx-g4.13`).
+  - If you adopt a key such as `@:key("review_votes")` without a leading
+    `_`, turn off **Custom fields** in the block editor preferences before
+    editing it in the panel. For an existing row, the panel can save the
+    new value through the REST API and the Custom Fields box can then
+    write the old value back, even if you never touched the box. Reload
+    the post to check what was stored. The default keys start with `_`
+    and stay out of that box (`wordpresshx-g4.13`).
   - A control of your own gets its own field only. `set` returns nothing,
     so a control that must say why a value is not written checks it first.
   - `set` applies its value to the post's meta as the render that gave it
@@ -7707,14 +7712,18 @@ made of the slug's initials, such as `rcp_ingredient` for `recipe-cards-pro`.
 `register_post_type` replaces a type of the same name without a warning,
 which is why the default starts with the plugin's prefix.
 
-Meta keys start with `_`, so the Custom Fields box does not show them: that
-box stores any text, whatever the field's type. `Editor.metaPanel` edits it
-in the block editor; the classic editor has no field for it. Name an
-existing key with `@:key("...")` to edit it through the REST API and the
-panel, or to keep the values that posts already have. Values stored before the plugin was active are read as they
-are: a `Bool` row that other code stored as `''` reads as false, but the REST
-API answers 500 to a reset of it with `null` until the value is written
-again.
+By default, meta keys start with `_`, so the Custom Fields box does not
+show them. Use `Editor.metaPanel` to edit these fields in the block editor.
+The classic editor has no panel for them.
+
+Name an existing key with `@:key("...")` to keep its values and edit it
+through the REST API and the panel. If the key has no leading `_`, turn
+off Custom fields in the block editor preferences first. Otherwise the
+box can overwrite the panel edit with its previous value.
+
+Values stored before the plugin was active are read as they are. A `Bool`
+row that other code stored as `''` reads as false, but the REST API answers
+500 to a reset of it with `null` until the value is written again.
 
 The options object is optional; its fields are `name`, `urlSlug`, `singular`,
 `plural`, `supports`, `hierarchical`, `hasArchive`, `hiddenFromVisitors`

@@ -3,8 +3,8 @@
 // and as an editor without manage_options. Every expected value is written by
 // hand from the plugin's declaration: the panel "Task details" has the
 // fields Due date (String, default ""), Done (Bool, false) and Estimate (Int, 1,
-// needs manage_options); the panel "Review" has Score (Int, 0, needs
-// manage_options); the panel "Chore details" has Room (String, "", the plugin's
+// needs manage_options); the panel "Review" has Score and Votes (each Int, 0,
+// needs manage_options); the panel "Chore details" has Room (String, "", the plugin's
 // own control: a text field and a Kitchen button), Effort (Int, 1, needs
 // manage_options, the plugin's own control: one hour less, the hours, one hour
 // more), Urgent (Bool, false, the panel's toggle), Archived (Bool, false,
@@ -435,12 +435,12 @@ await expect(controls.estimate).toHaveCount(0);
 await answerWith(answer);
 await expect(controls.estimate).toBeVisible();
 
-// The administrator may write a review's score too.
+// The administrator may write both review fields.
 const adminReview = await openEditor(admin, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
 await openPanel(admin, "Review");
 await expect(admin.getByRole("spinbutton", { name: "Score", exact: true })).toHaveValue("0");
 assert.deepEqual(await axeViolations(admin, await own(admin, "Review")), []);
-await walk(admin, "Review", ['spinbutton "Score"']);
+await walk(admin, "Review", ['spinbutton "Score"', 'spinbutton "Votes"']);
 // The task panel shows only in a task's editor: not in a review's, and not in a core post's, where both panels' editor
 // plugins are registered, and the post's own tab is open.
 await expect(panelButton(admin, "Task details")).toHaveCount(0);
@@ -686,7 +686,7 @@ await save(editor);
 const editorSaveError = await editor.evaluate(() => window.wp.data.select("core/notices").getNotices().filter((notice) => notice.status === "error").map((notice) => notice.content));
 assert.deepEqual(editorSaveError, [], "the editor's save showed an error");
 
-// A review's only field needs manage_options: the editor gets no panel, not an empty one.
+// Both review fields need manage_options: the editor gets no panel, not an empty one.
 const editorReview = await openEditor(editor, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
 assert.equal(await editor.evaluate((name) => window.wp.plugins.getPlugin(name) !== undefined, REVIEW_PANEL), true, "the review panel is not registered");
 // The panel has its answer, the post's and no field, before its absence is checked.
@@ -696,6 +696,7 @@ assert.deepEqual(
 );
 await expect(panelButton(editor, "Review")).toHaveCount(0);
 await expect(editor.getByRole("spinbutton", { name: "Score", exact: true })).toHaveCount(0);
+await expect(editor.getByRole("spinbutton", { name: "Votes", exact: true })).toHaveCount(0);
 // The chore's effort needs manage_options: the editor sees the room's control of the plugin's own and the urgent
 // toggle, and no effort control, as a field the user may not write has no control of any kind.
 await openEditor(editor, `/wp-admin/post.php?post=${chore.id}&action=edit`, "Chore");
@@ -708,13 +709,67 @@ await expect(editorChoreControls.effort).toHaveCount(0);
 await expect(editorChoreControls.archived).toHaveCount(0);
 assert.deepEqual(await axeViolations(editor, await own(editor, "Chore details")), [await undecidedDay(editor)]);
 
+// With Custom Fields enabled, the second save of this review has two writers for one row.
+// The first save gives both fields real rows. Reload so the classic box contains its own copy.
+async function customFieldsSave(page, post) {
+  assert.equal(await page.evaluate(() => window.wp.data.select("core/editor").getEditorSettings().enableCustomFields), true);
+  const score = page.getByRole("spinbutton", { name: "Score", exact: true });
+  const votes = page.getByRole("spinbutton", { name: "Votes", exact: true });
+  await page.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Two writers" }));
+  await score.fill("2");
+  await votes.fill("3");
+  await save(page);
+  assert.deepEqual(await openEditor(page, `/wp-admin/post.php?post=${post.id}&action=edit`, "Review"), post);
+  await openPanel(page, "Rezension");
+  await expect(score).toHaveValue("2");
+  await expect(votes).toHaveValue("3");
+  const row = page.locator("#postcustom tr").filter({ has: page.locator('input[value="review_votes"]') });
+  await expect(row.locator("textarea")).toHaveValue("3");
+  await expect(page.locator('#postcustom input[value="_task_panel_score"]')).toHaveCount(0);
+  await score.fill("8");
+  await votes.fill("9");
+  await expect(row.locator("textarea")).toHaveValue("3");
+
+  const order = [];
+  const rest = new RegExp(`/wp/v2/${REVIEW}/${post.id}(?=$|[?&])`);
+  const answer = page.waitForResponse((response) => {
+    if (response.request().method() !== "POST" || !rest.test(decodeURIComponent(response.url()))) return false;
+    order.push("REST response");
+    return true;
+  });
+  const box = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    if (request.method() !== "POST" || url.pathname !== "/wp-admin/post.php" || !url.searchParams.has("meta-box-loader")) return false;
+    order.push("Custom Fields request");
+    return true;
+  });
+  const [response, request] = await Promise.all([answer, box, save(page)]);
+  assert.deepEqual(order, ["REST response", "Custom Fields request"]);
+  assert.equal(response.status(), 200);
+  const sent = response.request().postDataJSON().meta;
+  const saved = (await response.json()).meta;
+  assert.deepEqual([sent._task_panel_score, sent.review_votes], [8, 9]);
+  assert.deepEqual([saved._task_panel_score, saved.review_votes], [8, 9]);
+
+  // Inspect only the meta rows. The multipart form also carries WordPress nonces.
+  const form = await new Response(request.postDataBuffer(), { headers: { "content-type": request.headers()["content-type"] } }).formData();
+  assert.equal(form.get("post_ID"), String(post.id));
+  const keys = [...form].filter(([name, value]) => /^meta\[\d+\]\[key\]$/.test(name) && ["review_votes", "_task_panel_score"].includes(value));
+  assert.deepEqual(keys.map(([, key]) => key), ["review_votes"]);
+  const [[keyInput]] = keys;
+  const previous = form.get(keyInput.replace("[key]", "[value]"));
+  assert.equal(previous, "3");
+  return { post: post.id, rest: [saved._task_panel_score, saved.review_votes], boxVotes: previous };
+}
+
 // The same untitled declaration shown as Review above gets its label from the plugin's German script catalog.
 const translator = await session("wordpresshx_translator");
-await openEditor(translator, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
+const review = await openEditor(translator, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
 await openPanel(translator, "Rezension");
 await expect(panelButton(translator, "Review")).toHaveCount(0);
 await expect(translator.getByRole("spinbutton", { name: "Score", exact: true })).toHaveValue("0");
 const translatedTitle = await panelButton(translator, "Rezension").innerText();
+const customFields = await customFieldsSave(translator, review);
 
 assert.deepEqual(pageErrors, [], "the editor raised page errors");
 assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
@@ -729,6 +784,7 @@ fs.writeFileSync(
       editorTask: editorTask.id,
       adminReview: adminReview.id,
       translatedTitle,
+      customFields,
       editorReview: editorReview.id,
       adopted,
       chore: chore.id,

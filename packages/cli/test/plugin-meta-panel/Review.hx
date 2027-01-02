@@ -1,6 +1,7 @@
 package task.panel;
 
-/** A review, the post type `task_panel_review`, whose one meta value needs `manage_options`. */
+/** Both fields need `manage_options`. Only the adopted key also appears in the Custom Fields box. */
 @:structInit final class Review {
 	public final score = 0;
+	@:key("review_votes") public final votes = 0;
 }
