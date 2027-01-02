@@ -138,4 +138,49 @@ run_scan "secret scan, the ref fetch fails twice" 0 3 1 2 0
 run_scan "secret scan, the ref fetch always fails" 128 3 0 99 0
 run_scan "secret scan, the scan finds a secret" 1 1 1 0 1
 
-echo "fetch.sh check passed: 5 cases (fails twice then succeeds, always fails, hangs with timeout, hangs with perl, missing command) and 3 of the secret scan's ref fetch"
+# The example helper may fetch the locked WP-CLI image. A command inside it
+# must run at most once, even if it exits with the same status as a failed pull.
+cat >"${work}/bin/docker" <<'FAKE'
+#!/usr/bin/env bash
+set -eu
+case "$1" in
+  image)
+    [[ "$*" == "image inspect ${FAKE_IMAGE}" && "${FAKE_CACHED}" == yes ]]
+    ;;
+  pull)
+    [[ "$2" == "${FAKE_IMAGE}" ]]
+    printf 'pull\n' >>"${FAKE_CALLS}"
+    (($(wc -l <"${FAKE_CALLS}") > FAKE_FETCH_FAILURES)) || exit 1
+    ;;
+  run)
+    printf 'run\n' >>"${FAKE_RUNS}"
+    [[ " $* " == *" --pull=never "* && " $* " == *" --network none "* ]]
+    [[ "$*" == *" ${FAKE_IMAGE} wp i18n make-pot /work/example" ]]
+    exit "${FAKE_WP_STATUS}"
+    ;;
+  *) exit 2 ;;
+esac
+FAKE
+chmod +x "${work}/bin/docker"
+runs="${work}/runs"
+# run_wp <name> <status> <pulls> <runs> <cached> <failing pulls> <command status>
+run_wp() {
+  : >"${runs}"
+  run_fetch "$1" "$2" "$3" env PYTHONPATH="${repository_root}/scripts/examples" \
+    FAKE_CALLS="${calls}" FAKE_RUNS="${runs}" FAKE_CACHED="$5" FAKE_FETCH_FAILURES="$6" FAKE_WP_STATUS="$7" \
+    python3 -B -c '
+import json, os, sys
+from pathlib import Path
+import wp_i18n
+os.environ["FAKE_IMAGE"] = json.loads((wp_i18n.ROOT / "docker/images.lock.json").read_text())["images"]["wpCli212Php84"]["reference"]
+wp_i18n.wp_cli(Path(sys.argv[1]), "i18n", "make-pot", "/work/example")
+' "${work}"
+  (($(wc -l <"${runs}") == $4)) || fail "$1: unexpected WP-CLI run count"
+}
+run_wp "WP-CLI, image missing then pull succeeds" 0 2 1 no 1 0
+run_wp "WP-CLI, image already cached" 0 0 1 yes 0 0
+run_wp "WP-CLI, pull always fails" 1 3 0 no 99 0
+run_wp "WP-CLI, command fails" 1 1 1 no 0 1
+grep -Fq "wp i18n make-pot /work/example failed" "${output}" || fail "WP-CLI failure was hidden"
+
+echo "fetch.sh check passed: 5 fetch cases, 3 secret scan cases and 4 WP-CLI cases"
