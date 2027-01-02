@@ -15,6 +15,8 @@ declare(strict_types=1);
 //                            wp_update_post, and its title after each; then the
 //                            auto-draft that Add New creates, and its title; then
 //                            a core post created with wp_insert_post, and its title
+//   tasks <title>            up to two tasks with this title, to check that a
+//                            request created just one and who owns it
 //   stored <post>            each meta value's stored rows, or null for none, and
 //                            the value that get_post_meta reads
 //   content                  every post but the revisions, with its terms and its meta
@@ -24,8 +26,8 @@ declare(strict_types=1);
 //                            written, as WordPress reads the stored rows
 //   deactivate <plugin>      deactivate the plugin as the Plugins screen does
 
-if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'stored', 'content', 'hostile', 'deactivate'), true)) {
-    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|phpsave|stored|content|hostile|deactivate ...\n");
+if ($argc < 2 || !in_array($argv[1], array('prepare', 'registered', 'rules', 'direct', 'phpsave', 'tasks', 'stored', 'content', 'hostile', 'deactivate'), true)) {
+    fwrite(STDERR, "usage: plugin-content-wordpress.php prepare|registered|rules|direct|phpsave|tasks|stored|content|hostile|deactivate ...\n");
     exit(2);
 }
 
@@ -256,6 +258,15 @@ if ($mode === 'phpsave') {
         'autoDraft' => $auto_draft,
         'post' => get_the_title($post_id),
     ), JSON_UNESCAPED_SLASHES), "\n";
+    exit(0);
+}
+
+if ($mode === 'tasks') {
+    $tasks = array();
+    foreach (get_posts(array('post_type' => $post_type, 'title' => $argv[2], 'post_status' => 'any', 'numberposts' => 2)) as $task) {
+        $tasks[] = array('id' => $task->ID, 'status' => $task->post_status, 'author' => (int) $task->post_author);
+    }
+    echo wp_json_encode($tasks), "\n";
     exit(0);
 }
 
