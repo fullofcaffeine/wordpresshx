@@ -2387,11 +2387,14 @@ final class WordPress {
 	static var taxonomyCollection:Null<Array<Collected<PluginTaxonomy>>> = null;
 
 	/**
-		In the editor compile, the name and singular label of each class that
+		In the editor compile, the post type name of each post type class that
 		`postTypes` declares, by the class's simple name, read from the
 		declaration as written: the editor compile collects no post type.
 	**/
-	static var editorPostTypes:Map<String, {name:String, singular:Null<PanelTitle>}> = [];
+	static var editorPostTypeNames:Map<String, String> = [];
+
+	/** Explicit singular labels retain their class expressions because two imports can share a written name. */
+	static var editorPostTypeLabels:Array<{reference:Expr, title:PanelTitle}> = [];
 
 	/** Non-null only while `WordPress.plugin` types its `blocks` entries; each position is the attributes class reference. */
 	static var blockCollection:Null<Array<Collected<PluginBlock>>> = null;
@@ -3048,7 +3051,8 @@ final class WordPress {
 		}
 		switch options.expr {
 			case EObjectDecl(fields):
-				editorPostTypes = [];
+				editorPostTypeNames = [];
+				editorPostTypeLabels = [];
 				metaPanelPluginNames = new Map();
 				for (field in fields) {
 					if (field.field == "postTypes") {
@@ -4932,11 +4936,7 @@ final class WordPress {
 		final controls = options.controls == null ? new Map<String, MetaPanelChoice>() : metaPanelControls(options.controls, fields, owner.name,
 			label + "(" + written + ")");
 		if (isEditorCompile()) {
-			// Match the server's default from the resolved class, even when the author imports it under another name.
-			final title = options.title ?? editorPostTypes.get(writtenClassName(postTypeExpr))?.singular ?? {
-				text: PluginPlanRules.postTypeSingular(className),
-				position: postTypeExpr.pos
-			};
+			final title = options.title ?? defaultPanelTitle(postTypeExpr, owner);
 			final registration = Lambda.count(controls) == 0 ? metaPanelRegistration(pluginName, name, title, fields, owner, slug,
 				postTypeExpr.pos) : controlledPanelRegistration(pluginName, name, title, fields, controls, owner, slug, postTypeExpr.pos);
 			editorEntries.push(Context.storeTypedExpr(Context.typeExpr(registration)));
@@ -5044,6 +5044,28 @@ final class WordPress {
 			case TTypeExpr(TClassDecl(reference)): reference.get();
 			case _: null;
 		};
+	}
+
+	/** Resolve only the class names and import aliases that could supply this panel's label. */
+	static function defaultPanelTitle(expression:Expr, owner:ClassType):PanelTitle {
+		final names = [owner.name];
+		for (item in Context.getLocalImports()) {
+			switch item.mode {
+				case IAsName(alias) if (item.path[item.path.length - 1].name == owner.name):
+					names.push(alias);
+				case _:
+			}
+		}
+		for (label in editorPostTypeLabels) {
+			if (names.indexOf(writtenClassName(label.reference)) < 0) {
+				continue;
+			}
+			final type = typedClass(label.reference);
+			if (type != null && type.module == owner.module && type.name == owner.name) {
+				return label.title;
+			}
+		}
+		return {text: PluginPlanRules.postTypeSingular(owner.name), position: expression.pos};
 	}
 
 	/**
@@ -5831,7 +5853,8 @@ final class WordPress {
 					}
 				}
 				var postTypes:Null<Array<Collected<PluginPostType>>> = null;
-				editorPostTypes = [];
+				editorPostTypeNames = [];
+				editorPostTypeLabels = [];
 				for (field in fields) {
 					if (field.field == "postTypes") {
 						if (postTypes != null) {
@@ -7742,7 +7765,7 @@ final class WordPress {
 		a post type class or `Post` or `Page`, as `postTypeReference` reads it
 		in the server compiles. The editor compile collects no post type, so
 		it reads the class's simple name and the `postTypes` declarations as
-		written (`editorPostTypes`); the server compile reads them the
+		written (`editorPostTypeNames`); the server compile reads them the
 		same way too, and refuses a reference that the editor compile would
 		read as another post type, or not at all.
 	**/
@@ -7774,14 +7797,14 @@ final class WordPress {
 			final writtenName = writtenClassName(expression);
 			final writtenText = writtenName == null ? PluginError.quote(ExprTools.toString(expression)) : writtenName;
 			// Whether `PostTypes.of` writes the class by its own name, which the editor script reads as this post type.
-			final declaredByOwnName = editorPostTypes.get(className)?.name == name;
+			final declaredByOwnName = editorPostTypeNames.get(className) == name;
 			final separately = ". The editor script is compiled separately and matches class names as you write them, so it ";
 			if (writtenText == className) {
 				PluginErrors.SidebarPostTypeAlias.fail(subject + " names the class `" + className + "`, which `PostTypes.of` writes by another name"
 					+ separately + "does not find `" + className + "`",
 					"the other name in `PostTypes.of`", className, expression.pos);
 			}
-			final replaced = declaredByOwnName ? "`" + writtenText + "`" : editorPostTypes.exists(writtenText) ? "`"
+			final replaced = declaredByOwnName ? "`" + writtenText + "`" : editorPostTypeNames.exists(writtenText) ? "`"
 				+ writtenText
 				+ "` here and in `PostTypes.of`" : "`"
 				+ writtenText
@@ -7800,7 +7823,7 @@ final class WordPress {
 	/**
 		The post type name of a sidebar's post type reference as the editor
 		compile reads it, without typing: the simple name of a class, as
-		`PostTypes.of` writes it (`editorPostTypes`), or `Post` or
+		`PostTypes.of` writes it (`editorPostTypeNames`), or `Post` or
 		`Page`; null for any other expression.
 	**/
 	static function editorPostTypeName(expression:Expr):Null<String> {
@@ -7808,7 +7831,7 @@ final class WordPress {
 		if (simple == null) {
 			return null;
 		}
-		final declared = editorPostTypes.get(simple)?.name;
+		final declared = editorPostTypeNames.get(simple);
 		if (declared != null) {
 			return declared;
 		}
@@ -7856,14 +7879,14 @@ final class WordPress {
 						continue;
 					}
 					var name = slug == null ? null : PluginPlanRules.postTypeName(slug, simple);
-					var singular:Null<PanelTitle> = null;
 					if (arguments.length > 1) {
 						switch arguments[1].expr {
 							case EObjectDecl(fields):
 								for (field in fields) {
 									switch [field.field, field.expr.expr] {
 										case ["name", EConst(CString(value, _))]: name = value;
-										case ["singular", EConst(CString(value, _))]: singular = {text: value, position: field.expr.pos};
+										case ["singular", EConst(CString(value, _))]:
+											editorPostTypeLabels.push({reference: arguments[0], title: {text: value, position: field.expr.pos}});
 										case _:
 									}
 								}
@@ -7871,7 +7894,7 @@ final class WordPress {
 						}
 					}
 					if (name != null) {
-						editorPostTypes.set(simple, {name: name, singular: singular});
+						editorPostTypeNames.set(simple, name);
 					}
 				case _:
 			}

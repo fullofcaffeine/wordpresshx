@@ -2360,7 +2360,7 @@ def check_meta_panel_controls(haxe: str, port: int, api: Path, scratch: Path) ->
         raise SystemExit(f"the meta panel with controls failed to compile:\n{result.stderr}")
     entry = (output / "tsx/wordpresshx/EditorEntry.tsx").read_text(encoding="utf-8")
     main = entry[entry.index("static main(): void {") : entry.index("static get __name__()")]
-    # With only controls supplied the title comes from the class name.
+    # With only controls supplied, the label belongs to shop.Errand, declared as Chore.
     # One field per field of `Errand`: the place and the minutes with the author's components, the urgent flag with
     # the panel's own toggle (no entry in `controls`), the size, a closed set, with the panel's own list of the constants
     # in the type's order, labelled with their names in words or their `@:label`, and `archived` hidden, still read so that a save leaves out a
@@ -2370,7 +2370,7 @@ def check_meta_panel_controls(haxe: str, port: int, api: Path, scratch: Path) ->
     record = r"<\{[^<>]*\}>"
     expected = [
         r'PostMetaPanel\.registerWithControls\(PluginName\.parse\("shop-errand-meta"\), PostTypeName\.parse\("shop_errand"\), '
-        r'__\("Errand", "shop"\)',
+        r'__\("Local errand", "shop"\)',
         r"settings\.wphx_shop_post_meta",
         r"PostMetaControl\.OwnText" + record + r'\("_shop_place", __\("Place", "shop"\), ""',
         r"ErrandControls\.place\)",
