@@ -417,6 +417,14 @@ for (const [name, value] of [
   await expect(panelButton(admin, "Task details")).toHaveCount(0);
   hiddenBy.push(name);
 }
+// PHP sends both fields on the answer itself. Make the prototype in the browser so it survives the dispatch.
+await answerWith(answer);
+await expect(controls.estimate).toBeVisible();
+await admin.evaluate(({ postId, writable }) => {
+  const inherited = Object.assign(Object.create({ writable }), { postId });
+  window.wp.data.dispatch("core/editor").updateEditorSettings({ wphx_task_panel_post_meta: inherited });
+}, answer);
+await expect(panelButton(admin, "Task details")).toHaveCount(0);
 await answerWith({ postId: task.id, writable: [7, "_task_panel_due"] });
 await expect(controls.due).toBeVisible();
 await expect(controls.done).toHaveCount(0);
@@ -486,7 +494,12 @@ await expect(choreControls.archived).toHaveCount(0);
 await expect(admin.locator(".components-panel__body", { has: panelButton(admin, "Chore details") })).not.toContainText("Archived");
 await admin.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Clean the kitchen" }));
 // Each change through a control of the plugin's own is an undo level, as through the panel's own controls.
+const choreAnswer = await admin.evaluate(() => window.wp.data.select("core/editor").getEditorSettings().wphx_task_panel_post_meta);
+await answerWith({ postId: chore.id, writable: [7, "_task_panel_room", null] });
+await expect(choreControls.urgent).toHaveCount(0);
 await choreControls.room.fill("Garage");
+await expect(choreControls.room).toHaveValue("Garage");
+await answerWith(choreAnswer);
 await choreShows(admin, { room: "Garage", effort: 1, urgent: false });
 // The room control has state of its own (useState): its note shows after the Kitchen button, and stays while the
 // panel renders again for the other edits, as a component's state does.

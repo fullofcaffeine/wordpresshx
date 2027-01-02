@@ -5350,7 +5350,7 @@ final class WordPress {
 		]);
 	}
 
-	/** The reader of the plugin's own key of the editor settings, typed against a record with only that key. */
+	/** The plugin owns the settings key, but its value comes from the editor and needs decoding. */
 	static function metaSettingsReader(slug:String, position:Position):Expr {
 		final optional:Metadata = [{name: ":optional", pos: position}];
 		final settingsKey = PluginPlanRules.postMetaSettingsKey(slug);
@@ -5360,11 +5360,11 @@ final class WordPress {
 				pos: position,
 				access: [AFinal],
 				meta: optional,
-				kind: FVar(macro :wordpress.hx.gutenberg.editor.PostMetaAccess)
+				kind: FVar(macro :genes.ts.Unknown)
 			}
 		]);
 		final readSettings:Expr = {expr: EField(macro settings, settingsKey), pos: position};
-		return macro @:pos(position) (settings:$settingsType) -> $readSettings;
+		return macro @:pos(position) (settings:$settingsType) -> wordpress.hx.gutenberg.editor.PostMetaAccess.decode($readSettings);
 	}
 
 	/**
