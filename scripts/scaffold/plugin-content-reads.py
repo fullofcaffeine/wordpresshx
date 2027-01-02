@@ -18,6 +18,8 @@ The checks:
 - a block that shows a post prints it as the post's own page does: an embedded video, a plugin's form, an inline SVG, and a
   post by an author whose scripts WordPress took out. A text that the loader made by hand or took from an option, a post
   without a page of its own, the settings page, core's REST answer and the editor's preview are filtered by wp_kses_post;
+- an edit link follows the current user's permission on each status. Links in the administrator's settings page open
+  the editor for that recipe at the site root and below /blog/. A filter can change the link before the loader checks it;
 - a block's links come from a post, whose permalink another plugin may filter, and from an attribute, which any author
   writes: a URL that the rule for links refuses is an empty link, which the page reports once, and the rest of the block stays;
 - each protection, taken out of the compiled plugin, lets through what it stops (UNPROTECTED).
@@ -32,7 +34,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from importlib import import_module
 from pathlib import Path
+
+settings_lane = import_module("test-plugin-settings")
 
 SLUG = "recipe-box"
 ITEM = "recipe_box_item"
@@ -163,6 +168,7 @@ typedef Given = {
 	final stored:String;
 	final storedUnchecked:String;
 	final rendered:String;
+	final edit:String;
 	final link:String;
 	final page:String;
 }
@@ -212,6 +218,7 @@ final class Items {
 			stored: Posts.storedContent(kept) ?? "none",
 			storedUnchecked: Posts.storedContentWithoutPermissionCheck(kept) ?? "none",
 			rendered: Posts.renderedContent(kept) == null ? "none" : "some",
+			edit: Posts.editUrl(kept),
 			link: found == null ? "" : found.link,
 			page: page == null ? "" : page.link
 		};
@@ -265,10 +272,10 @@ final class Items {
 	}
 
 	/** The published recipes, for the settings page. */
-	public static function shelf():Array<Shelved> {
+	public static function shelf():Array<ShelfEntry> {
 		return [
 			for (item in Posts.list(Item, {search: "Shelf", order: Asc}))
-				{title: item.title, content: Posts.renderedContent(item) ?? Posts.noContent()}
+				{title: item.title, content: Posts.renderedContent(item) ?? Posts.noContent(), edit: Posts.editUrl(item)}
 		];
 	}
 }
@@ -360,16 +367,29 @@ SETTINGS_SOURCE = """package recipe.box;
 }
 """
 
+SHELF_ENTRY = """package recipe.box;
+
+import wordpress.hx.output.ValidatedUrl;
+import wordpresshx.api.RenderedContent;
+
+/** A recipe with its edit link for the administrator. */
+typedef ShelfEntry = {
+	final title:String;
+	final content:RenderedContent;
+	final edit:ValidatedUrl;
+}
+"""
+
 SHELF_SOURCE = """package recipe.box.markup;
 
-import recipe.box.Shelved;
+import recipe.box.ShelfEntry;
 import recipe.box.ShelfSettings;
 import wordpress.hx.hxx.ServerMarkup;
 
 /** The settings page's intro: the recipes with their rendered content. */
 final class Shelf {
-	public static function intro(settings:ShelfSettings, items:Array<Shelved>):ServerMarkup {
-		return <div id="shelf"><for {item in items}><section title={item.title}>{item.content}</section></for></div>;
+	public static function intro(settings:ShelfSettings, items:Array<ShelfEntry>):ServerMarkup {
+		return <div id="shelf"><for {item in items}><section title={item.title}>{item.content}<a href={item.edit}>Edit</a></section></for></div>;
 	}
 }
 """
@@ -381,6 +401,7 @@ SOURCES = {
     "Items.hx": ITEMS_SOURCE,
     "Shelved.hx": SHELVED_SOURCE,
     "ShelfSettings.hx": SETTINGS_SOURCE,
+    "ShelfEntry.hx": SHELF_ENTRY,
     "markup/Shelf.hx": SHELF_SOURCE,
     "Links.hx": LINKS_SOURCE,
     "Linked.hx": LINKED_SOURCE,
@@ -412,6 +433,10 @@ add_shortcode(
 	}
 );
 add_shortcode( 'signup', static fn() => '<form method="post"><input type="email" name="mail"><script>window.signup = 1;</script></form>' );
+// A plugin can change a raw edit URL before the settings page's loader hands it to markup.
+if ( isset( $_GET['move_recipe_edits'] ) ) {
+	add_filter( 'get_edit_post_link', static fn( $link, $id, $context ) => 'raw' === $context && 'recipe_box_item' === get_post_type( $id ) ? '//other.test/edit' : $link, 10, 3 );
+}
 // What the check of a block's links reports, at the end of the page.
 add_action(
 	'doing_it_wrong_run',
@@ -621,6 +646,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
                     "drafts": 1 if name == "draft" and reads else 0, "draftsUnchecked": 1 if name == "draft" else 0,
                     "stored": f"text of {name}" if role in editors else "none", "storedUnchecked": f"text of {name}",
                     "rendered": "some" if reads else "none",
+                    "edit": f"http://wordpresshx.test/wp-admin/post.php?post={posts[name]}&action=edit" if role in editors else "",
                     "link": f"http://wordpresshx.test/?post_type={ITEM}&p={posts[name]}" if plain else f"http://wordpresshx.test/item/recipe-{name}/",
                     "page": "http://wordpresshx.test/sample-page/",
                 },
@@ -661,6 +687,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
         got = ask("editor", f"items/{post}", body)
         found = {name: got[name] for name in ("find", "findUnchecked", "slug", "slugUnchecked", "number", "numberUnchecked", "stored", "storedUnchecked", "rendered")}
         same(found, dict.fromkeys(found, "none"), f"the reads of {body}")
+        same(got["edit"], "", f"no edit link for {post}")
 
     # An append reads the stored text and writes it back: nothing in it changes. Who may not edit the post gets none.
     text = BLOCKS + OWN + EMBED
@@ -705,16 +732,41 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     reader = check_reader(site, plugin, scratch, users, base_url, rest, create, cookie)
 
     # The settings page prints the content as HTML through wp_kses_post, whoever wrote it, and the title as text.
-    create(title="Shelf <b>open</b>", status="publish", content=EMBED)
+    opened = create(title="Shelf <b>open</b>", status="publish", content=EMBED)
 
-    def shelf() -> str:
-        status, _location, html = browser.request("GET", f"/wp-admin/options-general.php?page={SLUG}")
+    def shelf(admin_browser=browser, prefix: str = "", query: str = "") -> str:
+        status, _location, html = admin_browser.request("GET", f"{prefix}/wp-admin/options-general.php?page={SLUG}{query}")
         printed = re.search('<div id="shelf">(.*?)</div>', html, re.DOTALL)
         require(status == 200 and printed is not None, f"the settings page answered {status} without the shelf")
         return printed.group(1)
 
-    filtered = '<section title="Shelf locked"></section><section title="Shelf &lt;b&gt;open&lt;/b&gt;"><p>Jam &amp; tea</p>\n<p>{}</p>\n</section>'
-    same(shelf(), filtered.format("alert(1)"), "the settings page")
+    def expected_shelf(content: str, prefix: str = "", moved: bool = False) -> str:
+        def edit(post: int) -> str:
+            href = "" if moved else f"http://wordpresshx.test{prefix}/wp-admin/post.php?post={post}&#038;action=edit"
+            return f'<a href="{href}">Edit</a>'
+
+        return (
+            f'<section title="Shelf locked">{edit(locked)}</section>'
+            f'<section title="Shelf &lt;b&gt;open&lt;/b&gt;"><p>Jam &amp; tea</p>\n<p>{content}</p>\n{edit(opened)}</section>'
+        )
+
+    def check_edit(admin_browser, prefix: str) -> None:
+        markup = shelf(admin_browser, prefix)
+        same(markup, expected_shelf("alert(1)", prefix), f"the settings page below {prefix}/")
+        href = re.findall(r'<a href="([^"]*)">Edit</a>', markup)[1]
+        url = urllib.parse.urlsplit(href.replace("&#038;", "&"))
+        status, _location, editor = admin_browser.request("GET", url.path + "?" + url.query)
+        # WordPress 7.0 edit-form-blocks.php boots the editor with the actual post type and ID.
+        require(
+            status == 200 and f'wp.editPost.initializeEditor( \'editor\', "{ITEM}", {opened},' in editor,
+            f"the edit link {href} answered {status} without the editor for recipe {opened}",
+        )
+
+    check_edit(browser, "")
+    same(shelf(query="&move_recipe_edits=1"), expected_shelf("alert(1)", moved=True), "a filtered edit link the loader must refuse")
+    site.copy(settings_lane.ROOT / "scripts/scaffold/plugin-settings-wordpress.php", "/opt/wordpresshx/plugin-settings-wordpress.php")
+    with settings_lane.blog_admin(site) as blog:
+        check_edit(blog, "/blog")
 
     # The list of drafts holds no private recipe, whatever another plugin made of the query.
     got = ask(None, f"items/{posts['private']}", asked["private"], "any-status")
@@ -750,7 +802,7 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
             "the status of an unchecked list", READS, r"\(\$statuses->indexOf\(\$post->status\) !== -1\)", "true",
             visitor(posts["private"], asked["private"], "draftsUnchecked", lane="any-status"), [1],
         ),
-        ("the filter in the admin", "PrivateBridge.php", r"! \\is_admin\(\)", "true", shelf, filtered.format(UNSAFE)),
+        ("the filter in the admin", "PrivateBridge.php", r"! \\is_admin\(\)", "true", shelf, expected_shelf(UNSAFE)),
     )  # fmt: skip
     for name, file, pattern, weaker, use, wanted in unprotected:
         same(without(site, plugin, scratch, file, pattern, weaker, 1, use), wanted, f"without {name}")
@@ -769,7 +821,12 @@ def check(site, plugin: Path, scratch: Path, users: dict[str, dict[str, object]]
     without(site, plugin, scratch, "PhpTypedWrites.php", r"\\wp_slash\(\$content\)", "$content", 1, lambda: ask("administrator", f"append/{long}", {"text": ""}))
     same(raw(long), (text + ADDED).replace("\\\\", "\0").replace("\\", "").replace("\0", "\\"), "the text after an unslashed append")
     require(empty > 0, "no recipe without a number")
-    return {"statuses": list(MAY), "reader": reader, "withoutProtection": [name for name, *_ in unprotected] + ["the post's own number", "suppress_filters", "wp_slash"]}
+    return {
+        "statuses": list(MAY),
+        "reader": reader,
+        "editScreens": ["/", "/blog/"],
+        "withoutProtection": [name for name, *_ in unprotected] + ["the post's own number", "suppress_filters", "wp_slash"],
+    }
 
 
 VIDEO = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"

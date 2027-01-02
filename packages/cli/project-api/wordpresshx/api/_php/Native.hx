@@ -314,6 +314,9 @@ extern class Native {
 	/** `get_post_field`: one column of a post, `""` when there is no post. */
 	static function get_post_field(field:String, id:Int, context:String):NativeValue;
 
+	/** The filtered edit link, or null for a post the user cannot edit. Check the result before using it as text. */
+	static function get_edit_post_link(post:WpPost, context:String):NativeValue;
+
 	/** `get_permalink`: the post's URL, or false. */
 	static function get_permalink(id:Int):NativeValue;
 

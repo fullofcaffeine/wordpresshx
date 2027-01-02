@@ -39,6 +39,20 @@ final class Contents {
 		final published = Posts.listWithoutPermissionCheck(Post, {status: noStatus});
 		Sys.println("posts of no status: " + [for (post in published) post.title].join(", "));
 
+		for (id in [50, 53, 51, 55, 59, 0, -1, 57]) {
+			Sys.println("edit " + id + ": " + edit(id));
+		}
+		final missing:Null<PostOf<Task>> = null;
+		Sys.println("no post: " + Posts.editUrl(missing));
+		Sys.println("core edit: " + Posts.editUrl(Posts.find(Post, 7)));
+		for (_ in 0...2) {
+			try {
+				edit(54);
+			} catch (error:haxe.Exception) {
+				Sys.println("edit 54 threw: " + error.message);
+			}
+		}
+
 		for (id in [50, 53, 51, 0]) {
 			text("stored " + id, Posts.storedContent(task(id)));
 		}
@@ -75,6 +89,11 @@ final class Contents {
 	@:keep public static function nested(id:Int):String {
 		final content = id == 7 ? Posts.renderedContent(Posts.find(Post, 7)) : Posts.renderedContent(task(id));
 		return content == null ? "null" : Std.string(content);
+	}
+
+	/** A filter on the edit URL asks for the same link again (harness.php). */
+	@:keep public static function edit(id:Int):String {
+		return Posts.editUrl(task(id));
 	}
 
 	static function task(id:Int):PostOf<Task> {

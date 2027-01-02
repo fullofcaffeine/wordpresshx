@@ -258,6 +258,19 @@ final class Posts {
 	}
 
 	/**
+		The edit link for a post that the current user may edit. Pass a `Post`
+		or `PostOf<T>` from a read. A missing post, a changed post type or a
+		refused edit gives `""`.
+
+		Like `post.link`, this is a raw string that a WordPress filter can
+		change. Give it to a `ValidatedUrl` field of a loader result, so the
+		generated adapter checks it before markup uses it in `href`.
+	**/
+	public static macro function editUrl(?post:Expr):Expr {
+		return wordpresshx._internal.TypedReadMacros.editUrl(post);
+	}
+
+	/**
 		The content of a post as it is stored, with its block comments: what
 		the editor edits, and core REST's `content.raw`. To change a part of
 		a post, read it, change it and write it back:

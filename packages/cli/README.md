@@ -2456,7 +2456,7 @@ own names; the error message fills it in.
 | <a id="wphx7990"></a>`WPHX7990` | A taxonomy reference is a string, a constant or a conversion, not a taxonomy class name. | Replace it with {choice}. |
 | <a id="wphx7991"></a>`WPHX7991` | The post of `Terms.forPost` is not a post record that `Posts.find` or `Posts.list` returns. | Pass a post that `Posts.find` or `Posts.list` returned, a `PostOf<T>` or a `Post`. |
 | <a id="wphx7992"></a>`WPHX7992` | A post query's `term` names a taxonomy but no `slug`. | Add `slug` to `term`, such as `{example}`. |
-| <a id="wphx7993"></a>`WPHX7993` | The post of a write, such as `Posts.update`, or of a read of its content, is not a post that `Posts` read. | Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned. |
+| <a id="wphx7993"></a>`WPHX7993` | A write, a content read or `Posts.editUrl` needs a post record from `Posts.find` or `Posts.list`. | Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned. |
 | <a id="wphx7994"></a>`WPHX7994` | `Posts.create` or `Posts.update` names a field that the post does not have. | Rename `{field}` to {choice}, or remove it. |
 | <a id="wphx7995"></a>`WPHX7995` | The fields of `Posts.create` or `Posts.update`, or their `terms` or `meta`, are not an object literal with at least one field. | Write the values as an object literal, such as `{example}`. |
 | <a id="wphx7996"></a>`WPHX7996` | A write sets `meta` for a post type class without fields. | Add a field to `{class}`, such as `public final due = "";`, or remove `meta`. |
@@ -7475,8 +7475,8 @@ error. An action that restores a post from the trash cannot use `PostOf`.
 - Pages are below Tools only, without a typed link to a page, and
   `AdminNotice.of` cannot name one in `screens` (`wordpresshx-l8h1`).
 - A loader takes no query values, so a page cannot be paged or filtered
-  (`wordpresshx-5rw4`), and markup has no typed edit link for one post
-  (`wordpresshx-g4.9`).
+  (`wordpresshx-5rw4`). For a link to edit a post, the loader can pass
+  [`Posts.editUrl(post)`](#a-link-to-edit-one-post) to markup.
 - If a user sends two forms before a page loads, that page shows only the
   second answer.
 - Tested on a single site, in PHP 8.4, not with `wphx dev`.
@@ -7611,9 +7611,9 @@ The checks:
 
 Limits:
 
-- Only these screens. An edit link for one post needs a post ID at run time
-  and is not available yet (`wordpresshx-g4.9`); core's other screens, the
-  screens of another plugin and the network admin are not either.
+- For a single post, use [`Posts.editUrl(post)` in a loader](#a-link-to-edit-one-post).
+  These helpers cover only the listed screens. Other plugins' screens
+  and the network admin are outside their scope.
 - A REST answer, editor code or an email cannot get one of these links yet
   (`wordpresshx-khj.1.94`).
 - A multisite network is not tested; `admin_url()` gives the current site's
@@ -9182,6 +9182,7 @@ whatever a cast makes of it.
 | `Posts.listAll(Task, ?options)`, and of `Post` or `Page` | the same arrays with [every post that matches](#every-post-of-a-list-listall), not a page of them |
 | `Posts.listWithTotal(Task, ?options)`, and of `Post` or `Page` | `PostList<PostOf<Task>>` or `PostList<Post>`: `posts`, `total`, `pages`; [one query more](#the-total-of-a-list) |
 | `Posts.findWithoutPermissionCheck(...)`, `Posts.listWithoutPermissionCheck(Task, {status: Draft})`, `Posts.listAllWithoutPermissionCheck(Task, {status: Draft})` | the same, [whoever may read the post](#code-without-a-user-an-import) |
+| `Posts.editUrl(post)` | `String` for a loader's `ValidatedUrl` field, empty when the user cannot edit [this post](#a-link-to-edit-one-post) |
 | `Posts.storedContent(post)`, `Posts.renderedContent(post)` | `Null<String>`, `Null<RenderedContent>`: [the content](#the-content-of-a-post-storedcontent-and-renderedcontent) of a `PostOf<Task>` or a `Post` |
 | `Terms.forPost(Topic, post)` | `Null<Array<Term>>`; `post` is a `PostOf<Task>` or a `Post` |
 
@@ -9751,6 +9752,44 @@ HTML by what that user may post: an administrator's scripts are stored as they a
 WP-CLI without a user, as in `wp cron event run --due-now`, turns the filter off for everything.
 <a id="writes-without-a-user"></a>So an import of text from another site must not count on that filter: a script in it would run
 on the post's own page and in each block that shows the post.
+
+### A link to edit one post
+
+In a loader, pass the post that you read to `Posts.editUrl`. For example, take the first page
+of drafts and keep the ones the current user can edit.
+
+```haxe
+import wordpress.hx.output.ValidatedUrl;
+
+typedef DraftLink = {
+    final title:String;
+    final edit:ValidatedUrl;
+}
+```
+
+```haxe
+public static function drafts():Array<DraftLink> {
+    final links:Array<DraftLink> = [];
+    for (task in Posts.list(Task, {status: Draft})) {
+        final edit = Posts.editUrl(task);
+        if (edit != "") links.push({title: task.title, edit: edit});
+    }
+    return links;
+}
+```
+
+In server HXX, write `<a href={link.edit}>{link.title}</a>`. The post record keeps
+the post type with the ID. An ID alone is a compile error, as is a `PostOf<T>`
+whose type the plugin never declared. The SDK checks that the post still exists,
+has the expected type and is in a supported status. WordPress then checks
+`edit_post` and builds the address with `get_edit_post_link`, including the
+site's installation path. A missing post or a refused edit gives `""`.
+
+The result is a raw string, like `post.link`. A filter can change it. The
+loader adapter checks the `ValidatedUrl` field before markup sees it, and
+server HXX applies `esc_url` when writing the link. A refused URL leaves an
+empty `href`. The URL rule allows other HTTPS hosts, so the link alone
+does not establish the destination's identity.
 
 ### The content of a post: `storedContent` and `renderedContent`
 

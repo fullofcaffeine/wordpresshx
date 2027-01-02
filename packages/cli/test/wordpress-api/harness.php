@@ -523,6 +523,31 @@ function wp_cache_delete($key, $group = '')
     return true;
 }
 
+function get_edit_post_link(WP_Post $post, $context = 'display')
+{
+    wordpresshx_record('get_edit_post_link', array($post->ID, $context));
+    if (!current_user_can('edit_post', $post->ID)) {
+        return null;
+    }
+    // A filter can read the same link, throw, or return something other than a URL.
+    if (54 === $post->ID) {
+        throw new RuntimeException('a link filter failed');
+    }
+    if (57 === $post->ID) {
+        return 57;
+    }
+    static $inside = false;
+    if ($inside) {
+        throw new RuntimeException('the edit link called itself');
+    }
+    $inside = true;
+    try {
+        return 'https://example.test/edit/' . $post->ID . \wphx_internal\ptest\apitest\Contents::edit($post->ID);
+    } finally {
+        $inside = false;
+    }
+}
+
 function get_permalink($post = 0)
 {
     wordpresshx_record('get_permalink', array($post));
