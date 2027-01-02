@@ -7793,11 +7793,19 @@ out, so sending it is refused as before. A user without the capability may
 then save a post with the values they read, and nothing is stored for that
 field. Every other value is still refused with `rest_cannot_update`, also
 the default sent over a stored row that holds another value (such as a value
-that someone else saved after the user read it). A REST create is not
-filtered: its post has no ID yet, so the default of a field that the user
-may not write is still refused there. A user who may write a field stores
-what they send, the default too, because the REST API writes every value
-the request holds.
+that someone else saved after the user read it). A user who may write a
+field stores what they send, the default too, because the REST API writes
+every value the request holds.
+
+**Creating a post through REST.** Omit fields the user cannot write, even
+when sending the default. The filter runs before the new post has an ID,
+so it leaves the request alone. WordPress inserts the post before it
+checks the write to that field. For the `task-board` plugin above on
+WordPress 7.0, a contributor who includes `"meta": {"_task_board_estimate": 1}`
+when creating a draft gets HTTP 403 (`rest_cannot_update`). The draft
+exists and reads the default of 1 without a stored estimate. Check for
+the post before sending another create request, or you may create a
+duplicate.
 
 **What may be stored.** Every meta value has a generated
 `sanitize_callback`. A value of the field's type goes through the Haxe method

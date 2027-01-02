@@ -32,6 +32,9 @@ permalinks, activates it, and then:
   administrator, a subscriber and an anonymous visitor, and reads the REST
   schema of the meta; the create's answer shows the one save of the task,
   and a core post with a topic shows none;
+- sends the default estimate when creating a draft as a contributor. WordPress
+  inserts the draft before it refuses the estimate, which still has no row.
+  Omitting the estimate on a separate create succeeds;
 - saves the task, which stores no estimate, as an editor and a contributor
   without manage_options, sending the estimate it reads (the default)
   alone, as text, with every other meta value unchanged, and with every
@@ -102,8 +105,8 @@ and refuses a write that map_meta_cap refuses with 'rest_cannot_update',
 "Sorry, you are not allowed to edit the %s custom field.", except for a
 value that would store what the stored row holds (which the plugin's
 rest_pre_insert_<type> filter extends to the default, as a row would hold
-it, for a post without a row: PluginContentAdapter), or, when the user
-may not edit the post at all, 'rest_cannot_edit', "Sorry, you are not
+it, on an update of a post without a row: PluginContentAdapter), or, when
+the user may not edit the post at all, 'rest_cannot_edit', "Sorry, you are not
 allowed to edit this post.", answering 401 to a visitor and 403 to a user;
 a null value deletes the stored row, so the default reads again;
 add_post_meta passes a value through sanitize_meta once, and WordPress
@@ -1263,6 +1266,28 @@ def refusal(answer: tuple[int, object]) -> tuple[int, dict[str, object]]:
     return status, {"code": body.get("code"), "message": body.get("message")}
 
 
+def check_create_default(site, base_url: str, writer: dict[str, object]) -> int:
+    """On a create, WP_REST_Posts_Controller inserts the post before it asks to write the meta."""
+    title = "Draft with an estimate"
+    require(site.php(PROBE, "tasks", title) == [], "the draft already exists before the request")
+    body = {"title": title, "status": "draft", "meta": {"_task_board_estimate": 1}}
+    answer = refusal(rest(base_url, "POST", f"/wp/v2/{POST_TYPE}", writer, body))
+    require(answer == (403, CANNOT_UPDATE_ESTIMATE), f"creating a draft with the default estimate answered {answer!r}")
+
+    # The error gives no post ID. Look up the draft in a separate WordPress request and distinguish a default from a row.
+    tasks = site.php(PROBE, "tasks", title)
+    require(
+        len(tasks) == 1 and tasks[0]["status"] == "draft" and tasks[0]["author"] == writer["id"],
+        f"expected one draft by the contributor after the refusal, found {tasks!r}",
+    )
+    estimate = site.php(PROBE, "stored", str(tasks[0]["id"]))["_task_board_estimate"]
+    require(
+        estimate["rows"] is None and type(estimate["reads"]) is int and estimate["reads"] == 1,
+        f"the refused estimate should only read its default, got {estimate!r}",
+    )
+    return answer[0]
+
+
 def page(port: int, path: str) -> tuple[int, str]:
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
     connection.request("GET", path, headers={"Host": "wordpresshx.test"})
@@ -1875,6 +1900,7 @@ def exercise(site, plugin: Path, reads_plugin: Path, fields_plugin: Path, hidden
     require(status == 200 and [term["name"] for term in all_labels] == ["Urgent"], f"the labels differ: {all_labels!r}")
 
     collection = f"/wp/v2/{POST_TYPE}"
+    observed["writerCreateDefault"] = check_create_default(site, base_url, users["writer"])
     # A contributor creates a draft with two meta values and a term of each taxonomy; the Haxe
     # method trims the due date, and estimate reads its default. The answer's title shows the one
     # save of this request, which the callback on save_post_task_board_task counted.
