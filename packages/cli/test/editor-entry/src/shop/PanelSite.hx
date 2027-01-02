@@ -9,11 +9,7 @@ import wordpresshx.WordPress;
 **/
 final class PanelSite {
 	public static final definition = WordPress.plugin({
-		postTypes: [PostTypes.of(Ticket, {name: "fa_ticket"})],
-		editor: [
-			Editor.metaPanel(Ticket, {
-				title: "Ticket"
-			})
-		]
+		postTypes: [PostTypes.of(Ticket, {name: "fa_ticket", singular: "Support ticket"})],
+		editor: [Editor.metaPanel(Ticket, {})]
 	});
 }

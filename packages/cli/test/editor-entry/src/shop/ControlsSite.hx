@@ -13,7 +13,6 @@ final class ControlsSite {
 		postTypes: [PostTypes.of(Errand)],
 		editor: [
 			Editor.metaPanel(Errand, {
-				title: "Errand",
 				controls: {place: ErrandControls.place, minutes: ErrandControls.minutes, archived: Hidden}
 			})
 		]

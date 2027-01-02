@@ -694,6 +694,14 @@ await expect(editorChoreControls.effort).toHaveCount(0);
 await expect(editorChoreControls.archived).toHaveCount(0);
 assert.deepEqual(await axeViolations(editor, await own(editor, "Chore details")), [await undecidedDay(editor)]);
 
+// The same untitled declaration shown as Review above gets its label from the plugin's German script catalog.
+const translator = await session("wordpresshx_translator");
+await openEditor(translator, `/wp-admin/post-new.php?post_type=${REVIEW}`, "Review");
+await openPanel(translator, "Rezension");
+await expect(panelButton(translator, "Review")).toHaveCount(0);
+await expect(translator.getByRole("spinbutton", { name: "Score", exact: true })).toHaveValue("0");
+const translatedTitle = await panelButton(translator, "Rezension").innerText();
+
 assert.deepEqual(pageErrors, [], "the editor raised page errors");
 assert.deepEqual(consoleMessages, [], "the console logged errors or warnings");
 await browser.close();
@@ -706,6 +714,7 @@ fs.writeFileSync(
       task: task.id,
       editorTask: editorTask.id,
       adminReview: adminReview.id,
+      translatedTitle,
       editorReview: editorReview.id,
       adopted,
       chore: chore.id,

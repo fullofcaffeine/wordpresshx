@@ -36,7 +36,7 @@ with expected values written by hand:
   default, also when the render callback is called without WordPress's check;
 - in the editor, with SCRIPT_DEBUG on and no console error or warning,
   everything plugin-meta-panel-playwright.mjs describes: each user's panel
-  starts closed (both users' preferences are removed first), each control
+  starts closed, the default Review title is translated for a German user, each control
   shows the post's value or the field's default, edits are undo levels that
   Undo and Redo step through, a number that is no whole number in range is
   not written, text typed over a value gives way when Undo changes it,
@@ -72,6 +72,7 @@ usage: test-plugin-meta-panel.py <compiled-runtime-root>
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -220,11 +221,19 @@ def wordpress(plugin: Path, scratch: Path) -> dict[str, object]:
         require(
             users
             == {
-                "wordpresshx_admin": {"roles": ["administrator"], "manageOptions": True},
-                "wordpresshx_editor": {"roles": ["editor"], "manageOptions": False},
+                "wordpresshx_admin": {"roles": ["administrator"], "manageOptions": True, "locale": "en_US"},
+                "wordpresshx_editor": {"roles": ["editor"], "manageOptions": False, "locale": "en_US"},
+                "wordpresshx_translator": {"roles": ["administrator"], "manageOptions": True, "locale": "de_DE"},
             },
             f"unexpected users: {users!r}",
         )
+        # WordPress names each plugin language pack after the script path. Only the extensions script gets this translation.
+        catalog = scratch / f"{SLUG}-de_DE-{hashlib.md5(b'editor/extensions.js').hexdigest()}.json"
+        messages = {"": {"domain": "messages", "lang": "de_DE"}, "Review": ["Rezension"]}
+        catalog.write_text(json.dumps({"domain": "messages", "locale_data": {"messages": messages}}), encoding="utf-8")
+        languages = "/var/www/html/wp-content/languages/plugins"
+        site.run("exec", "--no-TTY", SERVICE, "mkdir", "-p", languages)
+        site.copy(catalog, f"{languages}/{catalog.name}")
         # A task whose estimate row holds a value outside the Int range, written past the plugin's sanitize callback.
         adopted = site.php(HELPER, "adopt")
         require(adopted["rows"] == ["3000000000"], f"unexpected adopted task: {adopted!r}")

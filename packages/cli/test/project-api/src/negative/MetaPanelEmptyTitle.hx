@@ -3,9 +3,9 @@ package negative;
 import negative.content.*;
 import wordpresshx.WordPress;
 
-final class MetaPanelWithoutOptions {
+final class MetaPanelEmptyTitle {
 	public static final definition = WordPress.plugin({
 		postTypes: [PostTypes.of(Task)],
-		editor: [Editor.metaPanel(Task)]
+		editor: [Editor.metaPanel(Task, {title: ""})]
 	});
 }

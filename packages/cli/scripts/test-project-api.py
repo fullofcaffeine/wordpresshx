@@ -4642,18 +4642,18 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "`save_post_hook_tracer_task` passes `postId:Int` at position 1. Fix: Change the type of `value` to `Int`.",
     ),
     # A sidebar's postTypes take a name in quotes, as before, or a post type reference.
-    # Editor.metaPanel: a post type class of `postTypes`, with fields and the block editor, once, and a literal title.
+    # Editor.metaPanel: a post type class of `postTypes`, with fields and the block editor, once, with an optional literal title.
     "MetaPanelWithoutArguments": (
         9,
         "Editor.metaPanel()",
         "WPHX7062: `Editor.metaPanel` is called without arguments. Fix: Complete the call, such as "
-        '`Editor.metaPanel(Task, {title: "Task details"})`.',
+        '`Editor.metaPanel(Task)`.',
     ),
-    "MetaPanelWithoutOptions": (
+    "MetaPanelNullOptions": (
         9,
-        "Editor.metaPanel(Task)",
-        "WPHX7063: `Editor.metaPanel` is called without options. Fix: Pass the options as an object literal, such as "
-        '`Editor.metaPanel(Task, {title: "Task details"})`.',
+        "null",
+        "WPHX7012: `Editor.metaPanel` options are `null`, not an object literal. Fix: Write the options as an object "
+        'literal in the call, such as `{title: "Task details"}`.',
     ),
     "MetaPanelWithoutMeta": (
         10,
@@ -4715,7 +4715,7 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7617: `Editor.metaPanel` sets `postTypes`, which only a sidebar takes. Fix: Remove `postTypes`: a meta panel "
         "shows only in its own post type's editor.",
     ),
-    # A misspelt title: the panel has no title, so the fix renames the option.
+    # A misspelt title still gets a suggestion when the title is optional.
     "MetaPanelUnknownOption": (
         10,
         '"Task details"',
@@ -4727,11 +4727,10 @@ NEGATIVE_CASES: dict[str, tuple[int, str, str | re.Pattern[str]]] = {
         "WPHX7617: `Editor.metaPanel` has no option `label`. Fix: Remove `label`: a meta panel's options are `title` and "
         "`controls`.",
     ),
-    "MetaPanelNoTitle": (
+    "MetaPanelEmptyTitle": (
         9,
-        "{}",
-        "WPHX7060: `Editor.metaPanel` sets no `title`, the text that heads the panel and names it in the editor's "
-        'Preferences. Fix: Add `title` to the options, such as `title: "Task details"`.',
+        '""',
+        'WPHX7606: `Editor.metaPanel` title `` is empty. Fix: Write it as `"Task details"`.',
     ),
     # The sidebar listed first: the panel finds its name taken, and the error points at the sidebar's name.
     "MetaPanelSidebarNameFirst": (
