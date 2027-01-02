@@ -1480,8 +1480,11 @@ save of null with 500. For a panel built with `Editor.metaPanel`, generated
 controls explain the displayed default when the saved meta in the third
 item of `useEntityProp` contains null for that key. The explanation remains
 while an unrelated edit omits the value and clears on a replacement.
-A number input error takes precedence. Retyping the displayed number
-leaves the stored value alone and restores the explanation.
+A number input error takes precedence. If the next input restores the
+displayed number in one step, the error clears and the explanation
+returns. Each input counts separately. If you clear a default of `12`
+and type `1` then `2`, the first digit is already a valid number and
+replaces the fallback.
 `wphx build` replays `Editor.metaPanel(Task, {title})`
 as a call to it, with a record type of the class's meta keys. A panel with
 `controls` is `PostMetaPanel.registerWithControls` instead, with a
