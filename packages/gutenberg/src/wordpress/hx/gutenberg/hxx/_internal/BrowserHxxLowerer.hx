@@ -43,8 +43,8 @@ private typedef ComponentContract = {
 	 * an optional field as `prop?: T | null`, unless the field has
 	 * `@:ts.optional`. It does not for an HTML element, a catalog component,
 	 * or a props type that `@:ts.type` maps to a TypeScript type: those are
-	 * React and WordPress declarations, where an optional prop is `prop?: T`,
-	 * which takes `undefined` (the prop left out) but not `null`.
+	 * React and WordPress declarations, where an optional prop can be left
+	 * out even when its type excludes explicit `undefined` and `null`.
 	 */
 	final optionalPropsAcceptNull:Bool;
 }
@@ -330,10 +330,10 @@ class BrowserHxxLowerer {
 			final tsOptional = field.meta.has(":ts.optional");
 			// Genes writes a Haxe optional field as T | null unless the field or
 			// the provider's TypeScript declaration owns the omission contract.
-			final nullable = optional ? !tsOptional && !mapped : isNullType(field.type);
+			final nullable = optional ? !tsOptional && !mapped : nullParameter(field.type) != null;
 			if ((nullable || optional) && !acceptsNull(expected, contract)) {
 				for (result in results) {
-					checkSpreadField(result, field.name, expected, contract, nullable);
+					checkSpreadField(result, source, field, expected, contract, nullable);
 				}
 			}
 			output.push({
@@ -353,17 +353,24 @@ class BrowserHxxLowerer {
 	 * omitted fields out and evaluate the spread once, in source order.
 	 * A stored object only exposes its declared contract at this point.
 	 */
-	private function checkSpreadField(result:Expr, name:String, prop:PropContract, contract:ComponentContract, nullable:Bool):Void {
+	private function checkSpreadField(result:Expr, source:Type, field:ClassField, prop:PropContract, contract:ComponentContract, nullable:Bool):Void {
 		switch result.expr {
 			case EObjectDecl(entries):
 				for (entry in entries) {
-					if (entry.field == name) {
-						rejectNull(entry.expr, name, prop, contract);
+					if (entry.field == field.name) {
+						rejectNull(entry.expr, field.name, prop, contract);
 						entry.expr = checked(entry.expr, prop.type, !prop.required);
 					}
 				}
 			case _ if (nullable):
-				Context.error('WPX3230: spread prop $name on <${contract.displayName}> can be null. Supply a non-null value.', result.pos);
+				// A guard does not change the type the macro sees. If the provider
+				// owns omission, the nullable type belongs to the object.
+				final inner = field.meta.has(":optional") ? nullParameter(source) : null;
+				if (inner != null && hasTsType(inner)) {
+					Context.error('WPX3230: spread on <${contract.displayName}> has a nullable props type. Check for null, then assign the object to a local of type ${TypeTools.toString(inner)} and spread that local.',
+						result.pos);
+				}
+				Context.error('WPX3230: spread prop ${field.name} on <${contract.displayName}> can be null. Supply a non-null value.', result.pos);
 			default:
 		}
 	}
@@ -569,7 +576,7 @@ class BrowserHxxLowerer {
 			return true;
 		}
 		final supplied = prop.required ? prop.type : withoutOptionalNull(prop.type);
-		return isNullType(supplied) || isReactNode(supplied) || (!prop.required && takesNullWhenOptional(prop, contract));
+		return nullParameter(supplied) != null || isReactNode(supplied) || (!prop.required && takesNullWhenOptional(prop, contract));
 	}
 
 	/** Whether Genes writes the prop, when it is optional, as `prop?: T | null`, so that a `Null<T>` value is as good as none. */
@@ -593,19 +600,19 @@ class BrowserHxxLowerer {
 		};
 	}
 
-	/** `Null<T>`, seen through typedefs, monomorphs, and lazy types but not through other abstracts. */
-	private static function isNullType(type:Type):Bool {
+	/** The inner type of `Null<T>`, seen through typedefs, monomorphs, and lazy types but not through other abstracts. */
+	private static function nullParameter(type:Type):Null<Type> {
 		return switch type {
-			case TAbstract(reference, [_]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
-				true;
+			case TAbstract(reference, [inner]) if (reference.get().pack.length == 0 && reference.get().name == "Null"):
+				inner;
 			case TMono(reference) if (reference.get() != null):
-				isNullType(reference.get());
+				nullParameter(reference.get());
 			case TLazy(resolve):
-				isNullType(resolve());
+				nullParameter(resolve());
 			case TType(_, _):
-				isNullType(Context.follow(type, true));
+				nullParameter(Context.follow(type, true));
 			default:
-				false;
+				null;
 		};
 	}
 

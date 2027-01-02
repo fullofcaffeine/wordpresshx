@@ -807,6 +807,7 @@ try {
     [null, { disabled: true }, true],
     [{}, { disabled: true }, undefined],
     [{ disabled: false }, { disabled: true }, false],
+    [{ disabled: true }, { disabled: false }, true],
   ]) {
     const element = runtime.forwardButton(props, options);
     assert.equal(Object.hasOwn(element.props, "disabled"), expected !== undefined);

@@ -179,6 +179,8 @@ expect_compile_failure "null_spread_inline" \
   "test-negative-hxx/null_spread_inline/Main.hx:10: characters 39-44 : Null safety: Cannot cast nullable value to not nullable type." \
   -D wordpress_hx_browser_hxx_catalog=editor-plugin
 
+expect_compile_failure "null_spread_provider" \
+  "test-negative-hxx/null_spread_provider/Main.hx:11: characters 23-28 : WPX3230: spread on <Button> has a nullable props type. Check for null, then assign the object to a local of type wordpress.hx.gutenberg.components.ButtonProps and spread that local."
 expect_compile_failure "null_spread_mapped" \
   "test-negative-hxx/null_spread_mapped/Main.hx:11: characters 43-48 : Null safety: Cannot cast nullable value to not nullable type."
 

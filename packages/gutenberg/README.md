@@ -143,12 +143,14 @@ final disabled = options.disabled;
 return disabled == null ? <Button/> : <Button disabled={disabled}/>;
 ```
 
-For `props:Null<ButtonProps>`, check `props != null` and assign
+If a function returns `Null<ButtonProps>`, save its result in `props` so it
+runs once. Check `props != null` and assign
 `final supplied:ButtonProps = props;` inside that branch. Spread
 `supplied` as in the [forwardButton example](test/hxx-fixture/src/sdk032/fixture/Main.hx).
-HXX can still see nullable fields when you spread `props` directly after
-the check. With the pinned compiler, using `??` on the whole object can
-also introduce a temporary with nullable fields that TypeScript rejects.
+HXX still sees the declared nullable object type after the check and
+reports `WPX3230` if you spread `props` directly. With the pinned compiler,
+using `??` on the whole object can also introduce a temporary with
+nullable fields that TypeScript rejects.
 
 When you spread an object, its declared fields must fit the receiving props.
 For example, spreading `options` with `checked:Null<Bool>` on `ToggleControl`
