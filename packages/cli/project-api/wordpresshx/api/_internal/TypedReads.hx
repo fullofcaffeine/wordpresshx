@@ -175,6 +175,18 @@ final class TypedReads {
 		#end
 	}
 
+	/* WordPress takes zero to mean the current post, which can be a different one. */
+	static function editUrl(id:Int, postType:String):String {
+		if (id < 1 || postType == "") {
+			return "";
+		}
+		#if php
+		return wordpresshx.api._php.PhpTypedReads.editUrl(id, postType);
+		#else
+		throw new haxe.exceptions.NotImplementedException("wordpresshx.api has only a PHP backend");
+		#end
+	}
+
 	/* The stored content of the post of one of `postTypes`, or null. */
 	static function storedContent(post:Null<{final id:Int;}>, postTypes:Array<String>, checked:Bool):Null<String> {
 		if (post == null || post.id < 1) {

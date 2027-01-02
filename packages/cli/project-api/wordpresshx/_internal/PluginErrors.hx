@@ -1200,7 +1200,7 @@ final class PluginErrors {
 		"Add `slug` to `term`, such as `{example}`");
 
 	public static final UpdatePostNotTyped = entry0("WPHX7993",
-		"The post of a write, such as `Posts.update`, or of a read of its content, is not a post that `Posts` read",
+		"A write, a content read or `Posts.editUrl` needs a post record from `Posts.find` or `Posts.list`",
 		"Pass a `Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned");
 
 	public static final UpdateUnknownField = entry2("WPHX7994", "`Posts.create` or `Posts.update` names a field that the post does not have",

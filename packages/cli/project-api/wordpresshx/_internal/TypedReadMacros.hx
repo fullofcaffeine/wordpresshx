@@ -335,6 +335,27 @@ final class TypedReadMacros {
 		return "Posts." + act + (checked ? "" : "WithoutPermissionCheck");
 	}
 
+	/** Keep the declared type with the ID. A core Post carries its own choice of post or page. */
+	public static function editUrl(post:Null<Expr>):Expr {
+		if (quiet()) {
+			return placeholder([post], macro :String);
+		}
+		final target = TypedWriteMacros.writtenPost("Posts.editUrl", post, "Posts.editUrl(task)", Context.currentPos());
+		final value = target.stored;
+		final type = switch target.type {
+			case PluginType(_, _, name, _) | CoreType(name): macro $v{name};
+			case CoreRecord: macro switch wphxReadPost.type {
+					case Post: "post";
+					case Page: "page";
+					case _: "";
+				};
+		};
+		return macro @:pos(post.pos) {
+			final wphxReadPost = $value;
+			wphxReadPost == null ? "" : @:privateAccess wordpresshx.api._internal.TypedReads.editUrl(wphxReadPost.id, $type);
+		};
+	}
+
 	/** `Posts.storedContent`, checked or not, and `Posts.renderedContent`, as `act` names them. */
 	public static function content(act:String, post:Null<Expr>, checked:Bool):Expr {
 		final position = Context.currentPos();

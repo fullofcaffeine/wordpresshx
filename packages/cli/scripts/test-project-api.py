@@ -6998,6 +6998,21 @@ UPDATE_CASES: dict[str, tuple[str, str, str, str]] = {
         "Identifier 'Pendng' is not part of wordpresshx.api.PostStatus (Suggestion: Pending)",
         "return Posts.list(Task, {status: [Draft, Pending]}).length == 0;",
     ),
+    "an edit link by an id": (
+        'return Posts.editUrl(task.id) != "";',
+        "task.id",
+        "WPHX7993: `Posts.editUrl` post `task.id` has the type `Int`, not `PostOf<T>` or `Post`. Fix: Pass a "
+        "`Post`, or a `PostOf` of one post type class, such as the post that `Posts.find(Task, id)` returned.",
+        'return Posts.editUrl(task) != "";',
+    ),
+    "an edit link for an undeclared class": (
+        'final tasks:Null<PostOf<Tasks>> = null; return Posts.editUrl(tasks) != "";',
+        "tasks",
+        "WPHX7980: `Posts.editUrl` post `tasks` names the class `negative.content.Tasks`, which `postTypes` of "
+        "`WordPress.plugin` does not declare as a post type. Fix: Add `PostTypes.of(Tasks)` to `postTypes`, or "
+        "name a post type class that it declares.",
+        'final tasks:Null<PostOf<Task>> = null; return Posts.editUrl(tasks) != "";',
+    ),
     "content by an id": (
         "return Posts.storedContent(task.id) == null;",
         "task.id",

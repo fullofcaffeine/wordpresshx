@@ -80,6 +80,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.parse
+from contextlib import contextmanager
 from importlib import import_module
 from pathlib import Path
 
@@ -1437,6 +1438,32 @@ ADMIN_URL_PROBES = (
 )
 
 
+@contextmanager
+def blog_admin(site: WordPressSite):
+    """Exercise the same site and login below /blog/ for settings links and single-post edit links."""
+    probe = "/opt/wordpresshx/plugin-settings-wordpress.php"
+    # WordPress served from /blog/: admin_url() is <siteurl>/wp-admin/<path>, so every typed link follows it.
+    run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "ln", "-s", "/var/www/html", "/var/www/html/blog"])
+    try:
+        for option in ("home", "siteurl"):
+            stored = site.php(probe, "store", option, json.dumps("http://wordpresshx.test/blog"))
+            require(stored == {"updated": True, "stored": "http://wordpresshx.test/blog"}, f"{option} stored {stored!r}")
+        redirect = "http://wordpresshx.test/blog/wp-admin/"
+        blog = Browser(site.port())
+        blog.request("GET", "/blog/wp-login.php")
+        status, _location, _content = blog.request(
+            "POST",
+            "/blog/wp-login.php",
+            [("log", ADMIN[0]), ("pwd", ADMIN[1]), ("wp-submit", "Log In"), ("redirect_to", redirect), ("testcookie", "1")],
+        )
+        require(status == 302 and any(name.startswith("wordpress_logged_in_") for name in blog.cookies), f"log-in below /blog/ answered {status}")
+        yield blog
+    finally:
+        for option in ("home", "siteurl"):
+            site.php(probe, "store", option, json.dumps("http://wordpresshx.test"))
+        run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "rm", "/var/www/html/blog"])
+
+
 def check_admin_links(site: WordPressSite, scratch: Path) -> int:
     """The links of SettingsPage.url in WordPress 7.0, while the greeting "Hello" is shouted.
 
@@ -1466,35 +1493,20 @@ def check_admin_links(site: WordPressSite, scratch: Path) -> int:
         )
     site.php(probe, "store", "wordpresshx_admin_url_probe", json.dumps(""))
 
-    # WordPress served from /blog/: admin_url() is <siteurl>/wp-admin/<path>, so every typed link follows it.
-    run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "ln", "-s", "/var/www/html", "/var/www/html/blog"])
-    for option in ("home", "siteurl"):
-        stored = site.php(probe, "store", option, json.dumps("http://wordpresshx.test/blog"))
-        require(stored == {"updated": True, "stored": "http://wordpresshx.test/blog"}, f"{option} stored {stored!r}")
-    blog_admin = "http://wordpresshx.test/blog/wp-admin/"
-    blog = Browser(site.port())
-    blog.request("GET", "/blog/wp-login.php")
-    status, _location, _content = blog.request(
-        "POST",
-        "/blog/wp-login.php",
-        [("log", ADMIN[0]), ("pwd", ADMIN[1]), ("wp-submit", "Log In"), ("redirect_to", blog_admin), ("testcookie", "1")],
-    )
-    require(status == 302 and any(name.startswith("wordpress_logged_in_") for name in blog.cookies), f"log-in below /blog/ answered {status}")
-    status, _location, content = blog.request("GET", "/blog/wp-admin/")
-    notice_link = f"{blog_admin}options-general.php?page={SLUG}"
-    require(status == 200 and shouted_notice("Hello", notice_link) in content, f"the Dashboard below /blog/ answered {status} without the notice's link")
-    # Each link resolves: the notice's to the greeting page, whose intro links to the signature page.
-    status, _location, page = blog.request("GET", urllib.parse.urlsplit(notice_link).path + "?" + urllib.parse.urlsplit(notice_link).query)
-    require(
-        status == 200 and '<div class="wrap"><h1>Greeting settings</h1>' + intro("Hello", True, blog_admin) in page,
-        f"the notice's link below /blog/ answered {status} without the greeting page and its intro",
-    )
-    signature_link = f"{blog_admin}options-general.php?page={SLUG}-signature"
-    status, _location, page = blog.request("GET", urllib.parse.urlsplit(signature_link).path + "?" + urllib.parse.urlsplit(signature_link).query)
-    require(status == 200 and '<div class="wrap"><h1>Greeting signature</h1>' in page, f"the intro's link below /blog/ answered {status}")
-    for option in ("home", "siteurl"):
-        site.php(probe, "store", option, json.dumps("http://wordpresshx.test"))
-    run([*site.compose, "exec", "--no-TTY", "wordpress-mysql", "rm", "/var/www/html/blog"])
+    with blog_admin(site) as blog:
+        blog_admin_url = "http://wordpresshx.test/blog/wp-admin/"
+        status, _location, content = blog.request("GET", "/blog/wp-admin/")
+        notice_link = f"{blog_admin_url}options-general.php?page={SLUG}"
+        require(status == 200 and shouted_notice("Hello", notice_link) in content, f"the Dashboard below /blog/ answered {status} without the notice's link")
+        # Each link resolves: the notice's to the greeting page, whose intro links to the signature page.
+        status, _location, page = blog.request("GET", urllib.parse.urlsplit(notice_link).path + "?" + urllib.parse.urlsplit(notice_link).query)
+        require(
+            status == 200 and '<div class="wrap"><h1>Greeting settings</h1>' + intro("Hello", True, blog_admin_url) in page,
+            f"the notice's link below /blog/ answered {status} without the greeting page and its intro",
+        )
+        signature_link = f"{blog_admin_url}options-general.php?page={SLUG}-signature"
+        status, _location, page = blog.request("GET", urllib.parse.urlsplit(signature_link).path + "?" + urllib.parse.urlsplit(signature_link).query)
+        require(status == 200 and '<div class="wrap"><h1>Greeting signature</h1>' in page, f"the intro's link below /blog/ answered {status}")
     return len(ADMIN_URL_PROBES)
 
 

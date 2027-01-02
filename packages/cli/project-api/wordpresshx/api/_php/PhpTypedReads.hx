@@ -70,6 +70,34 @@ typedef PostRow = {
 final class PhpTypedReads {
 	static inline final INT_MAX = 2147483647;
 
+	/* A get_edit_post_link filter can ask for the very link it is computing. */
+	static final editing:Array<Int> = [];
+
+	/*
+		Check the live ID, status and type before passing that same post to
+		WordPress. Core checks edit_post and the registration, and "raw"
+		leaves the ampersand for esc_url where markup writes the link.
+	 */
+	static function editUrl(id:Int, postType:String):String {
+		if (editing.contains(id)) {
+			return "";
+		}
+		final post = Std.downcast(Native.get_post(id), WpPost);
+		final current = known(post, [postType]);
+		if (current == null || current.id != id) {
+			return "";
+		}
+		editing.push(id);
+		try {
+			final url = PhpPosts.text(Native.get_edit_post_link(post, "raw"));
+			editing.pop();
+			return url;
+		} catch (error:php.Throwable) {
+			editing.pop();
+			throw error;
+		}
+	}
+
 	static function find<T>(id:Int, postType:String, meta:Int->T):Null<PostOf<T>> {
 		return Native.post_type_exists(postType) ? typed(Native.get_post(id), postType, meta) : null;
 	}
