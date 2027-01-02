@@ -157,6 +157,8 @@ expect_compile_failure "null_enum_prop" \
   "test-negative-hxx/null_enum_prop/Main.hx:8: characters 27-31 : WPX3230: prop variant on <Button> takes wordpress.hx.gutenberg.components.ButtonVariant, not null; leave the prop out instead."
 expect_compile_failure "null_ternary_prop" \
   "test-negative-hxx/null_ternary_prop/Main.hx:8: characters 42-46 : WPX3230: prop disabled on <Button> takes Bool, not null; leave the prop out instead."
+expect_compile_failure "null_fallback_prop" \
+  "test-negative-hxx/null_fallback_prop/Main.hx:8: characters 53-57 : WPX3230: prop disabled on <Button> takes Bool, not null; leave the prop out instead."
 expect_compile_failure "null_required_prop" \
   "test-negative-hxx/null_required_prop/Main.hx:7: characters 30-34 : WPX3230: prop text on <Main.Caption> takes String, not null."
 expect_compile_failure "null_html_prop" \

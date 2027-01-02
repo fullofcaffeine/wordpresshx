@@ -800,6 +800,16 @@ try {
   );
   await runtime.unmount();
 
+  async function checkButton(element, expected) {
+    assert.equal(Object.hasOwn(element.props, "disabled"), expected !== undefined);
+    assert.equal(element.props.disabled, expected);
+    await runtime.mount(container, element);
+    const button = container.querySelector("button.components-button");
+    assert.ok(button instanceof dom.window.HTMLButtonElement);
+    assert.equal(button.disabled, expected === true);
+    await runtime.unmount();
+  }
+
   for (const [props, options, expected] of [
     [null, {}, undefined],
     [null, { disabled: undefined }, undefined],
@@ -809,14 +819,12 @@ try {
     [{ disabled: false }, { disabled: true }, false],
     [{ disabled: true }, { disabled: false }, true],
   ]) {
-    const element = runtime.forwardButton(props, options);
-    assert.equal(Object.hasOwn(element.props, "disabled"), expected !== undefined);
-    assert.equal(element.props.disabled, expected);
-    await runtime.mount(container, element);
-    const button = container.querySelector("button.components-button");
-    assert.ok(button instanceof dom.window.HTMLButtonElement);
-    assert.equal(button.disabled, expected === true);
-    await runtime.unmount();
+    await checkButton(runtime.forwardButton(props, options), expected);
+  }
+  for (const flag of [false, true]) {
+    for (const value of [false, true]) {
+      await checkButton(runtime.fallbackButton(flag, value), !flag && value);
+    }
   }
   assert.deepEqual(consoleErrors, [], "React/Gutenberg emitted console errors");
 

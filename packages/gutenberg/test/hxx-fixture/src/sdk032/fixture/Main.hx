@@ -38,6 +38,13 @@ class Main {
 		return disabled == null ? <Button/> : <Button disabled={disabled}/>;
 	}
 
+	/** A null on the left selects the fallback. An explicit false still reaches Button. */
+	@:keep
+	@:nullSafety(Loose)
+	public static function fallbackButton(flag:Bool, value:Bool):BrowserNode {
+		return <Button disabled={(flag ? null : value) ?? false}/>;
+	}
+
 	@:keep
 	public static function App():BrowserNode {
 		final acceptedState = useState(false);
