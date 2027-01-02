@@ -1476,7 +1476,11 @@ read with the `core/editor` selector `getEditorSettings`, and nothing when
 the user may write none. Each edit passes the whole meta record, which Redo
 replays as it is, and leaves out a key that the record holds as null: the
 REST API reads a stored value that the schema refuses as null and answers a
-save of null with 500. `wphx build` replays `Editor.metaPanel(Task, {title})`
+save of null with 500. Generated controls explain the displayed default
+when the saved meta in the third item of `useEntityProp` contains null for
+that key. The explanation remains while an unrelated edit omits the value
+and clears when the user sets it. A number input error takes precedence.
+`wphx build` replays `Editor.metaPanel(Task, {title})`
 as a call to it, with a record type of the class's meta keys. A panel with
 `controls` is `PostMetaPanel.registerWithControls` instead, with a
 `PostMetaControl` per field: `Generated` (the panel's own control),

@@ -39,6 +39,7 @@ const CHORE = "task_panel_chore";
 const TASK_PANEL = "task-panel-task-meta";
 const REVIEW_PANEL = "task-panel-review-meta";
 const HELP = "Enter a whole number from -2147483648 to 2147483647.";
+const FALLBACK = "WordPress could not read the saved value. This field shows its default.";
 const PASSWORD = "wordpresshx-test-only";
 
 const browser = await chromium.launch({ headless: true });
@@ -213,6 +214,7 @@ async function choreShows(page, shown) {
   await expect(controls.urgent).toBeChecked({ checked: want.urgent });
   // A stored word that the set does not have reads as null through the REST API, and its list shows the default.
   await expect(controls.day).toHaveValue(want.day ?? "any");
+  await expect(controls.day).toHaveAccessibleDescription(want.day === null ? FALLBACK : "");
   await expect(controls.backup).toHaveText({ any: "None", workday: "Monday", weekend: "Saturday" }[want.backup]);
 }
 
@@ -326,6 +328,7 @@ await expect(panelButton(admin, "Review")).toHaveCount(0);
 const controls = fields(admin);
 // A new task stores no meta: each control shows the field's default.
 await taskShows(admin, { due: "", done: false, estimate: 1 });
+await expect(admin.getByText(FALLBACK, { exact: true })).toHaveCount(0);
 await admin.evaluate(() => window.wp.data.dispatch("core/editor").editPost({ title: "Write the report" }));
 const beforeFields = await history(admin);
 assert.deepEqual(beforeFields, { undo: true, redo: false });
@@ -459,8 +462,10 @@ assert.deepEqual(adoptedTask, { id: adopted, type: TASK });
 await openPanel(admin, "Task details");
 assert.deepEqual(await meta(admin), { _task_panel_due: "", _task_panel_done: false, _task_panel_estimate: null });
 await expect(controls.estimate).toHaveValue("1");
+await expect(controls.estimate).toHaveAccessibleDescription(FALLBACK);
 await controls.due.fill("2027-03-01");
 await expect(controls.due).toHaveValue("2027-03-01");
+await expect(controls.estimate).toHaveAccessibleDescription(FALLBACK);
 const adoptedSave = admin.waitForResponse(
   (response) => response.request().method() === "POST" && new RegExp(`/wp/v2/${TASK}/${adopted}(?=$|[?&])`).test(decodeURIComponent(response.url())),
 );
@@ -477,9 +482,14 @@ const adoptedEstimate = await admin.evaluate(
   { type: TASK, id: adopted },
 );
 assert.equal(adoptedEstimate, null, "the save of the due date changed the stored estimate");
-// Setting the estimate itself sends it, and the save replaces the row.
+await expect(controls.estimate).toHaveAccessibleDescription(FALLBACK);
+// An invalid draft needs the number error instead. Only a valid edit replaces the row.
+await controls.estimate.fill("2.5");
+await expect(controls.estimate).toHaveAccessibleDescription(HELP);
+await expect(admin.getByText(FALLBACK, { exact: true })).toHaveCount(0);
 await controls.estimate.fill("7");
 await expect(controls.estimate).toHaveValue("7");
+await expect(controls.estimate).toHaveAccessibleDescription("");
 await save(admin);
 
 // The chore panel: the plugin's own controls of the room and the effort, the panel's toggle of the urgent flag, and no

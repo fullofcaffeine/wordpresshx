@@ -959,6 +959,7 @@ EDITOR_MESSAGES = {
     (None, "Cooking time in minutes", None),
     (None, "Servings", None),
     (None, "Enter a whole number from -2147483648 to 2147483647.", None),
+    (None, "WordPress could not read the saved value. This field shows its default.", None),
 }
 # Every message with a translators: comment, with the comment: tr names a value by its last field
 # (markup/RecipeCard.hx), or takes the text as its `comment` option (markup/SettingsIntro.hx).
