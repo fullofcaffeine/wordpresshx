@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that wphx reports a Haxe error at its real file, line and column.
+"""Check that wphx reports Haxe errors and project warnings at their real file, line and column.
 
 Run it after `npm --prefix packages/cli run build`:
 
@@ -59,8 +59,9 @@ exactly the hand-written lines, which start with `path:line:column:`; there,
 a file outside the project, and an absolute path that a message quotes, keep
 their absolute paths.
 
-Last, `wphx doctor --json` in the plugin and the JSON error of a command that
-finds no project directory must hold no such path either.
+The same path rule applies to `wphx doctor --json` and a command that
+finds no project directory. Successful compiles check a sidebar warning
+and two hook warnings at the quoted names in the plugin.
 """
 
 from __future__ import annotations
@@ -81,6 +82,28 @@ EXAMPLE = REPOSITORY / "examples/first-vertical"
 STAGE = "haxe-typing-and-plan"
 FIX = "  fix: Fix the reported Haxe source error and rerun the command."
 MARKUP_FIX = "  fix: Fix the reported Haxe source error; code in the markup package must be code reflaxe.php compiles."
+
+WARNING_SIDEBAR = """package pos.check;
+
+import pos.check.editor.Panel;
+import wordpresshx.WordPress;
+
+final class Site {
+\tpublic static final definition = WordPress.plugin({
+\t\tpostTypes: [PostTypes.of(Task)],
+\t\teditor: [Editor.sidebar(Panel.render, {title: "Tasks", postTypes: ["pos_check_task", "shop_order"]})]
+\t});
+}
+"""
+
+WARNING_PANEL = """package pos.check.editor;
+
+final class Panel {
+\tpublic static function render():ReactNode {
+\t\treturn <p>Tasks</p>;
+\t}
+}
+"""
 
 SITE_HEADER = "package pos.check;\n\nimport wordpresshx.WordPress;\n\nfinal class Site {\n"
 
@@ -1597,6 +1620,66 @@ class Checks:
         )
 
 
+    def warnings(self) -> None:
+        """Each project warning belongs to the successful typing stage and points at the quoted name."""
+        path = "src/pos/check/Site.hx"
+        site = self.plugin / path
+        panel = site.parent / "editor/Panel.hx"
+        panel.parent.mkdir(exist_ok=True)
+        panel.write_text(WARNING_PANEL, encoding="utf-8")
+        (site.parent / "Task.hx").write_text("package pos.check;\n\n@:structInit final class Task {}\n", encoding="utf-8")
+        site.write_text(WARNING_SIDEBAR, encoding="utf-8")
+        build = subprocess.run(
+            self.executable + ["build", "--json"], cwd=self.plugin, text=True, capture_output=True, check=False, timeout=600
+        )
+        self.check_warnings(build, path, [("WPHX7611", 9, '"pos_check_task"', "Write the post type class `Task`")])
+
+        # A hook-only plugin with an unused editor package would also report WPHX3507.
+        panel.unlink()
+        # The two declarations in the project API fixture are intentionally different from CoreHooks.
+        hooks = (PACKAGE / "test/project-api/src/fixture/redeclared/Site.hx").read_text(encoding="utf-8")
+        site.write_text(hooks.replace("package fixture.redeclared;", "package pos.check;"), encoding="utf-8")
+        machine, terminal = self.check(self.plugin)
+        expected = [
+            ("WPHX7119", 7, '"add_term_relationship"', "Use `CoreHooks.addTermRelationship`"),
+            ("WPHX7120", 8, '"dashboard_secondary_items"', "Check that this contract fits"),
+        ]
+        self.check_warnings(machine, path, expected)
+        lines = terminal.stderr.splitlines()
+        if terminal.returncode != 0 or len(lines) != 4:
+            raise SystemExit(f"expected two warnings with fixes, got exit {terminal.returncode}: {lines}")
+        for index, (code, line, token, fix) in enumerate(expected):
+            column = hooks.splitlines()[line - 1].index(token) + 1
+            heading = f"{path}:{line}:{column}: wphx warning {code} [{STAGE}]: "
+            if not lines[2 * index].startswith(heading) or not lines[2 * index + 1].startswith("  fix: " + fix):
+                raise SystemExit(f"expected {heading} and its fix, got {lines}")
+        print("✓ positioned project warnings in successful builds and checks")
+
+    def check_warnings(self, run: subprocess.CompletedProcess[str], path: str, expected: list[tuple[str, int, str, str]]) -> None:
+        if run.returncode != 0:
+            raise SystemExit(f"expected a successful compile, got {run.returncode}: {run.stdout}{run.stderr}")
+        events = [json.loads(line) for line in run.stdout.splitlines()]
+        self.contract.validate_cli_run(events, self.validator, exit_code=0, machine_roots=self.machine_roots)
+        started, finished = [e for e in events if e["stage"] == STAGE and e["event"] in ("stage-started", "stage-completed")]
+        warnings = [e for e in events if e["event"] == "diagnostic"]
+        if len(warnings) != len(expected):
+            raise SystemExit(f"expected {len(expected)} warning diagnostics, got {warnings}")
+        source = (self.plugin / path).read_text(encoding="utf-8").splitlines()
+        for event, (code, line, token, fix) in zip(warnings, expected):
+            diagnostic = event["payload"]["diagnostic"]
+            column = source[line - 1].index(token) + 1
+            position = {"path": path, "origin": "project", "line": line, "column": column, "endLine": line, "endColumn": column + len(token)}
+            if not (
+                event["stage"] == STAGE and event["status"] == "running"
+                and started["sequence"] < event["sequence"] < finished["sequence"]
+                and event["payload"].get("buildId") == started["payload"]["buildId"]
+                and diagnostic["severity"] == "warning" and diagnostic["code"] == code
+                and diagnostic.get("source") == position and "errors" not in diagnostic
+                and diagnostic["reference"].endswith("#" + code.lower())
+                and len(diagnostic["remediations"]) == 1 and diagnostic["remediations"][0].startswith(fix)
+            ):
+                raise SystemExit(f"expected {code} at {position} with its fix, got {event}")
+
     def other_output(self) -> None:
         """`wphx doctor --json` and the JSON error of a command outside a project name no file by its absolute path."""
         runs = {
@@ -1634,6 +1717,7 @@ def main() -> None:
         checks = Checks(executable, Path(directory).resolve())
         checks.run()
         checks.other_output()
+        checks.warnings()
     if checks.failures:
         raise SystemExit("diagnostic position checks failed:\n" + "\n".join(checks.failures))
     print("diagnostic position checks passed")

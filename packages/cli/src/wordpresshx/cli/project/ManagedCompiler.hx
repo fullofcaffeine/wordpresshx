@@ -9,6 +9,7 @@ import js.node.Path;
 import js.node.child_process.ChildProcess as SpawnedProcess;
 import js.node.child_process.ChildProcess.ChildProcessEvent;
 import js.node.net.Server.ServerEvent;
+import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.NodeGlobals;
 import wordpresshx.cli.project.ProjectJson as OwnershipJson;
 
@@ -92,11 +93,10 @@ class ManagedCompiler {
 		}
 	}
 
-	public function typeProject(context:ProjectContext):Void {
+	public function typeProject(context:ProjectContext):Array<CliFailure> {
 		final current = session;
 		if (!ready || child == null || current == null || compatibilityDigest != serverDigest(context)) {
-			typeDirectly(context);
-			return;
+			return typeDirectly(context);
 		}
 		if (!current.intact()) {
 			// Someone removed or replaced the private directory. The settings check and the private PHP compile
@@ -105,11 +105,11 @@ class ManagedCompiler {
 			// A new directory cannot repair that: drop the server; the next build starts a new one.
 			warning("the compile server's private directory was removed or changed; this build compiles directly and the next build starts a new compile server");
 			abandon();
-			typeDirectly(context);
-			return;
+			return typeDirectly(context);
 		}
+		var warnings:Array<CliFailure>;
 		try {
-			CompilerRunner.compile(context, current);
+			warnings = CompilerRunner.compile(context, current);
 		} catch (failure:CompileInterrupted) {
 			// A signal ended the request, not the server: neither a probe nor a direct compile, which could take as
 			// long as the build that was stopped.
@@ -123,26 +123,26 @@ class ManagedCompiler {
 			}
 			warning("the owned Haxe cache stopped responding; this build is using direct compilation");
 			abandon();
-			typeDirectly(context);
-			return;
+			return typeDirectly(context);
 		}
 		final root = context.bootstrap.root;
 		if (PluginCompilationRegistry.get(root) == null && (planned || livePlugin(context))) {
 			// No plan means "no plugin", but a server request can also end with status 0 without compiling
 			// (see above). The direct compile decides; publishing a project without its plugin would remove it.
-			typeDirectly(context);
+			final direct = typeDirectly(context);
 			if (PluginCompilationRegistry.get(root) != null) {
 				serverWrong("the compile server answered the typing compile without a plugin plan, but a direct compile of the same source wrote one; this build compiles directly and the next build starts a new compile server");
-				return;
+				return direct;
 			}
 			// The direct compile agrees, but the server's answer never showed that it compiled at all: a server that
 			// answers without compiling would publish a later type error as a success. Drop it, at the cost of one
 			// new server when a plugin was really removed.
 			warning("the compile server answered the typing compile without a plugin plan, as a direct compile of the same source does, but that answer does not show that it compiled; the next build starts a new compile server");
 			abandon();
-			return;
+			return direct;
 		}
 		planned = PluginCompilationRegistry.get(root) != null;
+		return warnings;
 	}
 
 	/**
@@ -156,9 +156,10 @@ class ManagedCompiler {
 	}
 
 	/** The typing compile without the server, which also records whether it wrote a plan. */
-	public function typeDirectly(context:ProjectContext, ?onTyped:Void->Void):Void {
-		CompilerRunner.compile(context, null, onTyped);
+	public function typeDirectly(context:ProjectContext, ?onTyped:Void->Void):Array<CliFailure> {
+		final warnings = CompilerRunner.compile(context, null, onTyped);
 		planned = PluginCompilationRegistry.get(context.bootstrap.root) != null;
+		return warnings;
 	}
 
 	/** Whether the generation that `wphx dev` last published has a plugin: an output root holds its plan. */

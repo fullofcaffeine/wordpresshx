@@ -1,6 +1,7 @@
 package wordpresshx.cli.project;
 
 import wordpresshx._internal.NullFix;
+import wordpresshx.cli.CliFailure;
 import wordpresshx.cli.HaxeReport;
 import wordpresshx.cli.MachinePaths;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
@@ -38,7 +39,19 @@ class CompilerOutput {
 		`Context.info` lines on stdout, and none of them is an error.
 	**/
 	public static function errors(paths:MachinePaths, stderr:String, cwd:String):Array<HaxeError> {
-		return HaxeReport.read(stderr, file -> paths.locate(file, cwd));
+		return HaxeReport.read(stderr, file -> paths.locate(file, cwd)).errors;
+	}
+
+	/** Publish only positioned project checks with their own code and fix, leaving library warnings to Haxe. */
+	public static function projectWarnings(paths:MachinePaths, stderr:String, cwd:String):Array<CliFailure> {
+		final warnings = HaxeReport.read(stderr, file -> paths.locate(file, cwd)).warnings;
+		return [
+			for (warning in warnings)
+				if (warning.position != null
+					&& warning.position.origin == SourceOrigin.Project
+					&& warning.code != null
+					&& warning.fix != null) new CliFailure(warning.code, warning.message, 0, "haxe-typing-and-plan", null, null, null, [warning], paths)
+		];
 	}
 
 	/**

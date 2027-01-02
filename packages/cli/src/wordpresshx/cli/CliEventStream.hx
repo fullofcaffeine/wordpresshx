@@ -179,7 +179,7 @@ class CliEventStream {
 			if (source != null) {
 				fields.set("source", source);
 			}
-			if (failure.compilerErrors.length > 0) {
+			if (severity == "error" && failure.compilerErrors.length > 0) {
 				fields.set("errors", CliJson.array([for (error in failure.compilerErrors) errorJson(error)]));
 			}
 			if (primary != null && primary.notes.length > 0) {

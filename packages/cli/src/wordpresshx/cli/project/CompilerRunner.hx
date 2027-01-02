@@ -8,13 +8,19 @@ import wordpresshx.cli.scaffold.ScaffoldProjection;
 import wordpresshx.plan.PluginPlan;
 import wordpresshx.cli.SourcePosition.SourceOrigin;
 
+/** Only the selected compile contributes warnings when dev falls back to a direct build. */
+private typedef TypingResult = {
+	final plan:Null<PluginPlan>;
+	final warnings:Array<CliFailure>;
+}
+
 /** Direct, bounded Haxe typing for build/check; SDK-044 alone owns --wait. **/
 class CompilerRunner {
 	/** The project's typing compile, below its root. */
 	public static inline final HXML_PATH = ".wphx/bootstrap/project.hxml";
 
-	public static function typeProject(context:ProjectContext):Void {
-		compile(context, null);
+	public static function typeProject(context:ProjectContext):Array<CliFailure> {
+		return compile(context, null);
 	}
 
 	/** Whether the server on `port` answers `haxe` within `timeout` milliseconds; a server that is gone fails at once. */
@@ -74,7 +80,7 @@ class CompilerRunner {
 		server typing error. Report that success before reading the plan or
 		compiling the editor and markup, which can fail independently.
 	**/
-	public static function compile(context:ProjectContext, session:Null<CompileServerSession>, ?onTyped:Void->Void):Void {
+	public static function compile(context:ProjectContext, session:Null<CompileServerSession>, ?onTyped:Void->Void):Array<CliFailure> {
 		ScaffoldProjection.validate(context);
 		validateBootstrap(context);
 		final hxmlPath = HXML_PATH;
@@ -83,14 +89,15 @@ class CompilerRunner {
 		if (session != null) {
 			PluginCompilationRegistry.putServer(context.bootstrap.root, session);
 		}
-		final plan = typePlugin(context, session, baseArguments, hxmlPath, onTyped);
+		final typed = typePlugin(context, session, baseArguments, hxmlPath, onTyped);
+		final plan = typed.plan;
 		if (plan == null) {
 			final theme = PluginCompilationRegistry.theme(context.bootstrap.root);
 			if (theme != null) {
 				// A theme's templates are server HXX: reflaxe.php types, compiles and checks them in the same stage.
 				PluginCompilationRegistry.putMarkup(context.bootstrap.root, PluginMarkupCompiler.compileTheme(context, theme));
 			}
-			return;
+			return typed.warnings;
 		}
 		PluginCompilationRegistry.put(context.bootstrap.root, plan);
 		// The blocks and editor entries are browser Haxe: Genes types them, as the entry
@@ -109,6 +116,7 @@ class CompilerRunner {
 			PluginCompilationRegistry.discardEditor(context.bootstrap.root);
 			throw failure;
 		}
+		return typed.warnings;
 	}
 
 	/**
@@ -126,9 +134,9 @@ class CompilerRunner {
 		return PluginMarkupCompiler.stockArguments(context).concat(stubs);
 	}
 
-	/** The stock typing compile; returns the plugin plan, or null for a project that declares no plugin. */
+	/** The stock typing compile. A project with no plugin still has a typing result. */
 	static function typePlugin(context:ProjectContext, session:Null<CompileServerSession>, baseArguments:Array<String>, hxmlPath:String,
-			onTyped:Null<Void->Void>):Null<PluginPlan> {
+			onTyped:Null<Void->Void>):TypingResult {
 		final invocation = session == null ? PluginMacroRuntime.prepare(context) : PluginMacroRuntime.prepareServer(context, session);
 		final arguments = PluginMacroRuntime.compilerArguments(invocation).concat(serverArguments(context)).concat(baseArguments);
 		final result:ChildProcessSpawnSyncResult = ChildProcess.spawnSync(session == null ? "haxe" : session.haxe, arguments, {
@@ -147,9 +155,12 @@ class CompilerRunner {
 			PluginMacroRuntime.discard(invocation);
 			throw new CompileInterrupted("the typing compile", interruption, "haxe-typing-and-plan");
 		}
+		final raw = Std.string(result.stderr);
+		function compilePaths() {
+			return CompilerOutput.paths(context, [CompilerOutput.root(invocation.sourceRoot, "<wphx-api>", SourceOrigin.Generated)]);
+		}
 		if (result.status != 0) {
-			final raw = Std.string(result.stderr);
-			final paths = CompilerOutput.paths(context, [CompilerOutput.root(invocation.sourceRoot, "<wphx-api>", SourceOrigin.Generated)]);
+			final paths = compilePaths();
 			final errors = CompilerOutput.errors(paths, raw, context.bootstrap.root);
 			final redacted = StringTools.trim(CompilerOutput.transcript(context, raw));
 			PluginMacroRuntime.discard(invocation);
@@ -167,7 +178,8 @@ class CompilerRunner {
 				throw failure;
 			}
 		}
-		return PluginMacroRuntime.finish(invocation, context);
+		final warnings = raw.length == 0 ? [] : CompilerOutput.projectWarnings(compilePaths(), raw, context.bootstrap.root);
+		return {plan: PluginMacroRuntime.finish(invocation, context), warnings: warnings};
 	}
 
 	/**

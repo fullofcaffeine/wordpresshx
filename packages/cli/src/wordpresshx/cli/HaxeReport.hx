@@ -14,7 +14,7 @@ class HaxeNote {
 }
 
 /**
-	One error of a Haxe compiler's report: its position, if Haxe gave one, its
+	One error or warning in a Haxe compiler's report: its position, if Haxe gave one, its
 	message, and the `... ` lines that follow it.
 
 	A compile-time check of WordPressHx (`wordpresshx._internal.PluginErrors`)
@@ -70,7 +70,7 @@ typedef HaxeLocation = {
 }
 
 /**
-	Reads the errors out of what a Haxe 4.3 compile printed on stderr.
+	Separates errors and warnings on Haxe 4.3 stderr, keeping notes with their report.
 
 	Haxe prints a positioned report as `file:line: characters a-b : message`,
 	or `file:line: lines a-b : message` when the range spans lines, and a
@@ -90,9 +90,10 @@ class HaxeReport {
 	static inline final UNKNOWN = "(unknown) : ";
 	static inline final WARNING = "Warning : ";
 
-	public static function read(output:String, locate:String->HaxeLocation):Array<HaxeError> {
+	public static function read(output:String, locate:String->HaxeLocation):{errors:Array<HaxeError>, warnings:Array<HaxeError>} {
 		final errors:Array<HaxeError> = [];
-		var inWarning = false;
+		final warnings:Array<HaxeError> = [];
+		var current:Null<HaxeError> = null;
 		for (raw in output.split("\n")) {
 			final line = StringTools.rtrim(raw);
 			if (StringTools.trim(line).length == 0) {
@@ -105,19 +106,19 @@ class HaxeReport {
 				POSITIONED.matched(5), locate) : null;
 			final text = positioned ? POSITIONED.matched(6) : StringTools.startsWith(line, UNKNOWN) ? line.substr(UNKNOWN.length) : StringTools.trim(line);
 			final continuation = StringTools.startsWith(text, CONTINUATION) || (!positioned && StringTools.isSpace(line, 0));
-			if (continuation && (inWarning || errors.length > 0)) {
-				if (!inWarning) {
-					errors[errors.length - 1].notes.push(new HaxeNote(position,
-						StringTools.startsWith(text, CONTINUATION) ? text.substr(CONTINUATION.length) : text));
-				}
+			if (continuation && current != null) {
+				current.notes.push(new HaxeNote(position, StringTools.startsWith(text, CONTINUATION) ? text.substr(CONTINUATION.length) : text));
 				continue;
 			}
-			inWarning = StringTools.startsWith(text, WARNING);
-			if (!inWarning) {
-				errors.push(new HaxeError(position, text));
+			if (StringTools.startsWith(text, WARNING)) {
+				current = new HaxeError(position, text.substr(WARNING.length));
+				warnings.push(current);
+			} else {
+				current = new HaxeError(position, text);
+				errors.push(current);
 			}
 		}
-		return errors;
+		return {errors: errors, warnings: warnings};
 	}
 
 	static function position(file:String, lineText:String, kind:String, startText:String, endText:Null<String>, locate:String->HaxeLocation):SourcePosition {

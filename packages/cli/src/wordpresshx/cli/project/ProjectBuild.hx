@@ -34,8 +34,8 @@ class ProjectBuild {
 		before publishing and leaves the full PHP quality gate to run after it
 		(see `PluginPhpQuality.planForDevelopment`).
 	**/
-	public static function prepare(context:ProjectContext, events:CliEventStream, mode:String, buildId:String, compile:ProjectContext->Void, publish:Bool,
-			dryRun:Bool, generation:Int, development:Bool = false):Null<Void->ProjectBuildResult> {
+	public static function prepare(context:ProjectContext, events:CliEventStream, mode:String, buildId:String, compile:ProjectContext->Array<CliFailure>,
+			publish:Bool, dryRun:Bool, generation:Int, development:Bool = false):Null<Void->ProjectBuildResult> {
 		preflight(context, events, buildId, publish);
 		final stagePayload = () -> CliJson.object(["mode" => CliJson.text(mode), "buildId" => CliJson.text(buildId)]);
 		events.stageStarted(STAGES[0], stagePayload());
@@ -43,7 +43,9 @@ class ProjectBuild {
 			// Before the compile, so that an editor has the current configuration also when the compile fails.
 			IdeConfiguration.write(context);
 		}
-		compile(context);
+		for (warning in compile(context)) {
+			events.diagnostic(warning, context.profileId(), buildId, "warning");
+		}
 		events.stageCompleted(STAGES[0], stagePayload());
 		final pluginPlan = PluginCompilationRegistry.get(context.bootstrap.root);
 		if (pluginPlan != null) {

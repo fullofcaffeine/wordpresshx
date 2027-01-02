@@ -352,7 +352,7 @@ class DevEngine {
 		});
 	}
 
-	function rebuild(attempt:ProjectContext, buildId:String, compile:ProjectContext->Void):Void {
+	function rebuild(attempt:ProjectContext, buildId:String, compile:ProjectContext->Array<CliFailure>):Void {
 		final blindLive = reinstalled(attempt) ? null : liveBlind;
 		builtInstall = ProjectPackages.installed(attempt);
 		// Until this build succeeds, the live generation stands for no inputs a later save could match.
