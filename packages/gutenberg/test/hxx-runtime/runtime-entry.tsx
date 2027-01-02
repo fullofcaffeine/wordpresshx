@@ -7,6 +7,7 @@ import { Main } from "@sdk032/generated";
 let activeRoot: Root | null = null;
 
 export const forwardButton = Main.forwardButton;
+export const fallbackButton = Main.fallbackButton;
 
 export async function mount(
   container: HTMLElement,
