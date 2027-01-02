@@ -122,8 +122,7 @@ Typed Haxe function components are the reusable component escape hatch.
 A `null` that a prop's TypeScript type does not take also fails, with
 `WPX3230` at the `null`: `disabled={null}` on Button, `checked={null}` on
 ToggleControl, or `disabled={busy ? true : null}`. React and WordPress declare
-most optional props of a component or an HTML element as `prop?: T`, which
-takes `undefined` but not `null`, so leave the prop out to give it no value.
+many optional props without `null`. Leave the prop out to give it no value.
 The same holds for a function component whose props type names a TypeScript
 type with `@:ts.type`, such as `ButtonProps`, and for a field marked
 `@:ts.optional`. A `Null<T>` prop, a `ReactNode` prop, React's `key` and
@@ -131,6 +130,25 @@ type with `@:ts.type`, such as `ButtonProps`, and for a field marked
 Genes writes as `prop?: T | null` take `null`. (Genes itself rejects `null`
 for an optional `Undefinable<T>` field and a required field named `ref`, but
 only in the code it generates.)
+
+With TypeScript's exact optional properties, `disabled?: boolean` on
+WordPress Button allows omission. An explicit `undefined` would require
+`undefined` in the field type. An HTML button accepts that wider type,
+which Genes also emits for `@:ts.optional final ?disabled:Bool`. To pass
+that field to WordPress Button, read it once and leave it out when absent.
+A null check keeps an explicit `false` intact.
+
+```haxe
+final disabled = options.disabled;
+return disabled == null ? <Button/> : <Button disabled={disabled}/>;
+```
+
+For `props:Null<ButtonProps>`, check `props != null` and assign
+`final supplied:ButtonProps = props;` inside that branch. Spread
+`supplied` as in the [forwardButton example](test/hxx-fixture/src/sdk032/fixture/Main.hx).
+HXX can still see nullable fields when you spread `props` directly after
+the check. With the pinned compiler, using `??` on the whole object can
+also introduce a temporary with nullable fields that TypeScript rejects.
 
 When you spread an object, its declared fields must fit the receiving props.
 For example, spreading `options` with `checked:Null<Bool>` on `ToggleControl`
