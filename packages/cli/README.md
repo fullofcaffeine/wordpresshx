@@ -4619,20 +4619,21 @@ final class Site {
     `12`, clearing it and typing `1` then `2` makes an edit at the first digit.
     Saving then replaces the unreadable value even though the final
     number matches the default.
-    Editing another field leaves the unreadable value out of the save,
-    so the stored value stays until the field is set. But an Undo of
-    the first panel edit on such a post puts the null back, and a save then
-    still gets WordPress's 500 (`rest_invalid_stored_value`)
+    Editing another field leaves the unreadable value out of the panel's
+    REST save. A separate Custom Fields save can still send it back
+    (see below). Undoing the first panel edit restores the null. Saving
+    then still returns HTTP 500 with `rest_invalid_stored_value`
     (`wordpresshx-g4.12`).
   - There is no panel in the site editor, or where the block editor is off
     (the Classic Editor plugin, `use_block_editor_for_post_type`).
   - If you adopt a key such as `@:key("review_votes")` without a leading
     `_`, turn off **Custom fields** in the block editor preferences before
-    editing it in the panel. For an existing row, the panel can save the
-    new value through the REST API and the Custom Fields box can then
-    write the old value back, even if you never touched the box. Reload
-    the post to check what was stored. The default keys start with `_`
-    and stay out of that box (`wordpresshx-g4.13`).
+    saving any changes to posts that use that key. For an existing row,
+    the panel can save a new value through the REST API and the Custom
+    Fields box can then write the old value back. The box also sends
+    untouched fields, so an invalid value can pass through the field's
+    sanitizer again. Reload the post to check what was stored. Default
+    keys start with `_` and stay out of that box (`wordpresshx-g4.13`).
   - A control of your own gets its own field only. `set` returns nothing,
     so a control that must say why a value is not written checks it first.
   - `set` applies its value to the post's meta as the render that gave it
@@ -7718,8 +7719,9 @@ The classic editor has no panel for them.
 
 Name an existing key with `@:key("...")` to keep its values and edit it
 through the REST API and the panel. If the key has no leading `_`, turn
-off Custom fields in the block editor preferences first. Otherwise the
-box can overwrite the panel edit with its previous value.
+off Custom fields in the block editor preferences before saving changes
+to these posts. Otherwise the box can send an old value even when you
+edit a different field.
 
 Values stored before the plugin was active are read as they are. A `Bool`
 row that other code stored as `''` reads as false, but the REST API answers
