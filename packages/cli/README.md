@@ -1967,6 +1967,11 @@ each note with its own `source`:
   Every other absolute path, such as a REST route (`/wp-json/acme/v1`,
   `/users/me`), stays as it is, and so does a URL. The terminal shows absolute
   paths instead, where an editor opens them.
+- After successful typing, `wphx build`, `wphx check` and `wphx dev` show
+  each project warning with its `WPHX` code, source position and suggested fix.
+  In JSON, each gets a separate diagnostic with `severity` set to `warning`
+  and the current build ID. These warnings leave the exit status unchanged.
+  Ordinary compiler and library warnings stay out of this list.
 - The diagnostic points at the first error in a project file, or else at the
   first error with a position. Warnings, and the `... ` lines that continue a
   warning, are not errors. Lines that Haxe prints on stdout, such as `trace`
@@ -8292,8 +8297,8 @@ A sidebar that names one of the plugin's own post types in quotes, such as
 `postTypes: ["task_board_task"]`, still compiles, with the warning
 `WPHX7611` at the name, which suggests the class: the class follows a
 renamed class or a changed `name`, and a name in quotes does not. A name of
-another plugin's post type gets no warning. `wphx build` does not print it
-yet (`wordpresshx-g4.6`); a direct Haxe compile and the IDE do.
+another plugin's post type gets no warning. To follow a rename, write
+`postTypes: [Task]`.
 
 Three actions run when a post of a type is saved. For code that should run
 "on save", use `PostTypes.afterSave`: it runs once for every save, from PHP

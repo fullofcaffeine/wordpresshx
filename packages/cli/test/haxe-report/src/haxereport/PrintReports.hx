@@ -153,7 +153,7 @@ final class PrintReports {
 		final lines:Array<String> = [];
 		for (item in CASES) {
 			lines.push("# " + item.name);
-			for (error in HaxeReport.read(item.output, locate)) {
+			for (error in HaxeReport.read(item.output, locate).errors) {
 				lines.push(describe(error.position));
 				lines.push("  " + error.message);
 				if (error.code != null) {
