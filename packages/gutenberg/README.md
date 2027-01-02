@@ -1487,8 +1487,19 @@ component, which receives the field's `MetaControl<T>` (`value`, `set` and
 of the field's type, so for an `Int` only a whole number in 32 bits. A
 component for a closed set is wrapped with `MetaChoice.control`, which gives it
 the constants instead of their words. A panel
-without `controls` keeps the first call. The
-editor-plugin catalog admits these from the exact WordPress 7.0 sources, with
+without `controls` keeps the first call.
+
+When calling either registration macro directly, use an anonymous record
+of optional fields for the meta, for example `typedef Ticket = { final ?due:String; }`.
+An edit copies a partial record into a plain object. It can leave fields out
+and cannot carry class methods. The compiler reports `WPX6306` at the field
+list for a class, an abstract or a record with required fields. Decode the
+plugin setting with `PostMetaAccess.decode` in the access callback.
+If you need to pass registration as a function, wrap the call in a closure
+so Haxe can check the concrete record at the call site. `Editor.metaPanel`
+already supplies the record and decoder.
+
+The editor-plugin catalog admits these from the exact WordPress 7.0 sources, with
 their npm provenance: `PluginDocumentSettingPanel` (`@wordpress/editor`
 14.40.0), `TextControl` and `SelectControl` (`@wordpress/components` 32.2.0,
 which require `__next40pxDefaultSize`: WordPress 7.0 logs a deprecation without it),

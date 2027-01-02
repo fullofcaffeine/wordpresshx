@@ -166,6 +166,10 @@ expect_compile_failure() {
 }
 
 expect_compile_failure invalid_plugin_name "WPX6301"
+# Edits copy a partial record into a plain object. Only optional data fields survive that contract.
+expect_compile_failure meta_class "WPX6306"
+expect_compile_failure meta_abstract "WPX6306"
+expect_compile_failure meta_required "WPX6306"
 expect_compile_failure missing_sidebar_title "WPX3216"
 expect_compile_failure private_component "WPX3207"
 expect_compile_failure wrong_identity_kind "PluginName"
